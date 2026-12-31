@@ -108,7 +108,7 @@ fun PerformanceDiagnosticsScreen(onBack: () -> Unit) {
 }
 
 private fun readSnapshot(context: android.content.Context): PerformanceSnapshot {
-    val fallbacks = runCatching { decoderFallbackCount() }.getOrDefault(0L).toLong()
+    val fallbacks: Long = runCatching { decoderFallbackCount() }.getOrDefault(0L)
     return PerformanceDiagnostics.snapshot(context, fallbacks)
 }
 
