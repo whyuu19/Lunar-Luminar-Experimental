@@ -403,7 +403,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                                 s.requestGpuFrame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING,
                                     sessionGeneration, NEXT_GPU_FRAME_REQUEST.getAndIncrement(), surfaceGeneration)
                             }.isSuccess
-                            val active = submitted && NativePreviewSurface.isGpuPresenting()
+                            val active = NativePreviewSurface.isGpuPresenting()
                             val picture = if (active) null else runCatching {
                                 s.frame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING)
                             }.onFailure { PerformanceDiagnostics.recordPreviewFailure() }.getOrNull()
@@ -453,7 +453,14 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                             PerformanceDiagnostics.recordSkippedFrames(missed)
                         }
 
-                        val reusableTicket = readyTicket?.takeIf {
+                        val gpuAlreadyPresenting = NativePreviewSurface.isGpuPresenting()
+                        if (gpuAlreadyPresenting && readyTicket != null) {
+                            requestGate.discard(readyTicket!!)
+                            ready = null
+                            readyFrame = -1L
+                            readyTicket = null
+                        }
+                        val reusableTicket = if (gpuAlreadyPresenting) null else readyTicket?.takeIf {
                             frame == readyFrame && ready != null &&
                                 requestGate.isCurrent(it) && frame >= frameAt(vm.playhead)
                         }
