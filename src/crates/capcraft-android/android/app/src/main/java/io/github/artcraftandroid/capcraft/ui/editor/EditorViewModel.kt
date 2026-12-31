@@ -32,6 +32,7 @@ import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPre
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -200,6 +201,32 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         return marks.map { mark ->
             clip.startUs + ((mark * 1_000_000.0 - clip.sourceStartUs) / speed).toLong()
         }.filter { it >= clip.startUs && it <= clip.startUs + clip.durationUs }
+    }
+
+    /**
+     * Reads overlay hit-test/transform geometry for the current playhead and maps it into
+     * UI-owned immutable values. Legacy engine box types and scheduling stay inside this adapter.
+     */
+    suspend fun previewOverlayBoxes(): List<PreviewOverlayBoxPresentation> {
+        val activeSession = session ?: return emptyList()
+        val requestedPlayhead = playhead
+        return withContext(Threads.commands) {
+            runCatching {
+                activeSession.clipBoxes(requestedPlayhead).map { box ->
+                    PreviewOverlayBoxPresentation(
+                        clipId = box.clipId,
+                        cx = box.cx,
+                        cy = box.cy,
+                        width = box.width,
+                        height = box.height,
+                        scale = box.scale,
+                        rotation = box.rotation,
+                        offsetX = box.offsetX,
+                        offsetY = box.offsetY,
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
     }
     /** The time under the playhead, in microseconds. */
     var playhead by mutableLongStateOf(0L)

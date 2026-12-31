@@ -155,7 +155,7 @@ The table describes the audit target, not a completed migration. Phase 0 remains
 ## 5. Phase 0 remaining work
 
 1. Introduce an application coordination boundary for project library, editor session, preview, and export.
-2. Replace direct engine/core imports in `HomeScreen`, `EditorViewModel`, `EditorScreen`, `PreviewOverlay`, and `ExportScreen`. The `Timeline` renderer/gesture layer is now migrated to Lunar-owned presentation models.
+2. Replace direct engine/core imports in `HomeScreen`, `EditorViewModel`, `EditorScreen`, `PreviewOverlay`, and `ExportScreen`. The `Timeline` renderer/gesture layer and `PreviewOverlay` hit-test/transform surface are now migrated to Lunar-owned presentation models.
 3. Replace UI-facing legacy view types with immutable presentation models derived from domain snapshots. The timeline renderer now consumes `TimelinePresentation`, `TimelineRowPresentation`, and `TimelineClipPresentation`; the ViewModel's mapping from the temporary legacy snapshot remains an adapter seam.
 4. Move Android-only dispatchers, media URI/file handling, Bitmap conversion, and diagnostics into platform adapters.
 5. Preserve existing UI composition, timeline ordering, touch/drag behavior, panel navigation, and preview presentation.
@@ -168,7 +168,7 @@ No build, unit test, integration test, APK run, device test, benchmark, or CI wo
 
 ## 7. Timeline UI presentation boundary (incremental migration)
 
-The timeline renderer and gesture geometry now use Lunar-owned immutable presentation types in `ui/editor/presentation/TimelinePresentation.kt`:
+The timeline renderer and gesture geometry use Lunar-owned immutable presentation types in `ui/editor/presentation/TimelinePresentation.kt`:
 
 - `TimelineLaneKind`
 - `TimelineClipPresentation`
@@ -177,4 +177,7 @@ The timeline renderer and gesture geometry now use Lunar-owned immutable present
 
 The ViewModel exposes `timelinePresentation`, `timelineClip`, `timelineRowOf`, `selectedTimelineLane`, and `timelineBeatTimes` as UI-facing read helpers. Timeline rendering, hit-testing, snapping, trimming geometry, clip thumbnails/waveforms, and lane grouping no longer import the previous `ClipView`, `RowView`, or `RowKind` types. The Timeline source also no longer imports helpers from the deleted engine package: clock and clip-duration formatting now live beside the UI presentation models.
 
-**Migration boundary:** the ViewModel still adapts from the old `TimelineView`/session implementation internally. This is deliberate transitional isolation, not a claim that the engine bridge is complete. The remaining application service, preview, home-library, and export ports still need to be wired before Phase 0 can close.
+**Migration boundary:** the ViewModel still adapts from the old `TimelineView`/session implementation internally. This is deliberate transitional isolation, not a claim that the engine bridge is complete. The overlay hit-test/transform geometry has also been moved behind `EditorViewModel.previewOverlayBoxes()` and the UI-owned `PreviewOverlayBoxPresentation`. `PreviewOverlay.kt` no longer imports legacy `ClipBox`, `RowKind`, or engine dispatcher types. The remaining main preview frame renderer, project-library, editor command/session, and export ports still need to be wired before Phase 0 can close.
+
+
+Overlay geometry is defined in `ui/editor/presentation/PreviewOverlayPresentation.kt`. The ViewModel converts engine-owned boxes to this type; the composable only manipulates the presentation model and sends edit intents through the ViewModel. This keeps transform handles, snapping guides, and overlay hit-testing independent from the engine's internal box type.
