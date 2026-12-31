@@ -156,7 +156,7 @@ The table describes the audit target, not a completed migration. Phase 0 remains
 
 1. Introduce an application coordination boundary for project library, editor session, preview, and export.
 2. Replace direct engine/core imports in `HomeScreen`, `EditorViewModel`, `EditorScreen`, `PreviewOverlay`, and `ExportScreen`. The `Timeline` renderer/gesture layer and `PreviewOverlay` hit-test/transform surface are now migrated to Lunar-owned presentation models.
-3. Replace UI-facing legacy view types with immutable presentation models derived from domain snapshots. The timeline renderer now consumes `TimelinePresentation`, `TimelineRowPresentation`, and `TimelineClipPresentation`; the ViewModel's mapping from the temporary legacy snapshot remains an adapter seam.
+3. Replace UI-facing legacy view types with immutable presentation models derived from domain snapshots. The timeline and preview overlay use Lunar-owned presentation types; the Home screen uses `ProjectSummaryPresentation` and `ProjectLibraryPort`. Temporary adapters isolate old bindings from UI.
 4. Move Android-only dispatchers, media URI/file handling, Bitmap conversion, and diagnostics into platform adapters.
 5. Preserve existing UI composition, timeline ordering, touch/drag behavior, panel navigation, and preview presentation.
 6. Define lifecycle and ownership rules for Activity recreation, editor close, pending preview requests, export jobs, and native resource release.
@@ -181,3 +181,10 @@ The ViewModel exposes `timelinePresentation`, `timelineClip`, `timelineRowOf`, `
 
 
 Overlay geometry is defined in `ui/editor/presentation/PreviewOverlayPresentation.kt`. The ViewModel converts engine-owned boxes to this type; the composable only manipulates the presentation model and sends edit intents through the ViewModel. This keeps transform handles, snapping guides, and overlay hit-testing independent from the engine's internal box type.
+
+
+## 8. Project-library application boundary (incremental migration)
+
+The Home screen now depends on `ProjectLibraryPort` and `ProjectSummaryPresentation`, not the old project record or global core functions. The port covers project listing, trash listing, creation, rename, duplicate, trash, restore, and permanent delete. `LegacyProjectLibraryAdapter` currently maps the old storage API into these contracts and serializes operations on the existing command dispatcher. The adapter is intentionally temporary and is the only Home library boundary that may import those legacy types/functions.
+
+Home's duration formatting, safe error text, cover file IO, and cache file IO no longer import engine helper/dispatcher packages; they use UI-local formatting and `Dispatchers.IO` for filesystem work. The actual project operations remain routed through the application-scoped port.
