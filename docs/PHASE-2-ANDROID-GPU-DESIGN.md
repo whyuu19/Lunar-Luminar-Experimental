@@ -1,6 +1,6 @@
 # Phase 2 — Android GPU Preview Integration Design
 
-**Status:** Phase 2A architecture contract. This document records the integration design before enabling the optional GPU path. It does not claim that Android GPU preview is already implemented.
+**Status:** Phase 2A architecture contract and Phase 2B Android Surface bridge implemented on `work/no-ci`. The bridge owns native-window references on a dedicated lifecycle thread; it does not create a wgpu device or present GPU frames. GPU preview is not yet active.
 
 **Target device:** Xiaomi Mi 12 (Snapdragon 8 Gen 1, Adreno 730).  
 **Current production path:** Rust preview monitor → RGBA bytes over UniFFI → Kotlin Bitmap → Compose image.  
@@ -40,13 +40,13 @@ This preserves Phase 1's bounded scheduling and prevents obsolete decode work fr
 
 ## 3. Android surface bridge
 
-The intended UI host is a dedicated SurfaceView (or an equivalent Android-owned surface host) embedded in the editor's preview region. Compose continues to own editor controls, overlays, and layout; it does not own the native GPU queue.
+The UI host is a dedicated Android `SurfaceView` embedded in the editor's preview region. Compose continues to own the visible RGBA/Bitmap image, editor controls, overlays, and layout; the SurfaceView establishes the native surface lifecycle underneath the existing preview.
 
-Surface lifecycle callbacks are authoritative:
+Surface lifecycle callbacks are authoritative. Phase 2B now implements the callbacks and native bridge:
 
-- surfaceCreated: acquire the native window, increment the surface generation, and enqueue GPU initialization on the render owner.
-- surfaceChanged: update dimensions and reconfigure the surface on the render owner.
-- surfaceDestroyed: stop new submissions, invalidate the generation, wait for in-flight owner-thread work to finish, release the wgpu surface, and release the acquired native window exactly once.
+- `surfaceCreated`: JNI calls `ANativeWindow_fromSurface`, transfers its acquired reference to the dedicated `lunar-surface-owner` thread, and assigns a monotonically increasing generation. The owner retains the reference.
+- `surfaceChanged`: enqueue dimensions with the generation; stale-generation resize events are ignored. Actual wgpu reconfiguration remains Phase 2C.
+- `surfaceDestroyed`: enqueue destruction; the owner releases the acquired native-window reference exactly once after earlier commands. The bridge has no wgpu object yet, so wgpu teardown remains Phase 2C.
 
 The JNI bridge must use Android's native-window acquire/release contract. It must not keep a borrowed pointer after the Java surface is destroyed. The native window must be released only after the wgpu surface and all in-flight use are finished.
 
@@ -105,7 +105,7 @@ The GPU path is not the default merely because it initializes. Promotion require
 
 Record frame-time p50/p95/max, CPU utilization, memory, stale/dropped frames, surface recreation behavior, GPU recovery/fallback, and thermal state. Include a GLES fallback device in validation. If the GPU path does not produce a repeatable benefit or has lifecycle regressions, retain automatic CPU fallback.
 
-No benchmark, Android Surface presentation, or device validation is claimed by this Phase 2A design checkpoint.
+No benchmark, wgpu presentation, or device validation is claimed by the Phase 2B checkpoint. The Surface host currently exists to validate ownership/lifecycle wiring in the next runtime integration phase.
 
 ## 9. Implementation order
 

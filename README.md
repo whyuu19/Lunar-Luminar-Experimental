@@ -148,7 +148,7 @@ Lunar Luminar for Android is in beta.
 
 The engine roadmap is based on a source-level comparison with AbsentMotion. It prioritizes bounded preview work, safe GPU integration, adaptive quality, export verification, and complete UI access for every user-facing engine feature.
 
-**Current checkpoint:** Phase 1 preview scheduling and stale-result guards are implemented. Phase 2A has established the Android GPU ownership and lifecycle design; the actual Surface/wgpu runtime integration remains pending. Phase 0 device baseline and final validation are intentionally deferred to the final test stage.
+**Current checkpoint:** Phase 1 preview scheduling and stale-result guards are implemented. Phase 2A defines the GPU ownership architecture, and Phase 2B adds the Android SurfaceView/JNI native-window lifecycle bridge with a dedicated owner thread. wgpu device creation and GPU presentation remain pending. Phase 0 device baseline and final validation are deferred to the final test stage.
 
 - [Engine reliability & performance roadmap](docs/ROADMAP.md)
 - [Phase 2 Android GPU integration design](docs/PHASE-2-ANDROID-GPU-DESIGN.md)

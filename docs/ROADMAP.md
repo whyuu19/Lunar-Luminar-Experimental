@@ -3,7 +3,7 @@
 This roadmap translates the AbsentMotion architecture review into staged work for Lunar Luminar. It is a plan, not a claim that the listed improvements are already implemented.
 
 **Target validation device:** Xiaomi Mi 12.  
-**Current status:** Phase 1 committed; Phase 2A Android GPU architecture and lifecycle design documented on work/no-ci. Runtime GPU integration is not enabled yet.  
+**Current status:** Phase 1 committed; Phase 2A design and Phase 2B Android Surface/native-window ownership bridge implemented on work/no-ci. wgpu device creation and GPU presentation remain pending.  
 **Architecture rule:** preserve the Rust media foundation and avoid enabling an optional GPU path before Android device/queue/surface ownership is complete.
 
 ## Non-negotiable delivery rule: engine feature ↔ UI
@@ -64,11 +64,11 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 - Kept the current RGBA/Bitmap monitor as the guaranteed fallback. GPU initialization, surface configuration, or device-loss failures must switch to fallback without blocking editor interaction.
 - Deferred HardwareBuffer/MediaCodec zero-copy import: it has additional fence and buffer-release contracts and is not a prerequisite for the first wgpu surface prototype.
 
-### Phase 2B — Android Surface bridge (next implementation slice)
+### Phase 2B — Android Surface bridge (implemented; runtime GPU pending)
 
-- Add a dedicated Android preview surface host (SurfaceView/SurfaceHolder) and a narrow JNI bridge that passes a valid native window to Rust with explicit acquire/release ownership.
-- Create/destroy the native surface only from Surface lifecycle callbacks; never retain a stale native window after surface destruction.
-- Keep Compose responsible for editor controls/overlays, not for owning the native GPU queue.
+- Added an Android `SurfaceView` host inside the editor preview region while retaining the existing Compose Bitmap preview above it.
+- Added JNI `surfaceCreated`/`surfaceChanged`/`surfaceDestroyed` callbacks. `ANativeWindow_fromSurface` returns an acquired reference transferred to the dedicated `lunar-surface-owner` thread; the owner serializes generations, resize events, and exactly-once release.
+- The owner thread currently manages native-window lifetime only. It does not create a wgpu device, submit commands, or present frames; those belong to Phase 2C.
 
 ### Phase 2C — wgpu device and presentation
 
