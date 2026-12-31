@@ -16,6 +16,7 @@ data class PerformanceSnapshot(
     val previewRequests: Long,
     val stalePreviewRequests: Long,
     val previewFailures: Long,
+    val rendererState: String,
     val skippedFrames: Long,
     val p50Ms: Double?,
     val p95Ms: Double?,
@@ -88,7 +89,7 @@ object PerformanceDiagnostics {
         synchronized(lock) { sampleRuntimeLocked(context, force = false) }
     }
 
-    fun snapshot(context: Context, decoderFallbackEvents: Long): PerformanceSnapshot {
+    fun snapshot(context: Context, decoderFallbackEvents: Long, rendererState: String): PerformanceSnapshot {
         synchronized(lock) {
             sampleRuntimeLocked(context, force = true)
             val sorted = previewMs.toList().sorted()
@@ -104,6 +105,7 @@ object PerformanceDiagnostics {
                 previewRequests = previewRequests,
                 stalePreviewRequests = stalePreviewRequests,
                 previewFailures = previewFailures,
+                rendererState = rendererState,
                 skippedFrames = skippedFrames,
                 p50Ms = percentile(0.50),
                 p95Ms = percentile(0.95),
@@ -153,6 +155,7 @@ object PerformanceDiagnostics {
         appendLine("Preview frames: ${snapshot.previewFrames}")
         appendLine("Stale preview requests: ${snapshot.stalePreviewRequests}")
         appendLine("Preview failures: ${snapshot.previewFailures}")
+        appendLine("Renderer: ${snapshot.rendererState}")
         appendLine("Preview p50: ${snapshot.p50Ms?.let { String.format(Locale.US, "%.2f ms", it) } ?: "n/a"}")
         appendLine("Preview p95: ${snapshot.p95Ms?.let { String.format(Locale.US, "%.2f ms", it) } ?: "n/a"}")
         appendLine("Preview max: ${snapshot.maxMs?.let { String.format(Locale.US, "%.2f ms", it) } ?: "n/a"}")

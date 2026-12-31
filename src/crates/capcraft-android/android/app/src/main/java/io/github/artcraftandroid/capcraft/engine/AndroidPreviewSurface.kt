@@ -25,6 +25,9 @@ object NativePreviewSurface {
     @JvmStatic
     private external fun surfaceDestroyed(generation: Long)
 
+    @JvmStatic
+    private external fun rendererState(): Int
+
     fun created(surface: Surface, width: Int, height: Int): Long =
         surfaceCreated(surface, width, height)
 
@@ -34,6 +37,14 @@ object NativePreviewSurface {
 
     fun destroyed(generation: Long) {
         if (generation != 0L) surfaceDestroyed(generation)
+    }
+
+    /** GPU-ready means the native surface/device exists; frames are not scheduled yet. */
+    fun rendererStateLabel(): String = when (rendererState()) {
+        1 -> "GPU initializing · Bitmap preview remains active"
+        2 -> "GPU surface ready · Bitmap preview still active"
+        3 -> "GPU fallback · Bitmap preview active"
+        else -> "CPU fallback · Bitmap preview active"
     }
 }
 

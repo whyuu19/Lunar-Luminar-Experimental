@@ -13,7 +13,7 @@
 #![allow(unsafe_code)]
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::OnceLock;
 
@@ -23,6 +23,9 @@ use jni_sys::{JNI_VERSION_1_6, JNIEnv, JavaVM, jclass, jint, jlong, jobject};
 
 static VM: AtomicPtr<JavaVM> = AtomicPtr::new(std::ptr::null_mut());
 static NEXT_SURFACE_GENERATION: AtomicU64 = AtomicU64::new(1);
+
+// 0 CPU fallback, 1 initializing, 2 GPU surface/device ready (not presenting), 3 GPU fallback.
+static RENDERER_STATE: AtomicU8 = AtomicU8::new(0);
 
 #[link(name = "android")]
 unsafe extern "C" {
@@ -207,14 +210,16 @@ fn surface_owner() -> Option<&'static Sender<SurfaceCommand>> {
                     while let Ok(command) = receiver.recv() {
                         match command {
                             SurfaceCommand::Created { generation, window, width, height } => {
+                                RENDERER_STATE.store(1, Ordering::Release);
                                 if let Some(old) = active.take() {
                                     old.release();
                                 }
                                 let width = width.max(1) as u32;
                                 let height = height.max(1) as u32;
                                 let gpu = match GpuSurfaceRuntime::create(window, width, height) {
-                                    Ok(runtime) => Some(runtime),
+                                    Ok(runtime) => { RENDERER_STATE.store(2, Ordering::Release); Some(runtime) },
                                     Err(error) => {
+                                        RENDERER_STATE.store(3, Ordering::Release);
                                         log::warn!(
                                             "android GPU initialization failed for generation {generation}; Bitmap fallback remains active: {error}"
                                         );
@@ -248,6 +253,7 @@ fn surface_owner() -> Option<&'static Sender<SurfaceCommand>> {
                                             "android GPU surface resize failed for generation {generation}; Bitmap fallback remains active: {error}"
                                         );
                                         surface.gpu = None;
+                                        RENDERER_STATE.store(3, Ordering::Release);
                                     }
                                 }
                             }
@@ -256,6 +262,7 @@ fn surface_owner() -> Option<&'static Sender<SurfaceCommand>> {
                                     if let Some(surface) = active.take() {
                                         surface.release();
                                     }
+                                    RENDERER_STATE.store(0, Ordering::Release);
                                 }
                             }
                         }
@@ -263,10 +270,20 @@ fn surface_owner() -> Option<&'static Sender<SurfaceCommand>> {
                     if let Some(surface) = active {
                         surface.release();
                     }
+                    RENDERER_STATE.store(0, Ordering::Release);
                 });
             spawned.ok().map(|_| sender)
         })
         .as_ref()
+}
+
+/// Native renderer state for diagnostics. State 2 is surface/device ready, not GPU preview active.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_io_github_artcraftandroid_capcraft_engine_NativePreviewSurface_rendererState(
+    _env: *mut JNIEnv,
+    _class: jclass,
+) -> jint {
+    RENDERER_STATE.load(Ordering::Acquire) as jint
 }
 
 /// Called by the system when System.loadLibrary loads this library.

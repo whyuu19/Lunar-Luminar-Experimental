@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.artcraftandroid.capcraft.core.decoderFallbackCount
+import io.github.artcraftandroid.capcraft.engine.NativePreviewSurface
 import io.github.artcraftandroid.capcraft.engine.PerformanceDiagnostics
 import io.github.artcraftandroid.capcraft.engine.PerformanceSnapshot
 import io.github.artcraftandroid.capcraft.ui.Glyph
@@ -72,6 +73,7 @@ fun PerformanceDiagnosticsScreen(onBack: () -> Unit) {
         Text("${snapshot.device} · Android API ${snapshot.androidApi}", style = Type.Small)
         Spacer(Modifier.height(18.dp))
         Section("Preview", listOf(
+            "Renderer" to snapshot.rendererState,
             "Requests submitted" to snapshot.previewRequests.toString(),
             "Rendered frames" to snapshot.previewFrames.toString(),
             "Stale results discarded" to snapshot.stalePreviewRequests.toString(),
@@ -111,7 +113,7 @@ fun PerformanceDiagnosticsScreen(onBack: () -> Unit) {
 private fun readSnapshot(context: android.content.Context): PerformanceSnapshot {
     // UniFFI exposes Rust u64 as Kotlin ULong; convert before applying the Long fallback.
     val fallbacks: Long = runCatching { decoderFallbackCount().toLong() }.getOrDefault(0L)
-    return PerformanceDiagnostics.snapshot(context, fallbacks)
+    return PerformanceDiagnostics.snapshot(context, fallbacks, NativePreviewSurface.rendererStateLabel())
 }
 
 @Composable

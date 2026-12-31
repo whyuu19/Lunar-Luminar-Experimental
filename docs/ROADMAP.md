@@ -89,9 +89,12 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 
 ### Phase 2D — User-visible state and fallback
 
-- Extend Performance Diagnostics with renderer state (CPU fallback / GPU initializing / GPU active / GPU fallback), backend/adapter identity where available, initialization or recovery failure category, and GPU frame timing.
-- Show a concise renderer status in diagnostics. Do not expose a manual GPU toggle until both paths are real and the setting has a meaningful, safe behavior.
-- Preserve the Bitmap route as a selectable internal fallback, not as a second independent compositor.
+**Status:** In progress — native renderer lifecycle state is exposed in Performance Diagnostics. GPU surface/device readiness is explicitly distinguished from GPU frame presentation; the editor remains on the Bitmap route until scheduling and composition are connected.
+
+- Expose CPU fallback, GPU initializing, GPU surface/device ready, and GPU initialization/reconfigure fallback states to Kotlin diagnostics. GPU-ready must never be labelled GPU-active before a frame has actually been presented.
+- Next: connect a bounded latest-frame mailbox using the GPU Monitor's worker-safe source-preparation path; tag requests with session, request, and Surface generations; discard stale work before presentation.
+- Add backend/adapter identity, failure category, recovery count, and GPU frame timing when actual presentation telemetry exists.
+- Preserve the Bitmap route as the visible fallback; do not add a decorative GPU toggle.
 
 ### Phase 2E — Device validation and promotion
 
