@@ -93,7 +93,8 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 
 - Expose CPU fallback, GPU initializing, GPU surface/device ready, and GPU initialization/reconfigure fallback states to Kotlin diagnostics. GPU-ready must never be labelled GPU-active before a frame has actually been presented.
 - Added a one-slot latest-frame mailbox and a coalesced owner-thread wake-up. `MobileSession.request_gpu_frame` prepares `PreviewSources` on the caller's preview worker and transfers them with session/request/Surface generations; only the Surface owner calls GPU composition and presentation. The Kotlin scheduler is not yet calling this API, so no scheduled GPU preview is claimed.
-- Next: wire the existing Kotlin scheduler to `request_gpu_frame`, propagate its session and Surface generations, and switch Bitmap visibility only after a successful GPU presentation.
+- The existing Kotlin playback and paused/scrub preview paths now submit GPU source requests with monotonically increasing request IDs plus session and Surface generations. The Bitmap path remains active while the first GPU frame is pending or if GPU initialization/presentation fails; after the owner reports a successful presentation, Compose hides the Bitmap layer while keeping editor overlays above the SurfaceView.
+- Remaining: verify SurfaceView composition on device, tighten invalidation at session/revision boundaries, and validate recovery/fallback under real Surface lifecycle changes.
 - Add backend/adapter identity, failure category, recovery count, and GPU frame timing when actual presentation telemetry exists.
 - Preserve the Bitmap route as the visible fallback; do not add a decorative GPU toggle.
 

@@ -16,6 +16,10 @@ import androidx.compose.ui.viewinterop.AndroidView
  * The Bitmap preview remains visible until frame scheduling is connected.
  */
 object NativePreviewSurface {
+    @Volatile private var activeGeneration: Long = 0L
+
+    fun currentGeneration(): Long = activeGeneration
+    fun isGpuPresenting(): Boolean = rendererState() == 4
     @JvmStatic
     private external fun surfaceCreated(surface: Surface, width: Int, height: Int): Long
 
@@ -29,7 +33,7 @@ object NativePreviewSurface {
     private external fun rendererState(): Int
 
     fun created(surface: Surface, width: Int, height: Int): Long =
-        surfaceCreated(surface, width, height)
+        surfaceCreated(surface, width, height).also { activeGeneration = it }
 
     fun changed(generation: Long, width: Int, height: Int) {
         if (generation != 0L) surfaceChanged(generation, width, height)
@@ -37,6 +41,7 @@ object NativePreviewSurface {
 
     fun destroyed(generation: Long) {
         if (generation != 0L) surfaceDestroyed(generation)
+        if (activeGeneration == generation) activeGeneration = 0L
     }
 
     /** GPU-ready means the native surface/device exists; frames are not scheduled yet. */

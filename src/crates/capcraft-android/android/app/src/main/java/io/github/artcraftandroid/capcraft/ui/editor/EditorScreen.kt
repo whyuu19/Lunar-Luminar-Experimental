@@ -60,6 +60,7 @@ import io.github.artcraftandroid.capcraft.engine.AndroidPreviewSurfaceHost
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.artcraftandroid.capcraft.core.Motion
 import io.github.artcraftandroid.capcraft.engine.Media
+import io.github.artcraftandroid.capcraft.engine.NativePreviewSurface
 import io.github.artcraftandroid.capcraft.engine.PerformanceDiagnostics
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.clock
@@ -81,6 +82,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlin.math.roundToInt
+import java.util.concurrent.atomic.AtomicLong
+
+private val NEXT_GPU_SESSION_GENERATION = AtomicLong(1L)
+private val NEXT_GPU_FRAME_REQUEST = AtomicLong(1L)
 
 @Composable
 fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close: () -> Unit) {
@@ -281,13 +286,20 @@ fun Preview(vm: EditorViewModel, modifier: Modifier) {
         val frameW = ((shownW * cap).roundToInt() / 2 * 2).coerceAtLeast(2)
         val frameH = ((shownH * cap).roundToInt() / 2 * 2).coerceAtLeast(2)
         val image = rememberFrames(vm, frameW, frameH)
+        var gpuPresenting by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            while (isActive) {
+                gpuPresenting = NativePreviewSurface.isGpuPresenting()
+                delay(100L)
+            }
+        }
         Box(
             Modifier
                 .size(with(density) { shownW.toDp() }, with(density) { shownH.toDp() })
                 .background(Color.Black),
         ) {
             AndroidPreviewSurfaceHost(Modifier.fillMaxSize())
-            image?.let { Image(it, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
+            if (!gpuPresenting) image?.let { Image(it, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
             // while drawing, the finger draws on the frame instead of moving what is on it
             // the eyedropper's tap goes to the picture, not into a stroke
             if (vm.panel == Panel.Draw && vm.pickColor == null) {
@@ -362,6 +374,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
     }
     val diagnosticContext = LocalContext.current.applicationContext
     val session = vm.session
+    val sessionGeneration = remember(session) { NEXT_GPU_SESSION_GENERATION.getAndIncrement() }
     val revision = vm.timeline?.revision
 
     // Invalidate completions as soon as the project, edit revision, preview size,
@@ -384,11 +397,20 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                 suspend fun make(frame: Long, ticket: PreviewRequestGate.Ticket): Bitmap? {
                     val started = System.nanoTime()
                     try {
-                        val pic = withContext(Threads.preview) {
-                            runCatching { s.frame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING) }
-                                .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
-                                .getOrNull()
-                        } ?: return null
+                        val (pic, gpuActive) = withContext(Threads.preview) {
+                            val surfaceGeneration = NativePreviewSurface.currentGeneration()
+                            val submitted = surfaceGeneration != 0L && runCatching {
+                                s.requestGpuFrame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING,
+                                    sessionGeneration, NEXT_GPU_FRAME_REQUEST.getAndIncrement(), surfaceGeneration)
+                            }.isSuccess
+                            val active = submitted && NativePreviewSurface.isGpuPresenting()
+                            val picture = if (active) null else runCatching {
+                                s.frame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING)
+                            }.onFailure { PerformanceDiagnostics.recordPreviewFailure() }.getOrNull()
+                            picture to active
+                        }
+                        if (gpuActive) return null
+                        val pic = pic ?: return null
 
                         if (requestGate.discardIfStale(ticket) || frame < frameAt(vm.playhead)) {
                             requestGate.discard(ticket)
@@ -442,6 +464,11 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                         val bitmap = if (reusableTicket != null) ready else make(frame, ticket)
 
                         if (bitmap == null) {
+                            if (NativePreviewSurface.isGpuPresenting()) {
+                                image = null
+                                shown = frame
+                                continue
+                            }
                             if (!isActive || !vm.playing) break
                             if (frame < frameAt(vm.playhead) || !requestGate.isCurrent(ticket)) continue
                             break
@@ -474,6 +501,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                             ready = null
                             readyFrame = -1L
                             readyTicket = null
+                            if (NativePreviewSurface.isGpuPresenting()) continue
                             if (!isActive || !vm.playing) break
                             if (aheadFrame < frameAt(vm.playhead) || !requestGate.isCurrent(aheadTicket)) continue
                             break
@@ -487,11 +515,23 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                 suspend fun show(at: Long, motion: Motion, ticket: PreviewRequestGate.Ticket) {
                     val started = System.nanoTime()
                     try {
-                        val pic = withContext(Threads.preview) {
-                            runCatching { s.frame(at, width.toUInt(), height.toUInt(), motion) }
-                                .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
-                                .getOrNull()
-                        } ?: return
+                        val (pic, gpuActive) = withContext(Threads.preview) {
+                            val surfaceGeneration = NativePreviewSurface.currentGeneration()
+                            val submitted = surfaceGeneration != 0L && runCatching {
+                                s.requestGpuFrame(at, width.toUInt(), height.toUInt(), motion,
+                                    sessionGeneration, NEXT_GPU_FRAME_REQUEST.getAndIncrement(), surfaceGeneration)
+                            }.isSuccess
+                            val active = submitted && NativePreviewSurface.isGpuPresenting()
+                            val picture = if (active) null else runCatching {
+                                s.frame(at, width.toUInt(), height.toUInt(), motion)
+                            }.onFailure { PerformanceDiagnostics.recordPreviewFailure() }.getOrNull()
+                            picture to active
+                        }
+                        if (gpuActive) {
+                            image = null
+                            return
+                        }
+                        val pic = pic ?: return
 
                         if (requestGate.discardIfStale(ticket)) return
                         if (motion == Motion.SCRUBBING) meter.add(started)
