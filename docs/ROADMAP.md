@@ -24,7 +24,7 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 
 ## Phase 0 — Baseline and observability
 
-**Status:** Instrumentation implemented; Xiaomi Mi 12 baseline capture pending.
+**Status:** Instrumentation implemented; Xiaomi Mi 12 baseline capture pending. Phase 1 implementation has been added, but the Phase 0 baseline remains uncollected.
 
 - Added **Settings → Performance diagnostics** with preview frame-time p50/p95/max, preview failures, skipped playback frames, sampled process PSS/current peak, Android thermal status, decoder fallback events, and last export duration/result.
 - Preview metrics are sampled at the Android frame-to-Bitmap boundary; export metrics cover the native export until its completion callback. Runtime memory and thermal samples are rate-limited to at most one sample every two seconds.
@@ -37,15 +37,19 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 
 ## Phase 1 — Preview scheduling and lifecycle correctness (P0)
 
-**Status:** Planned.
+**Status:** Core implementation committed; CI/unit-test and Xiaomi Mi 12 validation pending.
 
-- Coalesce preview requests so the newest timeline state wins instead of allowing obsolete work to pile up.
-- Add generation tokens to reject stale preview completions after seek, project changes, surface recreation, or engine rebuild.
-- Define one owner for graphics device/queue access and document thread boundaries.
-- Keep the existing RGBA/Bitmap preview as a fallback.
-- Test rapid scrubbing, playback, pause/resume, and surface recreation.
+- Conflate paused/scrub preview updates before dispatch, then use latest-action cancellation so only the newest pending playhead request is submitted.
+- Add request-generation tickets. Project/session, timeline revision, preview dimensions, and playback-mode changes invalidate outstanding results; stale native completions are discarded before Bitmap conversion/publication.
+- During playback, discard a decoded frame if the audio playhead has already passed its target frame; retain one-frame look-ahead when it is still useful.
+- Keep `Threads.preview` as the single serial Kotlin preview lane. The native `Monitor` remains CPU/RGBA-backed and thread-safe; no Android GPU device/queue is created in this phase.
+- Cancel superseded queued audio seeks so rapid scrubbing cannot leave a backlog of obsolete seek jobs.
+- Add preview-request/stale-result counters to Settings → Performance diagnostics and the copyable report.
+- Add unit tests for generation ownership, effect invalidation, and exactly-once stale accounting. Add the Xiaomi Mi 12 manual checklist in [PHASE-1-DEVICE-TEST.md](PHASE-1-DEVICE-TEST.md).
 
-**Exit criteria:** no stale frame overwrites a newer state; preview queue remains bounded; fallback remains usable.
+**Exit criteria:** CI unit tests and debug APK build pass; on-device rapid scrubbing, paused edits, playback, fullscreen resizing, background/foreground, and reopen tests show no stale frame replacing a newer state; preview work remains serial and pending input is latest-only.
+
+**Validation note:** Phase 0 device measurements are still pending. Phase 1's code work proceeds independently, but no before/after performance claim is made until the Mi 12 baseline and Phase 1 test checklist are recorded.
 
 ## Phase 2 — Android GPU preview integration (P0 prototype)
 

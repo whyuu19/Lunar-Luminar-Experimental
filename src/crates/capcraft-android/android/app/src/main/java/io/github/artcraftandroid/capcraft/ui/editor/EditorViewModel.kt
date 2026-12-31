@@ -169,6 +169,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     @Volatile var lastFrame: android.graphics.Bitmap? = null
 
     private var saveJob: Job? = null
+    private var seekJob: Job? = null
 
     fun open(incoming: List<Uri>, then: String? = null) {
         if (session != null) return
@@ -550,6 +551,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     fun stop() {
         playing = false
+        seekJob?.cancel()
+        seekJob = null
         viewModelScope.launch(Threads.commands) { runCatching { pause() } }
     }
 
@@ -571,7 +574,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** When the playhead was last scrubbed ([android.os.SystemClock.uptimeMillis]): the monitor reads the light scrub copies until it rests. */
-    var scrubbedAt = 0L
+    var scrubbedAt by mutableLongStateOf(0L)
         private set
 
     /** Moves the playhead (scrubbing): playback stops, the player follows. */
@@ -580,7 +583,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (playing) stop()
         val end = timeline?.durationUs ?: 0L
         playhead = to.coerceIn(0L, end.coerceAtLeast(0L))
-        viewModelScope.launch(Threads.commands) { runCatching { seek(playhead) } }
+        // Keep only the latest queued seek. An already-running native seek may
+        // finish, but obsolete queued seeks won't build up behind it.
+        seekJob?.cancel()
+        val target = playhead
+        seekJob = viewModelScope.launch(Threads.commands) { runCatching { seek(target) } }
     }
 
     /** The export settings (the top bar's chip shows the resolution). */
@@ -973,6 +980,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Saves now and lets the player go; a project left with nothing on it is deleted. */
     suspend fun close() {
         saveJob?.cancel()
+        seekJob?.cancel()
+        seekJob = null
         val empty = timeline?.rows?.all { it.clips.isEmpty() } ?: false
         withContext(Threads.commands) {
             runCatching { pause() }
@@ -987,6 +996,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     override fun onCleared() {
         super.onCleared()
+        seekJob?.cancel()
         runCatching { session?.save() }
         runCatching { clearPlayback() }
         session?.destroy()

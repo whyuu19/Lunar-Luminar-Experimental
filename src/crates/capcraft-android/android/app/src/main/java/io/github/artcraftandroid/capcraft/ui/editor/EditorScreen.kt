@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -70,9 +71,10 @@ import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.common.Toast
 import io.github.artcraftandroid.capcraft.ui.editor.panels.PanelHost
 import io.github.artcraftandroid.capcraft.ui.export.ExportScreen
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -350,111 +352,194 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     val buffers = remember { FrameBuffers() }
     val meter = remember { ScrubMeter() }
+    val requestGate = remember {
+        PreviewRequestGate(
+            onRequest = PerformanceDiagnostics::recordPreviewRequest,
+            onStale = PerformanceDiagnostics::recordStalePreviewRequest,
+        )
+    }
     val diagnosticContext = LocalContext.current.applicationContext
     val session = vm.session
     val revision = vm.timeline?.revision
+
+    // Invalidate completions as soon as the project, edit revision, preview size,
+    // or playback mode changes (including fullscreen/surface size changes).
+    DisposableEffect(session, revision, width, height, vm.playing) {
+        onDispose { requestGate.invalidate() }
+    }
+
     LaunchedEffect(session, revision, width, height, vm.playing) {
         val s = session ?: return@LaunchedEffect
-        if (vm.playing) {
-            // which frame of the timeline an instant falls in, and the instant a frame is made for: a quarter of the way
-            // in, as the engine takes the frame nearest the time it is asked for, and the middle was a tie that
-            // rounding settled both ways, so one frame in three came back as the one before it
-            val num = (vm.timeline?.fpsNum ?: 30L).coerceAtLeast(1L)
-            val den = (vm.timeline?.fpsDen ?: 1L).coerceAtLeast(1L)
-            fun frameAt(us: Long) = us * num / (den * 1_000_000L)
-            fun timeOf(frame: Long) = (4 * frame + 1) * den * 1_000_000L / (4 * num)
-            suspend fun make(frame: Long): Bitmap? {
-                val started = System.nanoTime()
-                val pic = withContext(Threads.preview) {
-                    runCatching { s.frame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING) }
-                        .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
-                        .getOrNull()
-                } ?: return null
-                val b = pic.intoBitmap(buffers.take()) ?: run {
-                    PerformanceDiagnostics.recordPreviewFailure()
-                    return null
-                }
-                buffers.put(b)
-                PerformanceDiagnostics.recordPreview(System.nanoTime() - started, diagnosticContext)
-                return b
-            }
-            var shown = -1L
-            var ready: Bitmap? = null
-            var readyFrame = -1L
-            var frames = 0
-            var skipped = 0L
-            var since = System.nanoTime()
-            withContext(AndroidUiDispatcher.Main) {
-                while (isActive && vm.playing) {
-                    // each frame of the timeline is made once, while the one before it is on screen, and shown on the
-                    // display frame the playhead reaches it; one the engine was too slow for is skipped, not caught up
-                    // on, so the picture keeps time with the sound
-                    androidx.compose.runtime.withFrameNanos { }
-                    val frame = frameAt(vm.playhead)
-                    if (frame == shown) continue
-                    if (shown >= 0 && frame > shown + 1) {
-                        val missed = frame - shown - 1
-                        skipped += missed
-                        PerformanceDiagnostics.recordSkippedFrames(missed)
+        try {
+            if (vm.playing) {
+                // The native monitor receives exact frame instants; the UI only
+                // publishes a result if playback has not already passed that frame.
+                val num = (vm.timeline?.fpsNum ?: 30L).coerceAtLeast(1L)
+                val den = (vm.timeline?.fpsDen ?: 1L).coerceAtLeast(1L)
+                fun frameAt(us: Long) = us * num / (den * 1_000_000L)
+                fun timeOf(frame: Long) = (4 * frame + 1) * den * 1_000_000L / (4 * num)
+
+                suspend fun make(frame: Long, ticket: PreviewRequestGate.Ticket): Bitmap? {
+                    val started = System.nanoTime()
+                    try {
+                        val pic = withContext(Threads.preview) {
+                            runCatching { s.frame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING) }
+                                .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
+                                .getOrNull()
+                        } ?: return null
+
+                        if (requestGate.discardIfStale(ticket) || frame < frameAt(vm.playhead)) {
+                            requestGate.discard(ticket)
+                            return null
+                        }
+                        val bitmap = pic.intoBitmap(buffers.take()) ?: run {
+                            PerformanceDiagnostics.recordPreviewFailure()
+                            return null
+                        }
+                        // Check again immediately before publishing: a seek/revision may
+                        // have invalidated the request while the bitmap was being prepared.
+                        if (requestGate.discardIfStale(ticket) || frame < frameAt(vm.playhead)) {
+                            requestGate.discard(ticket)
+                            return null
+                        }
+                        buffers.put(bitmap)
+                        PerformanceDiagnostics.recordPreview(System.nanoTime() - started, diagnosticContext)
+                        return bitmap
+                    } finally {
+                        requestGate.discardIfStale(ticket)
                     }
-                    val b = (if (frame == readyFrame) ready else null) ?: make(frame) ?: break
-                    image = b.asImageBitmap()
-                    shown = frame
-                    frames++
-                    val now = System.nanoTime()
-                    if (now - since >= 2_000_000_000L) {
-                        android.util.Log.d("CapCraft", "preview %.1f fps at %dx%d, %d frames skipped".format(frames * 1e9 / (now - since), width, height, skipped))
-                        frames = 0
-                        skipped = 0
-                        since = now
+                }
+
+                var shown = -1L
+                var ready: Bitmap? = null
+                var readyFrame = -1L
+                var readyTicket: PreviewRequestGate.Ticket? = null
+                var frames = 0
+                var skipped = 0L
+                var since = System.nanoTime()
+
+                withContext(AndroidUiDispatcher.Main) {
+                    while (isActive && vm.playing) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        val frame = frameAt(vm.playhead)
+                        if (frame == shown) continue
+                        if (shown >= 0 && frame > shown + 1) {
+                            val missed = frame - shown - 1
+                            skipped += missed
+                            PerformanceDiagnostics.recordSkippedFrames(missed)
+                        }
+
+                        val reusableTicket = readyTicket?.takeIf {
+                            frame == readyFrame && ready != null &&
+                                requestGate.isCurrent(it) && frame >= frameAt(vm.playhead)
+                        }
+                        if (readyTicket != null && reusableTicket == null) {
+                            requestGate.discard(readyTicket!!)
+                        }
+                        val ticket = reusableTicket ?: requestGate.issue()
+                        val bitmap = if (reusableTicket != null) ready else make(frame, ticket)
+
+                        if (bitmap == null) {
+                            if (!isActive || !vm.playing) break
+                            if (frame < frameAt(vm.playhead) || !requestGate.isCurrent(ticket)) continue
+                            break
+                        }
+                        if (frame < frameAt(vm.playhead) || requestGate.discardIfStale(ticket)) {
+                            requestGate.discard(ticket)
+                            continue
+                        }
+
+                        image = bitmap.asImageBitmap()
+                        shown = frame
+                        frames++
+                        val now = System.nanoTime()
+                        if (now - since >= 2_000_000_000L) {
+                            android.util.Log.d(
+                                "CapCraft",
+                                "preview %.1f fps at %dx%d, %d frames skipped".format(
+                                    frames * 1e9 / (now - since), width, height, skipped,
+                                ),
+                            )
+                            frames = 0
+                            skipped = 0
+                            since = now
+                        }
+
+                        val aheadFrame = frame + 1
+                        val aheadTicket = requestGate.issue()
+                        val ahead = make(aheadFrame, aheadTicket)
+                        if (ahead == null) {
+                            ready = null
+                            readyFrame = -1L
+                            readyTicket = null
+                            if (!isActive || !vm.playing) break
+                            if (aheadFrame < frameAt(vm.playhead) || !requestGate.isCurrent(aheadTicket)) continue
+                            break
+                        }
+                        ready = ahead
+                        readyFrame = aheadFrame
+                        readyTicket = aheadTicket
                     }
-                    readyFrame = frame + 1
-                    ready = make(readyFrame) ?: break
                 }
-            }
-        } else {
-            suspend fun show(at: Long, motion: Motion) {
-                val started = System.nanoTime()
-                val pic = withContext(Threads.preview) {
-                    runCatching { s.frame(at, width.toUInt(), height.toUInt(), motion) }
-                        .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
-                        .getOrNull()
-                } ?: return
-                if (motion == Motion.SCRUBBING) meter.add(started)
-                val b = pic.intoBitmap(buffers.take()) ?: run {
-                    PerformanceDiagnostics.recordPreviewFailure()
-                    return
-                }
-                buffers.put(b)
-                vm.lastFrame = b
-                image = b.asImageBitmap()
-                PerformanceDiagnostics.recordPreview(System.nanoTime() - started, diagnosticContext)
-            }
-            var rest: Job? = null
-            // every frame made is shown, and the next is made for wherever the playhead is by then:
-            // a drag moves it faster than frames are made, and waiting for it to hold still showed few
-            snapshotFlow { vm.playhead }.conflate().collect { playhead ->
-                rest?.cancel()
-                // the last frame, not the black just past it, at the very end
-                val end = vm.timeline?.durationUs ?: 0L
-                val at = if (end > 0 && playhead >= end) (end - 34_000).coerceAtLeast(0) else playhead
-                if (SystemClock.uptimeMillis() - vm.scrubbedAt < SCRUB_REST_MS) {
-                    // under a finger, the light scrub copy; once the playhead rests, the exact frame
-                    show(at, Motion.SCRUBBING)
-                    rest = launch {
-                        delay(SCRUB_REST_MS)
-                        meter.rest(width, height)
-                        show(at, Motion.STILL)
+            } else {
+                suspend fun show(at: Long, motion: Motion, ticket: PreviewRequestGate.Ticket) {
+                    val started = System.nanoTime()
+                    try {
+                        val pic = withContext(Threads.preview) {
+                            runCatching { s.frame(at, width.toUInt(), height.toUInt(), motion) }
+                                .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
+                                .getOrNull()
+                        } ?: return
+
+                        if (requestGate.discardIfStale(ticket)) return
+                        if (motion == Motion.SCRUBBING) meter.add(started)
+                        val bitmap = pic.intoBitmap(buffers.take()) ?: run {
+                            PerformanceDiagnostics.recordPreviewFailure()
+                            return
+                        }
+                        if (requestGate.discardIfStale(ticket)) return
+
+                        buffers.put(bitmap)
+                        vm.lastFrame = bitmap
+                        image = bitmap.asImageBitmap()
+                        PerformanceDiagnostics.recordPreview(System.nanoTime() - started, diagnosticContext)
+                    } finally {
+                        requestGate.discardIfStale(ticket)
                     }
-                } else {
-                    show(at, Motion.STILL)
                 }
+
+                // Conflate before issuing a ticket so only the latest pending
+                // playhead is submitted; collectLatest cancels the prior UI action.
+                snapshotFlow { vm.playhead to vm.scrubbedAt }
+                    .conflate()
+                    .map { (playhead, scrubbedAt) ->
+                        Triple(playhead, scrubbedAt, requestGate.issue())
+                    }
+                    .collectLatest { (playhead, scrubbedAt, ticket) ->
+                        val end = vm.timeline?.durationUs ?: 0L
+                        val at = if (end > 0 && playhead >= end) {
+                            (end - 34_000).coerceAtLeast(0)
+                        } else {
+                            playhead
+                        }
+                        val elapsed = (SystemClock.uptimeMillis() - scrubbedAt).coerceAtLeast(0L)
+                        if (elapsed < SCRUB_REST_MS) {
+                            show(at, Motion.SCRUBBING, ticket)
+                            val remaining = SCRUB_REST_MS - (SystemClock.uptimeMillis() - scrubbedAt)
+                            if (remaining > 0L) delay(remaining)
+                            meter.rest(width, height)
+                            show(at, Motion.STILL, requestGate.issue())
+                        } else {
+                            show(at, Motion.STILL, ticket)
+                        }
+                    }
             }
+        } finally {
+            requestGate.invalidate()
         }
     }
     return image
 }
-
 @Composable
 private fun PlayBar(vm: EditorViewModel) {
     val t = vm.timeline

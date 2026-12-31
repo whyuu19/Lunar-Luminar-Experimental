@@ -13,6 +13,8 @@ data class PerformanceSnapshot(
     val device: String,
     val androidApi: Int,
     val previewFrames: Long,
+    val previewRequests: Long,
+    val stalePreviewRequests: Long,
     val previewFailures: Long,
     val skippedFrames: Long,
     val p50Ms: Double?,
@@ -37,6 +39,8 @@ object PerformanceDiagnostics {
     private val previewMs = ArrayDeque<Double>()
 
     private var previewFrames = 0L
+    private var previewRequests = 0L
+    private var stalePreviewRequests = 0L
     private var previewFailures = 0L
     private var skippedFrames = 0L
     private var currentPssKb: Long? = null
@@ -53,6 +57,14 @@ object PerformanceDiagnostics {
             while (previewMs.size > MAX_PREVIEW_SAMPLES) previewMs.removeFirst()
             sampleRuntimeLocked(context, force = false)
         }
+    }
+
+    fun recordPreviewRequest() {
+        synchronized(lock) { previewRequests++ }
+    }
+
+    fun recordStalePreviewRequest() {
+        synchronized(lock) { stalePreviewRequests++ }
     }
 
     fun recordPreviewFailure() {
@@ -89,6 +101,8 @@ object PerformanceDiagnostics {
                 device = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
                 androidApi = Build.VERSION.SDK_INT,
                 previewFrames = previewFrames,
+                previewRequests = previewRequests,
+                stalePreviewRequests = stalePreviewRequests,
                 previewFailures = previewFailures,
                 skippedFrames = skippedFrames,
                 p50Ms = percentile(0.50),
@@ -135,13 +149,14 @@ object PerformanceDiagnostics {
         appendLine("Lunar Luminar performance diagnostics")
         appendLine("Device: ${snapshot.device}")
         appendLine("Android API: ${snapshot.androidApi}")
+        appendLine("Preview requests: ${snapshot.previewRequests}")
         appendLine("Preview frames: ${snapshot.previewFrames}")
+        appendLine("Stale preview requests: ${snapshot.stalePreviewRequests}")
         appendLine("Preview failures: ${snapshot.previewFailures}")
         appendLine("Preview p50: ${snapshot.p50Ms?.let { String.format(Locale.US, "%.2f ms", it) } ?: "n/a"}")
         appendLine("Preview p95: ${snapshot.p95Ms?.let { String.format(Locale.US, "%.2f ms", it) } ?: "n/a"}")
         appendLine("Preview max: ${snapshot.maxMs?.let { String.format(Locale.US, "%.2f ms", it) } ?: "n/a"}")
         appendLine("Skipped playback frames: ${snapshot.skippedFrames}")
-        appendLine("Stale request count: not instrumented yet (Phase 1)")
         appendLine("Current process PSS: ${snapshot.currentPssMb?.let { String.format(Locale.US, "%.1f MB", it) } ?: "n/a"}")
         appendLine("Peak sampled process PSS: ${snapshot.peakPssMb?.let { String.format(Locale.US, "%.1f MB", it) } ?: "n/a"}")
         appendLine("Thermal status: ${snapshot.thermalStatus}")

@@ -72,13 +72,14 @@ fun PerformanceDiagnosticsScreen(onBack: () -> Unit) {
         Text("${snapshot.device} · Android API ${snapshot.androidApi}", style = Type.Small)
         Spacer(Modifier.height(18.dp))
         Section("Preview", listOf(
+            "Requests submitted" to snapshot.previewRequests.toString(),
             "Rendered frames" to snapshot.previewFrames.toString(),
+            "Stale results discarded" to snapshot.stalePreviewRequests.toString(),
             "Failed frames" to snapshot.previewFailures.toString(),
             "Frame time p50" to formatMs(snapshot.p50Ms),
             "Frame time p95" to formatMs(snapshot.p95Ms),
             "Slowest sampled frame" to formatMs(snapshot.maxMs),
             "Playback frames skipped" to snapshot.skippedFrames.toString(),
-            "Stale requests" to "Not measured yet — Phase 1",
         ))
         Section("Device", listOf(
             "Current process memory (PSS)" to formatMb(snapshot.currentPssMb),

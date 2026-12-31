@@ -146,7 +146,7 @@ Lunar Luminar for Android is in beta.
 
 ## Engine reliability and performance roadmap
 
-The engine roadmap is based on a source-level comparison with AbsentMotion. It prioritizes bounded preview work, safe GPU integration, adaptive quality, export verification, and—critically—complete UI access for every user-facing engine feature.
+The engine roadmap is based on a source-level comparison with AbsentMotion. It prioritizes bounded preview work, safe GPU integration, adaptive quality, export verification, and—critically—complete UI access for every user-facing engine feature.\n\n**Current checkpoint:** Phase 1 preview scheduling and stale-result guards are implemented; CI/unit-test and Xiaomi Mi 12 validation are pending. Phase 0's on-device performance baseline is still pending.
 
 - [Engine reliability & performance roadmap](docs/ROADMAP.md)
 - [Performance baseline worksheet](docs/PERFORMANCE-BASELINE.md)
