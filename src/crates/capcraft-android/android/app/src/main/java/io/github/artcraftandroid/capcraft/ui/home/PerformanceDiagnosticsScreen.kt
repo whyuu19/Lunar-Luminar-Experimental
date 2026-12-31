@@ -108,7 +108,8 @@ fun PerformanceDiagnosticsScreen(onBack: () -> Unit) {
 }
 
 private fun readSnapshot(context: android.content.Context): PerformanceSnapshot {
-    val fallbacks: Long = runCatching { decoderFallbackCount() }.getOrDefault(0L)
+    // UniFFI exposes Rust u64 as Kotlin ULong; convert before applying the Long fallback.
+    val fallbacks: Long = runCatching { decoderFallbackCount().toLong() }.getOrDefault(0L)
     return PerformanceDiagnostics.snapshot(context, fallbacks)
 }
 
