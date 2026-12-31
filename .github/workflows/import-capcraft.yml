@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   import-upstream:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-capcraft-import]')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Check out Lunar-Luminar
