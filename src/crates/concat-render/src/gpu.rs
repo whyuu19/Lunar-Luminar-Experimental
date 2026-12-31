@@ -168,6 +168,32 @@ fn mask_coverage(a: vec4<f32>, b: vec4<f32>, c: vec4<f32>, pic: vec2<f32>) -> f3
 }
 "#;
 
+const PRESENT_SHADER: &str = r#"
+@group(0) @binding(0) var source_texture: texture_2d<f32>;
+@group(0) @binding(1) var source_sampler: sampler;
+struct VertexOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+}
+@vertex
+fn vs_main(@builtin(vertex_index) index: u32) -> VertexOut {
+    var positions = array<vec2<f32>, 3>(
+        vec2<f32>(-1.0, 1.0), vec2<f32>(3.0, 1.0), vec2<f32>(-1.0, -3.0)
+    );
+    var uvs = array<vec2<f32>, 3>(
+        vec2<f32>(0.0, 0.0), vec2<f32>(2.0, 0.0), vec2<f32>(0.0, 2.0)
+    );
+    var out: VertexOut;
+    out.position = vec4<f32>(positions[index], 0.0, 1.0);
+    out.uv = uvs[index];
+    return out;
+}
+@fragment
+fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
+    return textureSample(source_texture, source_sampler, in.uv);
+}
+"#;
+
 const SHADER: &str = r#"
 struct VsIn {
     @location(0) position: vec2<f32>,
@@ -856,6 +882,9 @@ pub struct WgpuCompositor {
     idle: HashMap<(u32, u32), u32>,
     target: Option<Target>,
     presentable: Option<Presentable>,
+    /// Format-specific pipelines for the compositor-to-surface blit.
+    present_layout: Option<wgpu::BindGroupLayout>,
+    present_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     /// The two pictures a packaged transition combines, drawn and kept on
     /// the GPU for [`WgpuCompositor::render_transition_texture`]: their own
     /// targets, since `prepare` hands the layer pool out afresh per plan and
@@ -1514,6 +1543,8 @@ impl WgpuCompositor {
             used: HashMap::new(),
             target: None,
             presentable: None,
+            present_layout: None,
+            present_pipelines: HashMap::new(),
             stages: None,
             idle: HashMap::new(),
             // Shared, never cloned: a cloned Frame is a new picture with a
@@ -1917,6 +1948,128 @@ impl WgpuCompositor {
         self.queue.submit([encoder.finish()]);
         self.retire();
         Some(texture)
+    }
+
+    /// Blits a finished compositor texture into a platform surface view.
+    ///
+    /// The caller serializes this with `render_texture` on the render-owner
+    /// thread. Submission uses this compositor's queue; the host never
+    /// receives a second queue to submit against it.
+    pub fn present_texture(
+        &mut self,
+        source: &wgpu::Texture,
+        target: &wgpu::TextureView,
+        target_format: wgpu::TextureFormat,
+    ) -> Result<(), String> {
+        if self.dead {
+            return Err("the GPU device is dead".to_owned());
+        }
+        if self.present_layout.is_none() {
+            self.present_layout = Some(self.device.create_bind_group_layout(
+                &wgpu::BindGroupLayoutDescriptor {
+                    label: Some("concat surface presentation"),
+                    entries: &[
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 0,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Texture {
+                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                                view_dimension: wgpu::TextureViewDimension::D2,
+                                multisampled: false,
+                            },
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 1,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                            count: None,
+                        },
+                    ],
+                },
+            ));
+        }
+        if !self.present_pipelines.contains_key(&target_format) {
+            let layout = self.present_layout.as_ref().expect("presentation layout initialized");
+            let pipeline_layout = self.device.create_pipeline_layout(
+                &wgpu::PipelineLayoutDescriptor {
+                    label: Some("concat surface presentation"),
+                    bind_group_layouts: &[Some(layout)],
+                    immediate_size: 0,
+                },
+            );
+            let shader = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("concat surface presentation"),
+                source: wgpu::ShaderSource::Wgsl(PRESENT_SHADER.into()),
+            });
+            let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("concat surface presentation"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: target_format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            });
+            self.present_pipelines.insert(target_format, pipeline);
+        }
+        let source_view = source.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("concat surface presentation"),
+            layout: self.present_layout.as_ref().expect("presentation layout initialized"),
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&source_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        });
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("concat surface presentation"),
+        });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("concat surface presentation"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(self.present_pipelines.get(&target_format).expect("pipeline inserted"));
+            pass.set_bind_group(0, &bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        self.queue.submit([encoder.finish()]);
+        Ok(())
     }
 
     /// Runs `pass` once over a sixteen-pixel-square picture and waits at

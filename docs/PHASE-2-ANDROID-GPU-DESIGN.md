@@ -1,6 +1,6 @@
 # Phase 2 — Android GPU Preview Integration Design
 
-**Status:** Phase 2A architecture contract and Phase 2B Android Surface bridge implemented on `work/no-ci`. Phase 2C has a source-verified wgpu 30 integration contract; runtime device creation, compositor-owned surface presentation, UI surface visibility, diagnostics, and device validation remain pending. GPU preview is not active.
+**Status:** Phase 2A architecture contract and Phase 2B Android Surface bridge implemented on `work/no-ci`. Phase 2C now includes a compositor-owned presentation blit API with cached target-format pipelines. Android surface/device creation, preview-frame scheduling, UI surface visibility, diagnostics, and device validation remain pending. GPU preview is not active.
 
 **Target device:** Xiaomi Mi 12 (Snapdragon 8 Gen 1, Adreno 730).  
 **Current production path:** Rust preview monitor → RGBA bytes over UniFFI → Kotlin Bitmap → Compose image.  
@@ -76,6 +76,8 @@ The GPU Monitor can be retained by the render owner and cloned for worker-side `
 ### UI composition constraint
 
 The current `SurfaceView` host is inserted below the Compose Bitmap image. That is appropriate only for lifecycle plumbing, not visible GPU output. Before enabling presentation, the editor must explicitly switch the preview region between the GPU surface and Bitmap fallback while preserving editor overlays, gestures, and controls. The SurfaceView/Compose stacking behavior must be verified on Android rather than assumed from source order.
+
+`WgpuCompositor::present_texture` and `Monitor::present_texture` now provide the concrete offscreen-to-surface blit primitive. The API uses the compositor's existing queue and caches pipelines by target format; it is not yet called by the Android owner thread.
 
 The optional `concat-host/gpu` feature is enabled only in the implementation slice that supplies a real compatible Surface, Device, Queue, and compositor-owned presentation path. A headless or fake device must not be presented as Android GPU acceleration.
 

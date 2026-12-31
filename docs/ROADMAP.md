@@ -3,7 +3,7 @@
 This roadmap translates the AbsentMotion architecture review into staged work for Lunar Luminar. It is a plan, not a claim that the listed improvements are already implemented.
 
 **Target validation device:** Xiaomi Mi 12.  
-**Current status:** Phase 1 committed; Phase 2A design and Phase 2B Android Surface/native-window ownership bridge implemented on work/no-ci. Phase 2C API/ownership audit refined; runtime wgpu device creation and GPU presentation remain pending.  
+**Current status:** Phase 1 committed; Phase 2A design and Phase 2B Android Surface/native-window ownership bridge implemented on work/no-ci. Phase 2C includes a compositor-owned surface blit primitive with cached target-format pipelines; Android Surface/device creation and frame scheduling integration remain pending.  
 **Architecture rule:** preserve the Rust media foundation and avoid enabling an optional GPU path before Android device/queue/surface ownership is complete.
 
 ## Non-negotiable delivery rule: engine feature ↔ UI
@@ -71,6 +71,8 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 - The owner thread currently manages native-window lifetime only. It does not create a wgpu device, submit commands, or present frames; those belong to Phase 2C.
 
 ### Phase 2C — wgpu device and presentation
+
+- Added `WgpuCompositor::present_texture` and `Monitor::present_texture`: surface blits use the compositor-owned queue and cache one render pipeline per target format. This is a presentation primitive, not yet wired to Android Surface lifecycle or preview scheduling.
 
 **Implementation audit update:** the workspace pins `wgpu = 30`; the Android crate currently has no GPU feature enabled. `concat-host/gpu` enables the existing compositor and is the only intended route. The exact Android raw-window path is `SurfaceTargetUnsafe::RawHandle` with `RawWindowHandle::AndroidNdk(AndroidNdkWindowHandle::new(...))`; the native window must remain acquired until its wgpu Surface has been dropped.
 

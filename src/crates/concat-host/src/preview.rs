@@ -263,6 +263,24 @@ impl Monitor {
             .ok_or_else(|| "the GPU device was lost".to_owned())
     }
 
+    /// Blits a finished compositor texture into an Android/platform surface.
+    /// This method must be called on the same serialized render-owner thread
+    /// as `texture_of`; it submits through the compositor-owned queue.
+    #[cfg(feature = "gpu")]
+    pub fn present_texture(
+        &self,
+        source: &wgpu::Texture,
+        target: &wgpu::TextureView,
+        target_format: wgpu::TextureFormat,
+    ) -> Result<(), String> {
+        let gpu = self
+            .gpu
+            .as_ref()
+            .ok_or_else(|| "the monitor has no GPU device".to_owned())?;
+        let mut gpu = gpu.lock().map_err(|_| "compositor poisoned".to_owned())?;
+        gpu.present_texture(source, target, target_format)
+    }
+
     /// The plan for this clip list at this size and rate: the kept one
     /// when it was built for the same list - the same allocation, or an
     /// equal one - and a fresh one otherwise, kept in its place.
