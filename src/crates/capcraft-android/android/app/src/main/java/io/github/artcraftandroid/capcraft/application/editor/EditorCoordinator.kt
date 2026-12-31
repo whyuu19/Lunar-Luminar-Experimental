@@ -12,9 +12,9 @@ import kotlinx.coroutines.flow.StateFlow
  * canonical project snapshots and UI presentation. It must not expose MobileSession, TimelineView,
  * native handles, Bitmap, or backend-specific objects.
  *
- * This is the target contract for the editor migration. The existing legacy editor remains behind
- * an adapter until its command surface has been moved incrementally; this interface is not wired
- * into the current ViewModel yet.
+ * The current ViewModel is wired through a transitional legacy adapter. That adapter is not the
+ * replacement engine: it isolates the previous session while typed project/feature commands are
+ * migrated behind this contract.
  */
 interface EditorCoordinator {
     val state: StateFlow<EditorWorkspaceState>

@@ -22,8 +22,6 @@ import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPres
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -112,24 +110,24 @@ class LegacyEditorCoordinator(
         )
     }
 
-    /** Reads the legacy clock here so the ViewModel never calls its global playback functions. */
-    fun refreshPlaybackClock(): EditorWorkspaceState {
-        val current = mutableState.value
-        if (!current.isPlaying) return current
-        val end = legacyTimeline?.durationUs ?: 0L
-        val position = runCatching { positionUs() }.getOrDefault(current.playheadUs)
-        val stillPlaying = runCatching { isPlaying() }.getOrDefault(false)
-        val reachedEnd = end > 0L && position >= end
-        val next = current.copy(
-            playheadUs = if (reachedEnd) end else position,
-            isPlaying = stillPlaying && !reachedEnd,
-        )
-        mutableState.value = next
-        if (reachedEnd) {
-            CoroutineScope(Threads.commands).launch { runCatching { pause() } }
+    /** Reads the legacy playback clock on its owning dispatcher. */
+    private suspend fun refreshPlaybackClock(): EditorWorkspaceState =
+        withContext(Threads.commands) {
+            val current = mutableState.value
+            if (!current.isPlaying) return@withContext current
+
+            val end = legacyTimeline?.durationUs ?: 0L
+            val position = runCatching { positionUs() }.getOrDefault(current.playheadUs)
+            val stillPlaying = runCatching { isPlaying() }.getOrDefault(false)
+            val reachedEnd = end > 0L && position >= end
+            val next = current.copy(
+                playheadUs = if (reachedEnd) end else position,
+                isPlaying = stillPlaying && !reachedEnd,
+            )
+            mutableState.value = next
+            if (reachedEnd) runCatching { pause() }
+            next
         }
-        return next
-    }
 
     fun publishLegacyTimeline(value: TimelineView?) {
         legacyTimeline = value

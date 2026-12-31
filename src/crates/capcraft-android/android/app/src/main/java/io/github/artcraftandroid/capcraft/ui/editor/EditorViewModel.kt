@@ -282,6 +282,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     private var saveJob: Job? = null
     private var seekJob: Job? = null
+    private var playbackTickJob: Job? = null
 
     fun open(incoming: List<Uri>, then: String? = null) {
         if (session != null) return
@@ -673,10 +674,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Follows the coordinator's playback clock; stops at the end. Called once a frame. */
     fun tick() {
-        if (!playing) return
-        val state = editorCoordinator.refreshPlaybackClock()
-        playhead = state.playheadUs
-        playing = state.isPlaying
+        if (!playing || playbackTickJob?.isActive == true) return
+        playbackTickJob = viewModelScope.launch {
+            runCatching { editorCoordinator.dispatch(EditorIntent.PlaybackTick) }
+                .onFailure { fail(it) }
+            val state = editorCoordinator.state.value
+            playhead = state.playheadUs
+            playing = state.isPlaying
+        }
     }
 
     /** When the playhead was last scrubbed ([android.os.SystemClock.uptimeMillis]): the monitor reads the light scrub copies until it rests. */
@@ -1089,11 +1094,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         saveJob?.cancel()
         seekJob?.cancel()
         seekJob = null
+        playbackTickJob?.cancel()
         editorCoordinator.close()
     }
 
     override fun onCleared() {
         seekJob?.cancel()
+        playbackTickJob?.cancel()
         editorCoordinator.release()
         super.onCleared()
     }
