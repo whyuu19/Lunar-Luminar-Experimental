@@ -210,3 +210,30 @@ Cover selection now also uses the preview boundary: `CoverEditor` requests still
 ## 12. Thumbnail and waveform application boundary (incremental migration)
 
 Timeline thumbnail strips, still frames, and audio waveform data now flow through `ThumbnailCoordinator`. The `Thumbs` cache retains its bounded in-memory LRU policy and pending-request coalescing, while the application composition root installs `LegacyThumbnailCoordinator` as a temporary backend. `Thumbs.kt` no longer imports legacy `core` or `engine` helpers or dispatchers. The adapter owns source decode and worker scheduling until the new Media Engine takes over.
+
+
+## 13. Editor lifecycle and playback coordination (incremental migration)
+
+Added `application/legacy/LegacyEditorCoordinator.kt` as the first implementation of the editor workspace port.
+
+### Responsibilities moved behind the coordinator
+
+- Opening a project session and obtaining its initial timeline snapshot.
+- Owning the active legacy `MobileSession` reference and its destruction.
+- Translating semantic `Seek`, `Play`, and `Pause` intents into the temporary backend calls.
+- Reading the playback clock and detecting natural/end-of-timeline stops.
+- Performing undo/redo and returning an updated timeline projection plus the user-facing action label.
+- Saving, closing, handling empty-draft deletion, and releasing session/playback resources.
+- Mapping the transitional timeline view into immutable `TimelinePresentation` state.
+
+### ViewModel integration
+
+`EditorViewModel` now delegates open, seek, playback control/clock polling, undo/redo, save scheduling, close, and final release to `LegacyEditorCoordinator`. The existing Compose state surface remains intact; timeline, playhead, playback, and selection values are mirrored into coordinator state.
+
+The ViewModel still borrows `legacySession` for feature editing methods that have not yet migrated to typed application commands. This is an explicit anti-corruption bridge and **does not** mean the remaining editor command surface is decoupled. The adapter must be replaced as the new editor/session implementation becomes available.
+
+### Source-level review notes
+
+- The ViewModel no longer calls `MobileSession.open`, playback clock/control functions (`play`, `pause`, `seek`, `positionUs`, `isPlaying`, `clearPlayback`), history methods, or session destruction directly.
+- No UI layout, panel composition, timeline geometry, playback cadence, or preview request behavior was intentionally changed.
+- This migration has not been built or executed. Build, tests, device verification, benchmarks, and CI remain deferred to Phase 11.

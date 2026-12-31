@@ -15,12 +15,6 @@ import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.core.RowView
 import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.core.clearPlayback
-import io.github.artcraftandroid.capcraft.core.isPlaying
-import io.github.artcraftandroid.capcraft.core.pause
-import io.github.artcraftandroid.capcraft.core.play
-import io.github.artcraftandroid.capcraft.core.positionUs
-import io.github.artcraftandroid.capcraft.core.seek
 import io.github.artcraftandroid.capcraft.core.still
 import io.github.artcraftandroid.capcraft.engine.Media
 import io.github.artcraftandroid.capcraft.engine.Threads
@@ -32,6 +26,9 @@ import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPre
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
+import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
+import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyPreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
@@ -151,74 +148,26 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         previewCoordinator.saveCover(path, at, width, height.coerceAtLeast(2))
     }
 
-    var session: MobileSession? by mutableStateOf(null)
-        private set
-    var timeline: TimelineView? by mutableStateOf(null)
-        private set
+    /** Owns session lifecycle and playback; remaining edit calls borrow through this adapter. */
+    private val editorCoordinator = LegacyEditorCoordinator(path)
 
-    /**
-     * Immutable UI read model. The legacy session remains temporarily inside this ViewModel as the
-     * migration adapter; timeline drawing/gesture code consumes only Lunar presentation types.
-     */
-    private var timelinePresentationSource: TimelineView? = null
-    private var timelinePresentationCache: TimelinePresentation? = null
+    /** Transitional access for editing operations that have not yet moved to typed commands. */
+    val session: MobileSession?
+        get() = editorCoordinator.legacySession
 
-    val timelinePresentation: TimelinePresentation?
-        get() {
-            val snapshot = timeline ?: return null
-            if (timelinePresentationSource === snapshot) return timelinePresentationCache
-
-            val mapped = TimelinePresentation(
-                width = snapshot.width.toInt(),
-                height = snapshot.height.toInt(),
-                fpsNumerator = snapshot.fpsNum.coerceAtLeast(1L),
-                fpsDenominator = snapshot.fpsDen.coerceAtLeast(1L),
-                durationUs = snapshot.durationUs,
-                revision = snapshot.revision,
-                canUndo = snapshot.canUndo,
-                canRedo = snapshot.canRedo,
-                rows = snapshot.rows.map { row ->
-                    TimelineRowPresentation(
-                        trackId = row.trackId,
-                        kind = row.kind.toTimelineLaneKind(),
-                        muted = row.muted,
-                        visible = row.visible,
-                        allVideos = row.allVideos,
-                        clips = row.clips.map { clip ->
-                            TimelineClipPresentation(
-                                id = clip.id,
-                                mediaId = clip.mediaId,
-                                kind = clip.kind,
-                                path = clip.path,
-                                name = clip.name,
-                                text = clip.text,
-                                startUs = clip.startUs,
-                                durationUs = clip.durationUs,
-                                sourceStartUs = clip.sourceStartUs,
-                                mediaDurationUs = clip.mediaDurationUs,
-                                speed = clip.speed,
-                                volume = clip.volume,
-                                fadeInUs = clip.fadeInUs,
-                                fadeOutUs = clip.fadeOutUs,
-                                keysUs = clip.keysUs,
-                            )
-                        },
-                    )
-                },
-            )
-            timelinePresentationSource = snapshot
-            timelinePresentationCache = mapped
-            return mapped
+    private val timelineState = mutableStateOf<TimelineView?>(null)
+    private val timelinePresentationState = mutableStateOf<TimelinePresentation?>(null)
+    var timeline: TimelineView?
+        get() = timelineState.value
+        private set(value) {
+            timelineState.value = value
+            editorCoordinator.publishLegacyTimeline(value)
+            timelinePresentationState.value = editorCoordinator.state.value.timeline
         }
 
-    private fun RowKind.toTimelineLaneKind(): TimelineLaneKind = when (this) {
-        RowKind.MAIN -> TimelineLaneKind.MAIN
-        RowKind.OVERLAY -> TimelineLaneKind.OVERLAY
-        RowKind.AUDIO -> TimelineLaneKind.AUDIO
-        RowKind.TEXT -> TimelineLaneKind.TEXT
-        RowKind.EFFECT -> TimelineLaneKind.EFFECT
-        RowKind.FILTER -> TimelineLaneKind.FILTER
-    }
+    /** Immutable timeline projection published by the application coordinator. */
+    val timelinePresentation: TimelinePresentation?
+        get() = timelinePresentationState.value
 
     fun timelineClip(id: String): TimelineClipPresentation? =
         timelinePresentation?.rows?.firstNotNullOfOrNull { row -> row.clips.firstOrNull { it.id == id } }
@@ -267,10 +216,29 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
     /** The time under the playhead, in microseconds. */
-    var playhead by mutableLongStateOf(0L)
-    var playing by mutableStateOf(false)
-        private set
-    var selected: String? by mutableStateOf(null)
+    private val playheadState = mutableLongStateOf(0L)
+    var playhead: Long
+        get() = playheadState.longValue
+        set(value) {
+            playheadState.longValue = value
+            editorCoordinator.publishPlayhead(value)
+        }
+
+    private val playingState = mutableStateOf(false)
+    var playing: Boolean
+        get() = playingState.value
+        private set(value) {
+            playingState.value = value
+            editorCoordinator.publishPlaying(value)
+        }
+
+    private val selectedState = mutableStateOf<String?>(null)
+    var selected: String?
+        get() = selectedState.value
+        set(value) {
+            selectedState.value = value
+            editorCoordinator.publishSelection(value)
+        }
     var dock: List<DockLevel> by mutableStateOf(listOf(DockLevel.Root))
     /** The second level a selected clip's tool opened in the bottom bar ("speed", "transform"), or none. */
     var clipLevel: String? by mutableStateOf(null)
@@ -318,11 +286,15 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun open(incoming: List<Uri>, then: String? = null) {
         if (session != null) return
         viewModelScope.launch {
-            val opened = withContext(Threads.commands) { runCatching { MobileSession.open(path) } }
-            opened.onFailure { fail(it); return@launch }
-            val s = opened.getOrThrow()
-            session = s
-            timeline = withContext(Threads.commands) { s.view() }
+            runCatching {
+                editorCoordinator.open(OpenEditorWorkspace(projectLocation = path))
+            }.onFailure { fail(it); return@launch }
+
+            timeline = editorCoordinator.legacyTimeline
+            playhead = 0L
+            playing = false
+            selected = null
+
             // a photo project opened again exports a picture, as it did when it was made
             if (java.io.File(path, PHOTO_MARK).exists()) {
                 photoTab = true
@@ -501,19 +473,15 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Undoes one step, or redoes one ([back] false), and says which, as the reference does ("Undo: Split"). */
     fun step(back: Boolean) {
-        val s = session ?: return
+        if (session == null) return
         viewModelScope.launch {
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val name = if (back) s.undoName() else s.redoName()
-                    name to if (back) s.undo() else s.redo()
-                }
-            }
-            result.onSuccess { (name, v) ->
-                timeline = v
+            runCatching {
+                editorCoordinator.dispatch(if (back) EditorIntent.Undo else EditorIntent.Redo)
+            }.onSuccess {
+                timeline = editorCoordinator.legacyTimeline
                 if (selected != null && clip(selected!!) == null) selected = null
                 scheduleSave()
-                if (name.isNotEmpty()) message = (if (back) "Undo: " else "Redo: ") + name
+                message = editorCoordinator.state.value.userMessage
             }.onFailure { fail(it) }
         }
     }
@@ -676,6 +644,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         selected = id
         panel = null
         if (id == null && dock.lastOrNull() !is DockLevel.Group) dock = listOf(DockLevel.Root)
+        viewModelScope.launch { runCatching { editorCoordinator.dispatch(EditorIntent.SelectClip(id)) } }
     }
 
     fun togglePlay() {
@@ -683,13 +652,12 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     fun start() {
-        val end = timeline?.durationUs ?: 0L
-        if (end <= 0) return
-        val from = if (playhead >= end - 30_000) 0L else playhead
+        if ((timeline?.durationUs ?: 0L) <= 0L) return
         viewModelScope.launch {
-            withContext(Threads.commands) { runCatching { play(from) } }
-            playhead = from
-            playing = true
+            runCatching { editorCoordinator.dispatch(EditorIntent.Play) }
+                .onFailure { fail(it) }
+            playhead = editorCoordinator.state.value.playheadUs
+            playing = editorCoordinator.state.value.isPlaying
         }
     }
 
@@ -697,24 +665,18 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         playing = false
         seekJob?.cancel()
         seekJob = null
-        viewModelScope.launch(Threads.commands) { runCatching { pause() } }
+        viewModelScope.launch {
+            runCatching { editorCoordinator.dispatch(EditorIntent.Pause) }
+                .onFailure { fail(it) }
+        }
     }
 
-    /** Follows the player's clock while playing; stops at the end. Called once a frame. */
+    /** Follows the coordinator's playback clock; stops at the end. Called once a frame. */
     fun tick() {
         if (!playing) return
-        val t = positionUs()
-        val end = timeline?.durationUs ?: 0L
-        if (t >= end && end > 0) {
-            playhead = end
-            stop()
-        } else {
-            playhead = t
-        }
-        if (!isPlaying() && playing) {
-            // the player stopped by itself (end of sound, an error)
-            playing = false
-        }
+        val state = editorCoordinator.refreshPlaybackClock()
+        playhead = state.playheadUs
+        playing = state.isPlaying
     }
 
     /** When the playhead was last scrubbed ([android.os.SystemClock.uptimeMillis]): the monitor reads the light scrub copies until it rests. */
@@ -726,12 +688,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         scrubbedAt = android.os.SystemClock.uptimeMillis()
         if (playing) stop()
         val end = timeline?.durationUs ?: 0L
-        playhead = to.coerceIn(0L, end.coerceAtLeast(0L))
-        // Keep only the latest queued seek. An already-running native seek may
-        // finish, but obsolete queued seeks won't build up behind it.
+        val target = to.coerceIn(0L, end.coerceAtLeast(0L))
+        playhead = target
         seekJob?.cancel()
-        val target = playhead
-        seekJob = viewModelScope.launch(Threads.commands) { runCatching { seek(target) } }
+        seekJob = viewModelScope.launch {
+            runCatching { editorCoordinator.dispatch(EditorIntent.Seek(target)) }
+                .onFailure { fail(it) }
+        }
     }
 
     /** The export settings (the top bar's chip shows the resolution). */
@@ -1111,39 +1074,28 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(800)
-            withContext(Threads.commands) { runCatching { session?.save() } }
+            runCatching { editorCoordinator.dispatch(EditorIntent.Save) }
         }
     }
 
-    /** Writes the project now. */
+    /** Writes the project now through the application coordinator. */
     suspend fun saveNow() {
         saveJob?.cancel()
-        withContext(Threads.commands) { runCatching { session?.save() } }
+        editorCoordinator.dispatch(EditorIntent.Save)
     }
 
-    /** Saves now and lets the player go; a project left with nothing on it is deleted. */
+    /** Saves the project, stops playback, and removes an empty draft through the coordinator. */
     suspend fun close() {
         saveJob?.cancel()
         seekJob?.cancel()
         seekJob = null
-        val empty = timeline?.rows?.all { it.clips.isEmpty() } ?: false
-        withContext(Threads.commands) {
-            runCatching { pause() }
-            runCatching { clearPlayback() }
-            if (empty) {
-                runCatching { io.github.artcraftandroid.capcraft.core.deleteProject(path) }
-            } else {
-                runCatching { session?.save() }
-            }
-        }
+        editorCoordinator.close()
     }
 
     override fun onCleared() {
-        super.onCleared()
         seekJob?.cancel()
-        runCatching { session?.save() }
-        runCatching { clearPlayback() }
-        session?.destroy()
+        editorCoordinator.release()
+        super.onCleared()
     }
 
     class Factory(private val app: Application, private val path: String) : ViewModelProvider.Factory {

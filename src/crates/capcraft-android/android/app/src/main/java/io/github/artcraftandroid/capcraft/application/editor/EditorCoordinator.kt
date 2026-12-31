@@ -58,4 +58,5 @@ sealed interface EditorIntent {
     data object Redo : EditorIntent
     data class SelectClip(val clipId: String?) : EditorIntent
     data object Save : EditorIntent
+    data object PlaybackTick : EditorIntent
 }
