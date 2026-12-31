@@ -1,17 +1,17 @@
 <p align="center">
-  <img src="docs/images/capcraft-512.png" alt="CapCraft's app icon" width="128">
+  <img src="src/crates/capcraft-android/android/app/src/main/res/mipmap-nodpi/ic_launcher.png" alt="Lunar Luminar's app icon" width="128">
 </p>
 
-<h1 align="center">CapCraft for Android</h1>
+<h1 align="center">Lunar Luminar for Android</h1>
 
 <p align="center">
-  <b>CapCraft-android is an open-source reimplementation of the CapCut android app.</b><br>
+  <b>Lunar Luminar-android is an open-source reimplementation of the CapCut android app.</b><br>
   Many credits to the original maintainers, <a href="https://github.com/jub0t">jub0t</a> and the Concat contributors.
 </p>
 
 <p align="center">
-  <a href="https://github.com/artcraft-android/capcraft-android/releases"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60"></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/artcraft-android/capcraft-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60"></a>
+  <a href="https://github.com/whyuu19/Lunar-Luminar/releases"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/whyuu19/Lunar-Luminar"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60"></a>
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
 <br>
 
 <p align="center">
-  <img src="docs/images/editor.png" alt="The editor: a moving gradient test clip with the title Made with CapCraft on a pink plate and a yellow WOW sticker, the transport row, and the timeline with the main track, a sticker row, a Rainbow effect row and Add audio, over the tools Edit, Audio, Text, Effects, Overlay, Captions, Filters, Adjust and Stickers" width="250">
+  <img src="docs/images/editor.png" alt="The editor: a moving gradient test clip with the title a title card on a pink plate and a yellow WOW sticker, the transport row, and the timeline with the main track, a sticker row, a Rainbow effect row and Add audio, over the tools Edit, Audio, Text, Effects, Overlay, Captions, Filters, Adjust and Stickers" width="250">
   <br>
   <sub>The editor: the preview, the transport row, a timeline with rows for text, stickers, effects and sound, and the tools.</sub>
 </p>
@@ -83,7 +83,7 @@
 
 <table align="center">
 <tr>
-<td align="center"><img src="docs/images/text.png" alt="The text sheet for Made with CapCraft: the Templates, Fonts, Styles, Effects, Animations and Bubbles tabs, and templates such as BIG NEWS, Weekend, SALE, Day One, WOW!, ROAD TRIP, Cheers, LIVE, TOP 5, Sunday, Oh no!, Ready?, vibes, Chapter 1 and THE END" width="250"></td>
+<td align="center"><img src="docs/images/text.png" alt="The text sheet for a title card: the Templates, Fonts, Styles, Effects, Animations and Bubbles tabs, and templates such as BIG NEWS, Weekend, SALE, Day One, WOW!, ROAD TRIP, Cheers, LIVE, TOP 5, Sunday, Oh no!, Ready?, vibes, Chapter 1 and THE END" width="250"></td>
 <td align="center"><img src="docs/images/stickers.png" alt="The Stickers panel on its Labels shelf: NEW, SALE, LIVE, WOW, OMG, LOL, HOT and TOP 10, with the WOW label placed on the preview" width="250"></td>
 </tr>
 <tr>
@@ -121,7 +121,7 @@
 
 ## Planned features
 
-CapCraft for Android is in beta.
+Lunar Luminar for Android is in beta.
 
 | Area | Status |
 |---|---|
@@ -138,7 +138,7 @@ CapCraft for Android is in beta.
 | Aspect ratios, backgrounds, cover, AutoCut, collage | ✅ |
 | Export at 480p to 4K, 24 to 60 fps, GIF and photo, saved to the gallery and shared | ✅ |
 | A music library, downloadable effects and templates | ⬜ |
-| Generative AI, cloud storage, accounts | 🚫 CapCraft is a local app |
+| Generative AI, cloud storage, accounts | 🚫 Lunar Luminar is a local app |
 
 <sub>✅ works today · 🚧 in progress · ⬜ not started · 🚫 not planned</sub>
 
@@ -179,7 +179,7 @@ Build time dependencies:
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE), CapCraft for Android is not affiliated with, endorsed by or connected to ByteDance or CapCut.
+[AGPL-3.0-or-later](LICENSE), Lunar Luminar for Android is not affiliated with, endorsed by or connected to ByteDance or CapCut.
 
 <br>
 

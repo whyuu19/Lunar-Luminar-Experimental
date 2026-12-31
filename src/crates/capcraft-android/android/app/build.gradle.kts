@@ -248,12 +248,12 @@ abstract class LucideIconsTask : DefaultTask() {
 }
 
 android {
-    namespace = "io.github.artcraftandroid.capcraft"
+    namespace = "com.lunarluminar"
     compileSdk = 37
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "io.github.artcraftandroid.capcraft"
+        applicationId = "com.lunarluminar"
         minSdk = minApi
         targetSdk = 36
         versionCode = appVersionCode
