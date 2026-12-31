@@ -1,6 +1,6 @@
 # Phase 2 — Android GPU Preview Integration Design
 
-**Status:** Phase 2A architecture contract and Phase 2B Android Surface bridge implemented on `work/no-ci`. Phase 2C now includes a compositor-owned presentation blit API with cached target-format pipelines. Android surface/device creation, preview-frame scheduling, UI surface visibility, diagnostics, and device validation remain pending. GPU preview is not active.
+**Status:** Phase 2A architecture contract and Phase 2B Android Surface bridge implemented on `work/no-ci`. Phase 2C now creates an Android Surface-compatible wgpu adapter/device on the dedicated owner thread, configures/reconfigures the Surface, and constructs a GPU Monitor; the compositor-owned presentation blit API is also available. Preview-frame scheduling, UI surface visibility, diagnostics, and device validation remain pending. GPU preview is not active.
 
 **Target device:** Xiaomi Mi 12 (Snapdragon 8 Gen 1, Adreno 730).  
 **Current production path:** Rust preview monitor → RGBA bytes over UniFFI → Kotlin Bitmap → Compose image.  
@@ -66,6 +66,10 @@ The required initialization sequence is:
 6. On resize, re-query capabilities if needed and reconfigure on the owner. On destruction or replacement, stop submissions, drop the Surface, then release the native-window reference.
 
 Vulkan and GLES attempts must be explicit and independently recoverable: a Surface belongs to the Instance that created it, so changing backend requires recreating both Instance and Surface. Do not claim that either backend is active until adapter selection and actual presentation succeed on a device.
+
+### Android surface bootstrap
+
+The owner thread now attempts a Vulkan surface first and then a separate GLES instance/surface attempt. Each adapter request names the exact Surface as compatible_surface; no headless adapter is accepted. The adapter's reported limits are used to request the device, and Surface::get_default_config selects a supported format, present mode, alpha mode and color space. The resulting GPU Monitor owns the Device/Queue. Resize is serialized on the owner thread and reconfigures through the Monitor-owned device. If initialization or resize fails, the GPU runtime is dropped while the native window remains correctly owned for the existing Bitmap fallback.
 
 ### Compositor queue ownership
 

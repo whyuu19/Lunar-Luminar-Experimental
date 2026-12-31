@@ -6,16 +6,18 @@
 //!
 //! Surface callbacks acquire an ANativeWindow on the calling JNI thread and
 //! transfer that acquired reference to one dedicated owner thread. That
-//! thread serializes create/resize/destroy events and is the only thread that
-//! releases the native-window reference. GPU objects are deliberately not
-//! created here; Phase 2C will add them to this same owner.
+//! thread serializes create/resize/destroy events, owns the wgpu instance,
+//! surface and GPU monitor, and drops the surface before releasing the native
+//! window. Preview-frame submission is wired in a later integration slice.
 
 #![allow(unsafe_code)]
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{OnceLock};
+use std::sync::OnceLock;
+
+use raw_window_handle::{AndroidNdkWindowHandle, RawWindowHandle};
 
 use jni_sys::{JNI_VERSION_1_6, JNIEnv, JavaVM, jclass, jint, jlong, jobject};
 
@@ -36,10 +38,139 @@ enum SurfaceCommand {
     Destroyed { generation: u64 },
 }
 
+struct GpuSurfaceRuntime {
+    // Rust drops fields in declaration order: Surface must go before Instance.
+    surface: wgpu::Surface<'static>,
+    _instance: wgpu::Instance,
+    config: wgpu::SurfaceConfiguration<Vec<wgpu::TextureFormat>>,
+    monitor: concat_host::preview::Monitor,
+    adapter_name: String,
+    backend: wgpu::Backend,
+}
+
+impl GpuSurfaceRuntime {
+    fn create(window: usize, width: u32, height: u32) -> Result<Self, String> {
+        let window = std::ptr::NonNull::new(window as *mut c_void)
+            .ok_or_else(|| "Android native window is null".to_owned())?;
+        let mut failures = Vec::new();
+        for backend in [wgpu::Backends::VULKAN, wgpu::Backends::GL] {
+            match Self::try_backend(window, width, height, backend) {
+                Ok(runtime) => return Ok(runtime),
+                Err(error) => failures.push(format!("{backend:?}: {error}")),
+            }
+        }
+        Err(format!("no compatible Android GPU surface ({})", failures.join("; ")))
+    }
+
+    fn try_backend(
+        window: std::ptr::NonNull<c_void>,
+        width: u32,
+        height: u32,
+        backends: wgpu::Backends,
+    ) -> Result<Self, String> {
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+        descriptor.backends = backends;
+        let instance = wgpu::Instance::new(descriptor);
+        let raw_window_handle =
+            RawWindowHandle::AndroidNdk(AndroidNdkWindowHandle::new(window));
+        // SAFETY: window is an acquired ANativeWindow reference transferred
+        // to this owner thread. The owner retains it until Surface and
+        // Instance have been dropped.
+        let surface = unsafe {
+            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
+                raw_display_handle: None,
+                raw_window_handle,
+            })
+        }
+        .map_err(|error| format!("surface creation failed: {error}"))?;
+
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+        }))
+        .map_err(|error| format!("compatible adapter request failed: {error}"))?;
+        let info = adapter.get_info();
+        let adapter_limits = adapter.limits();
+        let required_limits = wgpu::Limits::default()
+            .or_worse_values_from(&adapter_limits)
+            .using_resolution(adapter_limits);
+        let (device, queue) = pollster::block_on(adapter.request_device(
+            &wgpu::DeviceDescriptor {
+                label: Some("Lunar Android preview"),
+                required_limits,
+                ..Default::default()
+            },
+        ))
+        .map_err(|error| format!("device request failed on {}: {error}", info.name))?;
+
+        let mut config = surface
+            .get_default_config(&adapter, width.max(1), height.max(1))
+            .ok_or_else(|| format!("adapter {} exposes no surface configuration", info.name))?;
+        config.desired_maximum_frame_latency = 1;
+        surface.configure(&device, &config);
+
+        log::info!(
+            "android GPU surface ready: adapter={} backend={:?} format={:?} present={:?}",
+            info.name,
+            info.backend,
+            config.format,
+            config.present_mode
+        );
+        let monitor = concat_host::preview::Monitor::with_gpu(device, queue);
+        Ok(Self {
+            _instance: instance,
+            surface,
+            config,
+            monitor,
+            adapter_name: info.name,
+            backend: info.backend,
+        })
+    }
+
+    fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
+        if width == 0 || height == 0 {
+            return Ok(());
+        }
+        if self.config.width == width && self.config.height == height {
+            return Ok(());
+        }
+        self.config.width = width;
+        self.config.height = height;
+        self.monitor.configure_surface(&self.surface, &self.config)?;
+        log::debug!(
+            "android GPU surface resized: {}x{} adapter={} backend={:?}",
+            width,
+            height,
+            self.adapter_name,
+            self.backend
+        );
+        Ok(())
+    }
+}
+
+struct ActiveSurface {
+    generation: u64,
+    window: usize,
+    width: u32,
+    height: u32,
+    gpu: Option<GpuSurfaceRuntime>,
+}
+
+impl ActiveSurface {
+    fn release(self) {
+        let Self { generation, window, gpu, .. } = self;
+        drop(gpu);
+        // SAFETY: this owner thread owns the acquired ANativeWindow reference.
+        unsafe { ANativeWindow_release(window as *mut c_void) };
+        log::info!("android surface: released generation {generation}");
+    }
+}
+
 static SURFACE_OWNER: OnceLock<Option<Sender<SurfaceCommand>>> = OnceLock::new();
 
-/// The sole owner of acquired ANativeWindow references. Commands are FIFO,
-/// so a destroy always follows the create that transferred its reference.
+/// The sole owner of acquired ANativeWindow references and Android GPU state.
+/// Commands are FIFO; no Surface outlives the acquired native-window reference.
 fn surface_owner() -> Option<&'static Sender<SurfaceCommand>> {
     SURFACE_OWNER
         .get_or_init(|| {
@@ -47,41 +178,65 @@ fn surface_owner() -> Option<&'static Sender<SurfaceCommand>> {
             let spawned = std::thread::Builder::new()
                 .name("lunar-surface-owner".to_owned())
                 .spawn(move || {
-                    let mut active: Option<(u64, usize)> = None;
+                    let mut active: Option<ActiveSurface> = None;
                     while let Ok(command) = receiver.recv() {
                         match command {
                             SurfaceCommand::Created { generation, window, width, height } => {
-                                if let Some((_, old)) = active.take() {
-                                    // SAFETY: this thread owns the acquired reference.
-                                    unsafe { ANativeWindow_release(old as *mut c_void) };
+                                if let Some(old) = active.take() {
+                                    old.release();
                                 }
-                                active = Some((generation, window));
+                                let width = width.max(1) as u32;
+                                let height = height.max(1) as u32;
+                                let gpu = match GpuSurfaceRuntime::create(window, width, height) {
+                                    Ok(runtime) => Some(runtime),
+                                    Err(error) => {
+                                        log::warn!(
+                                            "android GPU initialization failed for generation {generation}; Bitmap fallback remains active: {error}"
+                                        );
+                                        None
+                                    }
+                                };
+                                active = Some(ActiveSurface {
+                                    generation,
+                                    window,
+                                    width,
+                                    height,
+                                    gpu,
+                                });
                                 log::info!(
-                                    "android surface: acquired generation {generation} ({width}x{height})"
+                                    "android surface: generation {generation} accepted ({width}x{height}), gpu={}",
+                                    active.as_ref().is_some_and(|surface| surface.gpu.is_some())
                                 );
                             }
                             SurfaceCommand::Changed { generation, width, height } => {
-                                if active.as_ref().is_some_and(|(current, _)| *current == generation) {
-                                    log::debug!(
-                                        "android surface: generation {generation} resized to {width}x{height}"
-                                    );
+                                if let Some(surface) = active.as_mut()
+                                    && surface.generation == generation
+                                {
+                                    let width = width.max(0) as u32;
+                                    let height = height.max(0) as u32;
+                                    surface.width = width;
+                                    surface.height = height;
+                                    if let Some(gpu) = surface.gpu.as_mut()
+                                        && let Err(error) = gpu.resize(width, height)
+                                    {
+                                        log::warn!(
+                                            "android GPU surface resize failed for generation {generation}; Bitmap fallback remains active: {error}"
+                                        );
+                                        surface.gpu = None;
+                                    }
                                 }
                             }
                             SurfaceCommand::Destroyed { generation } => {
-                                if active.as_ref().is_some_and(|(current, _)| *current == generation) {
-                                    if let Some((_, window)) = active.take() {
-                                        // SAFETY: this thread owns the acquired reference.
-                                        unsafe { ANativeWindow_release(window as *mut c_void) };
+                                if active.as_ref().is_some_and(|surface| surface.generation == generation) {
+                                    if let Some(surface) = active.take() {
+                                        surface.release();
                                     }
-                                    log::info!("android surface: released generation {generation}");
                                 }
                             }
                         }
                     }
-                    if let Some((generation, window)) = active {
-                        // SAFETY: this thread still owns the acquired reference.
-                        unsafe { ANativeWindow_release(window as *mut c_void) };
-                        log::info!("android surface: released generation {generation} on owner shutdown");
+                    if let Some(surface) = active {
+                        surface.release();
                     }
                 });
             spawned.ok().map(|_| sender)

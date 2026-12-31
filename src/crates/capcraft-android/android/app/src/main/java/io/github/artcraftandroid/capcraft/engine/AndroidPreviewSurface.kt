@@ -11,8 +11,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 /**
  * JNI entry points for the native preview-surface lifetime.
  *
- * The Rust owner thread receives an acquired ANativeWindow reference and
- * serializes resize/destroy. This bridge does not enable GPU rendering yet.
+ * The Rust owner thread receives an acquired ANativeWindow reference, tries a
+ * surface-compatible Vulkan then GLES device, and serializes resize/destroy.
+ * The Bitmap preview remains visible until frame scheduling is connected.
  */
 object NativePreviewSurface {
     @JvmStatic
@@ -38,8 +39,9 @@ object NativePreviewSurface {
 
 /**
  * Keeps an Android-owned SurfaceView alive inside the Compose preview region.
- * The current RGBA/Bitmap preview remains drawn by Compose above this host;
- * Phase 2B only establishes native surface ownership and lifecycle.
+ * The current RGBA/Bitmap preview remains drawn by Compose above this host.
+ * The native owner now bootstraps the surface-compatible GPU device, but does
+ * not present editor frames until the frame scheduler is connected.
  */
 @Composable
 fun AndroidPreviewSurfaceHost(modifier: Modifier = Modifier) {

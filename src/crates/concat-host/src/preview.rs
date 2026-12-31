@@ -263,6 +263,23 @@ impl Monitor {
             .ok_or_else(|| "the GPU device was lost".to_owned())
     }
 
+    /// Configures a platform surface using the device owned by this monitor.
+    /// Call only on the same serialized render-owner thread as GPU drawing.
+    #[cfg(feature = "gpu")]
+    pub fn configure_surface(
+        &self,
+        surface: &wgpu::Surface<'_>,
+        config: &wgpu::SurfaceConfiguration,
+    ) -> Result<(), String> {
+        let gpu = self
+            .gpu
+            .as_ref()
+            .ok_or_else(|| "the monitor has no GPU device".to_owned())?;
+        let gpu = gpu.lock().map_err(|_| "compositor poisoned".to_owned())?;
+        gpu.configure_surface(surface, config);
+        Ok(())
+    }
+
     /// Blits a finished compositor texture into an Android/platform surface.
     /// This method must be called on the same serialized render-owner thread
     /// as `texture_of`; it submits through the compositor-owned queue.

@@ -2072,6 +2072,17 @@ impl WgpuCompositor {
         Ok(())
     }
 
+    /// Configures a caller-owned presentation surface on this compositor's device.
+    ///
+    /// Surface lifecycle and queue use must remain serialized by the render owner.
+    pub fn configure_surface(
+        &self,
+        surface: &wgpu::Surface<'_>,
+        config: &wgpu::SurfaceConfiguration,
+    ) {
+        surface.configure(&self.device, config);
+    }
+
     /// Runs `pass` once over a sixteen-pixel-square picture and waits at
     /// most `timeout` for the device: what a community package has to
     /// survive before it is enabled. A pass the driver refuses is an

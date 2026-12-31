@@ -21,7 +21,7 @@ concat-project.workspace = true
 concat-media.workspace = true
 concat-export.workspace = true
 concat-effects.workspace = true
-concat-host.workspace = true
+concat-host = { workspace = true, features = ["gpu"] }
 concat-text.workspace = true
 concat-speech.workspace = true
 concat-vision.workspace = true
@@ -53,3 +53,5 @@ sherpa-onnx = { version = "1.13", default-features = false, features = ["shared"
 android_logger = { version = "0.15", default-features = false }
 jni-sys = "0.3"
 ndk-context = "0.1"
+wgpu.workspace = true
+raw-window-handle = "0.6.2"
