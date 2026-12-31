@@ -1,0 +1,167 @@
+# Phase 0 — Architecture Foundation and Legacy Decoupling
+
+**Status:** In Progress  
+**Started:** 2027-01-01  
+**Branch:** `main`  
+**Product boundary:** Android-first 2D video editor; CapCut-inspired workflow  
+**Engine direction:** Hybrid Kotlin + C++, behind Lunar-owned backend-neutral ports
+
+This document records the Phase 0 implementation boundary and migration work. It does not claim that the application builds or runs. Build, test, device verification, benchmarks, and CI remain prohibited until Phase 11, as specified in the root README.
+
+---
+
+## 1. Objectives
+
+Phase 0 creates the stable dependency direction required by the replacement engine and removes the UI's dependence on deleted engine implementation details without redesigning the existing editor.
+
+The target dependency direction is:
+
+```text
+Android UI / Compose
+        |
+        v
+Application coordination and presentation state
+        |
+        v
+Domain models + Engine API contracts
+        |
+        v
+Kotlin/C++ engine implementations
+        |
+        v
+Android media / graphics / storage adapters
+```
+
+The domain and engine API layers must not import Android framework, Compose, Activity, Bitmap, MediaCodec, or backend-specific graphics classes.
+
+## 2. Contract foundation added
+
+### 2.1 Domain model
+
+Path: `.../capcraft/domain/model/ProjectSnapshot.kt`
+
+Introduced:
+- Stable value identifiers: `ProjectId`, `TrackId`, `ClipId`, and `AssetId`.
+- `ProjectFormat` with explicit dimensions and rational frame rate.
+- `ProjectSnapshot` as a backend-neutral project read model with revision and schema version.
+- Ordered `TimelineTrackSnapshot` and `TimelineClipSnapshot` records.
+- `MediaAssetSnapshot` for persisted asset references and imported metadata.
+- `Transform2D` for position, scale, rotation, anchor, and opacity only.
+
+The model intentionally excludes UI state, decoder objects, native pointers, GPU resources, transient caches, and all 3D scene concepts.
+
+### 2.2 Timebase
+
+Path: `.../capcraft/domain/time/TimelineTimebase.kt`
+
+Introduced:
+- `RationalFrameRate`, normalized by greatest common divisor.
+- Non-negative `FramePosition` and positive `FrameDuration`.
+- `TimelineTimebase` as the central frame/microsecond conversion authority.
+- Integer arithmetic using `BigInteger` to avoid floating-point drift and intermediate overflow.
+
+Current conversion policy:
+- Frame-to-microsecond conversion rounds down.
+- Microsecond-to-frame conversion rounds to the nearest frame; exact half-frame values round upward.
+- Source-media timestamps remain a separate concern and must not be treated as timeline frame positions.
+
+### 2.3 Editor/session API
+
+Path: `.../capcraft/engine/api/EditorEngineContracts.kt`
+
+Introduced:
+- Opaque `ProjectLocation` and `EngineSessionId`.
+- `EditorEngine` for opening and creating project sessions.
+- `EditorSession` for snapshot retrieval, revision-aware command execution, save, close, and event observation.
+- `EditorCommand` as the typed command extension point for future feature phases.
+- Structured `CommandOutcome`, `EngineFailure`, and `EngineEvent` contracts.
+
+UI code must consume these stable contracts through application coordination. It must not acquire native engine objects or invoke implementation internals.
+
+### 2.4 Media API
+
+Path: `.../capcraft/engine/api/MediaEngineContracts.kt`
+
+Introduced platform-neutral media source, import request/result, and metadata types, plus the `MediaEngine` inspection/import port. Android URI resolution, probing, decoding, proxy work, and storage behavior belong behind platform/engine adapters.
+
+### 2.5 Preview and export APIs
+
+Path: `.../capcraft/engine/api/PreviewExportContracts.kt`
+
+Introduced:
+- Preview request identity and monotonically increasing request sequence.
+- Draft/balanced/high preview quality policy.
+- `PreviewFrameLease` with explicit close/release ownership; Bitmap and native texture types remain hidden.
+- Export profile/request/job identifiers.
+- Export progress/completed/failed/cancelled events.
+- Export job cancellation and event observation.
+
+Preview and export share project semantics but retain separate execution, scheduling, quality, and resource policies.
+
+### 2.6 Runtime ownership
+
+Path: `.../capcraft/engine/api/EngineRuntime.kt`
+
+Introduced an application-level runtime aggregation boundary for editor, media, preview, and export services, plus a provider seam for dependency injection. No global singleton or concrete engine implementation is installed yet.
+
+---
+
+## 3. Legacy UI coupling audit
+
+The old engine implementation has already been removed, but the preserved UI still contains references to its previous API surface. These references are the main remaining Phase 0 migration work.
+
+| UI source | Previous dependency | Required destination |
+|---|---|---|
+| `ui/home/HomeScreen.kt` | Project listing/create/delete/trash/restore/duplicate/rename functions; legacy dispatcher and error helpers | Project-library application service and presentation models |
+| `ui/editor/EditorViewModel.kt` | `MobileSession`, `TimelineView`, `ClipView`, `RowView`, playback globals, direct media helpers and thread pools | Editor-session coordinator, canonical snapshots, typed commands, media port, engine events |
+| `ui/editor/Timeline.kt` | Legacy `ClipView`/`RowView`/`RowKind` and time formatting helpers | Domain timeline snapshot and centralized time formatting |
+| `ui/editor/EditorScreen.kt` | Legacy motion enum, direct session frame calls, Bitmap conversion, performance diagnostics and dispatchers | Preview coordinator, `PreviewFrameLease`, Android presentation adapter, diagnostics port |
+| `ui/editor/PreviewOverlay.kt` | Legacy clip boxes and session access | Preview/overlay presentation state produced by the editor coordinator |
+| `ui/export/ExportScreen.kt` | Legacy export settings/listener/functions, export service, frame conversion, diagnostics and dispatchers | Export coordinator and `ExportEngine` job/event contracts |
+
+The table describes the audit target, not a completed migration. Phase 0 remains open until the UI-facing call sites use the new ports/presentation models and direct legacy dependencies are gone or explicitly isolated in a temporary adapter.
+
+## 4. Required dependency boundaries
+
+### UI / Compose
+- Renders presentation state and emits user intents.
+- Does not own canonical project state.
+- Does not create or retain native session/decoder/GPU objects.
+- Does not call media, render, or export implementation functions directly.
+
+### Application coordination
+- Owns editor session lifecycle and maps UI intents to domain commands.
+- Collects engine events and translates them into observable UI state.
+- Handles cancellation, progress, error mapping, and save scheduling.
+- Keeps Compose state out of domain and engine packages.
+
+### Domain
+- Owns stable identifiers, project/timeline values, timebase, and validation rules.
+- Remains deterministic and platform-neutral.
+- Does not know about Android URI, Bitmap, file descriptor, or graphics backend objects.
+
+### Engine APIs
+- Define contracts, not concrete implementations.
+- Use immutable request/result data and opaque resource leases.
+- Provide structured errors and explicit lifecycle methods.
+- Keep native ownership and scheduling out of UI code.
+
+### Platform/native adapters
+- Resolve Android content URIs and file access.
+- Integrate MediaCodec, audio, graphics backend, and native resources.
+- Translate platform/native failures into stable engine failures.
+- Define deterministic release and cancellation behavior.
+
+## 5. Phase 0 remaining work
+
+1. Introduce an application coordination boundary for project library, editor session, preview, and export.
+2. Replace direct engine/core imports in `HomeScreen`, `EditorViewModel`, `Timeline`, `EditorScreen`, `PreviewOverlay`, and `ExportScreen`.
+3. Replace UI-facing legacy view types with immutable presentation models derived from domain snapshots.
+4. Move Android-only dispatchers, media URI/file handling, Bitmap conversion, and diagnostics into platform adapters.
+5. Preserve existing UI composition, timeline ordering, touch/drag behavior, panel navigation, and preview presentation.
+6. Define lifecycle and ownership rules for Activity recreation, editor close, pending preview requests, export jobs, and native resource release.
+7. Perform a source-level dependency review and update Phase 0 status only when the UI bridge migration is complete.
+
+## 6. Verification policy
+
+No build, unit test, integration test, APK run, device test, benchmark, or CI workflow is executed during Phase 0. Source-level review and documentation are permitted. All executable verification is deferred to Phase 11, after Phases 0–10 are complete and the user authorizes the testing stage.

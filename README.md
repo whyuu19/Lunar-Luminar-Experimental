@@ -379,6 +379,16 @@ The phases below define implementation order and completion contracts. They do n
 6. Replace legacy ViewModel dependencies with new interfaces or temporary adapters without changing visible UI behavior.
 7. Document architecture decisions and dependency direction.
 
+**Current execution status (2027-01-01)**
+
+The first architecture-contract slice has been added:
+- Canonical domain identifiers, project format, immutable project/timeline snapshots, asset descriptors, and a deliberately 2D transform model.
+- Rational frame-rate and integer-frame timebase primitives with centralized microsecond conversion.
+- Backend-neutral editor/session, command, event, media, preview-frame lease, export-job, and runtime-provider contracts.
+- Android/Compose types are intentionally excluded from the domain and engine API contracts.
+
+The UI bridge is **not yet fully decoupled**. The source audit recorded remaining legacy-facing integrations in `EditorViewModel.kt`, `EditorScreen.kt`, `Timeline.kt`, `PreviewOverlay.kt`, `HomeScreen.kt`, and `ExportScreen.kt`. These will be migrated to the new ports and presentation models while preserving the existing editor layout and interaction behavior. Phase 0 must remain In Progress until that migration and the dependency-boundary review are complete.
+
 **Completion criteria**
 - UI source no longer requires old engine implementation types to define its public state/commands.
 - No new module depends inward on Android UI classes.
@@ -675,7 +685,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 - **Architecture direction:** agreed.
 - **README roadmap:** this document.
-- **Implementation roadmap:** Phase 0 is next.
+- **Implementation roadmap:** Phase 0 is In Progress; foundational domain/timebase/engine API contracts are committed.
 - **New engine modules:** not yet implemented as a complete replacement.
 - **Legacy UI coupling:** some UI/ViewModel code may still reference old engine/domain contracts and must be decoupled during Phase 0.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
@@ -684,7 +694,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Architecture foundation and legacy decoupling | Planned |
+| 0 | Architecture foundation and legacy decoupling | In Progress — domain/timebase/API contracts established; UI bridge migration remains |
 | 1 | Project Core | Planned |
 | 2 | Timeline Engine | Planned |
 | 3 | Media Engine | Planned |
