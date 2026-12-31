@@ -21,6 +21,7 @@ interface PreviewCoordinator {
         reusableBitmap: Bitmap? = null,
     ): Bitmap?
 
+    suspend fun saveCoverBitmap(projectPath: String, bitmap: Bitmap)
     suspend fun saveCover(projectPath: String, atMicroseconds: Long, width: Int, height: Int)
     fun recordRequest()
     fun recordStaleRequest()

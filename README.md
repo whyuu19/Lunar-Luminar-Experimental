@@ -687,7 +687,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 - **README roadmap:** this document.
 - **Implementation roadmap:** Phase 0 is In Progress; foundational domain/timebase/engine API contracts are committed.
 - **New engine modules:** not yet implemented as a complete replacement.
-- **Legacy UI coupling:** Timeline.kt, PreviewOverlay.kt, HomeScreen.kt, ExportScreen.kt, ExportSheet.kt, and the EditorScreen preview surface now consume Lunar-owned presentation models/ports without importing legacy core/engine types. EditorViewModel plus `LegacyProjectLibraryAdapter`, `LegacyExportCoordinator`, and `LegacyPreviewCoordinator` remain temporary anti-corruption bridges; the editor command/session integration still requires migration.
+- **Legacy UI coupling:** Timeline.kt, PreviewOverlay.kt, HomeScreen.kt, ExportScreen.kt, ExportSheet.kt, and the EditorScreen preview and CoverEditor surfaces now consume Lunar-owned presentation models/ports without importing legacy core/engine types. EditorViewModel plus `LegacyProjectLibraryAdapter`, `LegacyExportCoordinator`, and `LegacyPreviewCoordinator` remain temporary anti-corruption bridges; the editor command/session integration still requires migration.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
 ### Phase tracking
