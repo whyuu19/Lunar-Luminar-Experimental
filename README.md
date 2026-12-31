@@ -144,6 +144,17 @@ Lunar Luminar for Android is in beta.
 
 <br>
 
+## Engine reliability and performance roadmap
+
+The engine roadmap is based on a source-level comparison with AbsentMotion. It prioritizes bounded preview work, safe GPU integration, adaptive quality, export verification, and—critically—complete UI access for every user-facing engine feature.
+
+- [Engine reliability & performance roadmap](docs/ROADMAP.md)
+- [AbsentMotion architecture review](docs/ABSENTMOTION-ARCHITECTURE-REVIEW.md)
+
+A backend capability is not considered complete when it exists only in engine code: user-facing actions need a discoverable UI entry point, relevant settings, and visible status/feedback.
+
+<br>
+
 ## Building Instructions
 *One Gradle command builds the app: it compiles the Rust engine with [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) and generates the Kotlin bindings. FFmpeg and sherpa-onnx are fetched and built first, once.*
 
