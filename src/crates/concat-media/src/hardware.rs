@@ -325,12 +325,21 @@ impl std::fmt::Debug for Seat {
 /// The readers on MediaCodec; see [`MEDIACODEC_READERS`].
 static MEDIACODEC_SEATS: Seats = Seats::new(MEDIACODEC_READERS);
 
+/// Explicit events where a hardware decoder could not be used and software had to take over.
+static HARDWARE_FALLBACK_EVENTS: AtomicUsize = AtomicUsize::new(0);
+
+/// Number of explicit hardware-decoder fallback events in this process.
+pub fn hardware_fallback_count() -> u64 {
+    HARDWARE_FALLBACK_EVENTS.load(Ordering::Relaxed) as u64
+}
+
 /// A seat on MediaCodec for a reader about to open one of its decoders,
 /// or `None` when [`MEDIACODEC_READERS`] already have one - said once a
 /// process, since a busy timeline says it all the time.
 pub(crate) fn mediacodec_seat() -> Option<Seat> {
     let seat = MEDIACODEC_SEATS.take();
     if seat.is_none() {
+        HARDWARE_FALLBACK_EVENTS.fetch_add(1, Ordering::Relaxed);
         static ONCE: Once = Once::new();
         ONCE.call_once(|| {
             log::info!(
@@ -412,6 +421,7 @@ pub(crate) fn mediacodec_works(name: &'static str, try_it: impl FnOnce() -> bool
     MEDIACODEC_VERDICTS.works(name, || {
         let works = try_it();
         if !works {
+            HARDWARE_FALLBACK_EVENTS.fetch_add(1, Ordering::Relaxed);
             log::warn!(
                 "MediaCodec's {name} gave no picture within {:?}; that codec decodes in software",
                 MEDIACODEC_FIRST_PICTURE
@@ -589,6 +599,7 @@ pub(crate) fn device(kind: HwDevice) -> Option<Device> {
                 Some(device)
             }
             Err(error) => {
+                HARDWARE_FALLBACK_EVENTS.fetch_add(1, Ordering::Relaxed);
                 log::warn!(
                     "{} is not available, decoding in software: {error}",
                     kind.label()
@@ -683,6 +694,7 @@ pub(crate) fn download(frame: &Video) -> Result<Video, ffmpeg::Error> {
 /// and why. Once, because the reason is the same for every file after the
 /// first and the log is a person's, not a profiler's.
 pub(crate) fn note_fallback(device: HwDevice, stage: &str, detail: &str) {
+    HARDWARE_FALLBACK_EVENTS.fetch_add(1, Ordering::Relaxed);
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         log::warn!(

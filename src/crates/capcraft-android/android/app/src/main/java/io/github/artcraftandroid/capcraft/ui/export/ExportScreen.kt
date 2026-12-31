@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -58,6 +59,7 @@ import io.github.artcraftandroid.capcraft.core.exportSize
 import io.github.artcraftandroid.capcraft.core.startExport
 import io.github.artcraftandroid.capcraft.core.startGifExport
 import io.github.artcraftandroid.capcraft.engine.ExportService
+import io.github.artcraftandroid.capcraft.engine.PerformanceDiagnostics
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.intoBitmap
 import io.github.artcraftandroid.capcraft.engine.userMessage
@@ -145,13 +147,16 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         val name = "CapCraft_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + if (gif) ".gif" else ".mp4"
         val out = withContext(Threads.commands) { exportPath(name) }
         val appContext = context.applicationContext
+        val exportStartedAt = SystemClock.elapsedRealtime()
         val listener = object : ExportListener {
             override fun onProgress(fraction: Float) {
+                PerformanceDiagnostics.sampleRuntime(appContext)
                 ExportService.progress(appContext, fraction)
                 scope.launch(Dispatchers.Main) { progress = fraction }
             }
 
             override fun onDone(path: String) {
+                PerformanceDiagnostics.recordExport(SystemClock.elapsedRealtime() - exportStartedAt, true, appContext)
                 scope.launch {
                     val uri = withContext(Dispatchers.IO) { if (gif) publishGif(appContext, File(path)) else publish(appContext, File(path)) }
                     ExportService.finish(appContext, if (gif) "Saved to Pictures" else "Saved to your device")
@@ -160,6 +165,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
             }
 
             override fun onFailed(message: String, cancelled: Boolean) {
+                PerformanceDiagnostics.recordExport(SystemClock.elapsedRealtime() - exportStartedAt, false, appContext)
                 ExportService.finish(appContext, if (cancelled) null else "Export failed")
                 scope.launch(Dispatchers.Main) {
                     if (cancelled) onClose() else stage = Stage.Failed(message)
@@ -182,6 +188,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
             }
         }
         started.onFailure {
+            PerformanceDiagnostics.recordExport(SystemClock.elapsedRealtime() - exportStartedAt, false, appContext)
             ExportService.finish(appContext, null)
             stage = Stage.Failed(it.userMessage)
         }

@@ -24,14 +24,16 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 
 ## Phase 0 — Baseline and observability
 
-**Status:** Not started.
+**Status:** Instrumentation implemented; Xiaomi Mi 12 baseline capture pending.
 
-- Define repeatable benchmark projects: simple cuts, multiple tracks, overlays/effects, and long timelines.
-- Capture preview frame-time percentiles, dropped/late frames, stale requests, memory peak, decoder fallback, thermal state, and export duration.
-- Add lightweight diagnostics for preview scheduling and engine recovery without logging private media contents.
-- Record baseline results on the Xiaomi Mi 12 before performance claims or invasive refactors.
+- Added **Settings → Performance diagnostics** with preview frame-time p50/p95/max, preview failures, skipped playback frames, sampled process PSS/current peak, Android thermal status, decoder fallback events, and last export duration/result.
+- Preview metrics are sampled at the Android frame-to-Bitmap boundary; export metrics cover the native export until its completion callback. Runtime memory and thermal samples are rate-limited to at most one sample every two seconds.
+- Added a process-local Rust counter for explicit MediaCodec/hardware decoder fallback events and exposed it through UniFFI.
+- Diagnostics keep no media filenames, project titles, file paths, or media content. Metrics reset when the app process restarts.
+- Stale preview requests are explicitly marked **not measured yet**; Phase 1 will add generation-token/request accounting rather than reporting a misleading zero.
+- The repeatable Xiaomi Mi 12 benchmark procedure and a blank results sheet live in [PERFORMANCE-BASELINE.md](PERFORMANCE-BASELINE.md). Real device values must be collected from the installed build; source inspection cannot substitute for a phone run.
 
-**Exit criteria:** baseline results and reproducible test steps are documented.
+**Exit criteria:** fill the Xiaomi Mi 12 baseline results from the diagnostics screen using the repeatable test scenarios, then record the app/build version and test conditions. Do not claim a speed or stability improvement from this phase alone.
 
 ## Phase 1 — Preview scheduling and lifecycle correctness (P0)
 

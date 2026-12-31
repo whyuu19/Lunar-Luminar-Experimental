@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.artcraftandroid.capcraft.core.Motion
 import io.github.artcraftandroid.capcraft.engine.Media
+import io.github.artcraftandroid.capcraft.engine.PerformanceDiagnostics
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.clock
 import io.github.artcraftandroid.capcraft.engine.intoBitmap
@@ -349,6 +350,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     val buffers = remember { FrameBuffers() }
     val meter = remember { ScrubMeter() }
+    val diagnosticContext = LocalContext.current.applicationContext
     val session = vm.session
     val revision = vm.timeline?.revision
     LaunchedEffect(session, revision, width, height, vm.playing) {
@@ -362,11 +364,18 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
             fun frameAt(us: Long) = us * num / (den * 1_000_000L)
             fun timeOf(frame: Long) = (4 * frame + 1) * den * 1_000_000L / (4 * num)
             suspend fun make(frame: Long): Bitmap? {
+                val started = System.nanoTime()
                 val pic = withContext(Threads.preview) {
-                    runCatching { s.frame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING) }.getOrNull()
+                    runCatching { s.frame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING) }
+                        .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
+                        .getOrNull()
                 } ?: return null
-                val b = pic.intoBitmap(buffers.take()) ?: return null
+                val b = pic.intoBitmap(buffers.take()) ?: run {
+                    PerformanceDiagnostics.recordPreviewFailure()
+                    return null
+                }
                 buffers.put(b)
+                PerformanceDiagnostics.recordPreview(System.nanoTime() - started, diagnosticContext)
                 return b
             }
             var shown = -1L
@@ -383,7 +392,11 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                     androidx.compose.runtime.withFrameNanos { }
                     val frame = frameAt(vm.playhead)
                     if (frame == shown) continue
-                    if (shown >= 0 && frame > shown + 1) skipped += frame - shown - 1
+                    if (shown >= 0 && frame > shown + 1) {
+                        val missed = frame - shown - 1
+                        skipped += missed
+                        PerformanceDiagnostics.recordSkippedFrames(missed)
+                    }
                     val b = (if (frame == readyFrame) ready else null) ?: make(frame) ?: break
                     image = b.asImageBitmap()
                     shown = frame
@@ -403,13 +416,19 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
             suspend fun show(at: Long, motion: Motion) {
                 val started = System.nanoTime()
                 val pic = withContext(Threads.preview) {
-                    runCatching { s.frame(at, width.toUInt(), height.toUInt(), motion) }.getOrNull()
+                    runCatching { s.frame(at, width.toUInt(), height.toUInt(), motion) }
+                        .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
+                        .getOrNull()
                 } ?: return
                 if (motion == Motion.SCRUBBING) meter.add(started)
-                val b = pic.intoBitmap(buffers.take()) ?: return
+                val b = pic.intoBitmap(buffers.take()) ?: run {
+                    PerformanceDiagnostics.recordPreviewFailure()
+                    return
+                }
                 buffers.put(b)
                 vm.lastFrame = b
                 image = b.asImageBitmap()
+                PerformanceDiagnostics.recordPreview(System.nanoTime() - started, diagnosticContext)
             }
             var rest: Job? = null
             // every frame made is shown, and the next is made for wherever the playhead is by then:
