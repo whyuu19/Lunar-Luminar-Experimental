@@ -22,7 +22,7 @@ The project studies architectural principles from [AbsentMotion](https://github.
 | Project authority | One canonical project model |
 | Time representation | Integer frame positions with rational frame rate |
 | Preview/export | Shared project evaluation, separate execution and quality policies |
-| Testing strategy | Comprehensive integration/device testing is deferred to the agreed final testing stage |
+| Testing strategy | No build, test execution, or CI during Phases 0–10; all verification is reserved for Phase 11 |
 
 ### 1.1 What “custom rendering abstraction” means
 
@@ -553,25 +553,53 @@ The phases below define implementation order and completion contracts. They do n
 - Missing assets are not silently discarded.
 - Generated data can be rebuilt without damaging source media.
 
-### Phase 10 — Runtime Optimization and Final Integration
+### Phase 10 — Implementation Closure and Integration Freeze
 
-**Goal:** stabilize the complete editing pipeline on real Android devices.
+**Goal:** finish all planned implementation and connect the complete product before any test execution begins.
 
 **Work**
-1. Profile UI, decode, composition, preview, and export independently.
-2. Tune thread scheduling, queue sizes, cache budgets, and back-pressure.
-3. Audit native memory ownership and lifecycle shutdown.
-4. Validate backend/device capability fallbacks.
-5. Verify long-session behavior and resource cleanup.
-6. Complete end-to-end integration and regression testing.
-7. Fix defects discovered by the final test cycle and update this roadmap.
+1. Complete all remaining feature implementation from Phases 0–9.
+2. Finish all UI-to-domain-to-engine-to-visible-feedback paths.
+3. Perform source-level architecture review for dependency direction, ownership, cancellation, bounded queues/caches, and error propagation. This is code review only; do not execute tests or builds.
+4. Reconcile preview and export so both consume the same project semantics while retaining separate quality/execution policies.
+5. Remove obsolete migration adapters and unfinished legacy coupling that are no longer required.
+6. Update technical documentation, phase status, known limitations, and the final test matrix.
+7. Freeze a candidate revision for the final verification phase.
 
 **Completion criteria**
-- No known unbounded queue/cache growth in supported workflows.
-- Resource lifecycle is stable across editor open/close and app backgrounding.
-- Preview/export correctness is verified against the same project semantics.
-- Final device test matrix and known limitations are documented.
-- Critical UI-to-engine paths are verified end to end.
+- Phases 0–9 are implemented and integrated.
+- All planned user-facing features have their UI controls, settings, and status feedback.
+- No planned core module or critical UI-to-engine workflow remains unimplemented.
+- Source-level review and documentation are complete.
+- The final test matrix and Android device matrix are prepared.
+- No build, test, APK execution, device test, benchmark, or CI workflow has been run during this phase.
+
+### Phase 11 — Final Testing, CI, and Stabilization
+
+**Goal:** perform the first comprehensive verification cycle only after every implementation phase is complete.
+
+**Entry conditions**
+- Phases 0–10 are marked complete.
+- The implementation candidate is frozen and documented.
+- The user explicitly authorizes the final testing stage.
+
+**Work**
+1. Run the Android build and the repository's configured CI workflow manually.
+2. Execute unit tests for project schema, serialization, timebase, timeline commands, animation evaluation, and effect parameter handling.
+3. Execute integration tests for media import/decode, proxy mapping, compositing, preview scheduling, audio synchronization, export, autosave, and recovery.
+4. Execute end-to-end UI-to-engine flows and verify visible progress, settings, cancellation, and error feedback.
+5. Perform Android device validation across the supported device/API matrix.
+6. Profile runtime performance, frame scheduling, memory use, native resource lifetime, and long-session stability.
+7. Fix failures found in this stage, then rerun affected tests and the complete required CI workflow until all required checks are green.
+8. Record the exact tested commit, CI run, device/API coverage, results, and remaining limitations.
+
+**Completion criteria**
+- Android build and all required CI checks pass with green status.
+- Required unit, integration, and end-to-end tests pass.
+- Device validation is complete for the declared support matrix.
+- No unresolved release-blocking defects remain.
+- Performance/resource findings and known limitations are documented.
+- The final verification report identifies the exact commit and CI run; no success is claimed without recorded evidence.
 
 ---
 
@@ -606,24 +634,31 @@ These requirements apply to every phase, not only the final optimization phase.
 
 ---
 
-## 9. Testing and verification policy
+## 9. Mandatory testing deferral policy
 
-The user has chosen to defer broad testing until the final testing stage. Therefore, implementation phases may proceed without running the full test/build/CI cycle unless explicitly requested.
+This is a binding project workflow rule chosen by the user. The purpose is to conserve time and avoid repeatedly spending effort on intermediate builds while the architecture and features are still under construction.
 
-This deferral does **not** remove the need to define testable contracts. The final verification plan must cover:
+### Phases 0–10: implementation only
 
-- Project schema, serialization, migration, and recovery.
-- Timebase conversion, frame boundaries, trim, split, and source mapping.
-- Timeline commands, undo/redo, and overlapping clips.
-- Media probing, decoding, proxy mapping, cancellation, and cache bounds.
-- Keyframe interpolation and deterministic property evaluation.
-- Layer order, transforms, alpha, effects, and composition determinism.
-- Preview seeking, playback scheduling, stale-frame rejection, and audio sync.
-- Export snapshot isolation, frame/audio correctness, cancellation, and output finalization.
-- UI-to-engine end-to-end flows and visible status/error feedback.
-- Device compatibility, lifecycle, memory pressure, and long-session stability.
+Until every implementation phase is complete:
 
-No claim of build success, test success, or device validation should be made until those checks have actually been run.
+- Do **not** run Gradle builds, APK builds, unit tests, integration tests, instrumentation tests, device tests, benchmarks, or manual CI.
+- Do **not** trigger automated CI on ordinary implementation commits.
+- Keep the Android build workflow manual-only (`workflow_dispatch`) during implementation. It must not run from `push` or `pull_request` events.
+- Continue implementation and source-level review. It is permitted to define test cases, assertions, test matrices, and verification contracts, but they must not be executed.
+- Do not interrupt a phase to fix issues discovered by a test run, because test runs are not permitted during these phases. Fix source issues found during ordinary implementation/review as part of the relevant work.
+- Keep documentation honest: code being written or reviewed is not evidence that it compiles, runs, or works on a device.
+
+### Phase 11: the only testing stage
+
+Testing begins only after Phases 0–10 are complete and the user authorizes Phase 11.
+
+- Run the build and test suites, then execute the manually dispatched CI workflow.
+- Carry out the full integration, UI-to-engine, device, performance, and reliability checks defined in Phase 11.
+- If errors appear, fix them during Phase 11 and repeat the necessary checks.
+- The testing stage is complete only when all required CI checks are green and the test/device verification report is recorded.
+
+No build/test/CI success may be claimed before the relevant checks have actually run. An automatically triggered workflow during Phases 0–10 is a process violation and must be disabled before continuing implementation.
 
 ---
 
@@ -659,7 +694,8 @@ No claim of build success, test success, or device validation should be made unt
 | 7 | Preview Engine | Planned |
 | 8 | Export Engine | Planned |
 | 9 | Storage and Recovery Hardening | Planned |
-| 10 | Runtime Optimization and Final Integration | Planned |
+| 10 | Implementation Closure and Integration Freeze | Planned |
+| 11 | Final Testing, CI, and Stabilization | Deferred until Phases 0–10 are complete |
 
 Update this table and the relevant phase section whenever project scope, architecture, implementation status, or completion criteria change.
 
