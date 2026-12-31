@@ -5,7 +5,7 @@
 <h1 align="center">Lunar Luminar for Android</h1>
 
 <p align="center">
-  <b>Lunar Luminar-android is an open-source reimplementation of the CapCut android app.</b><br>
+  <b>Lunar Luminar is an open-source Android video editor built on the Concat engine.</b><br>
   Many credits to the original maintainers, <a href="https://github.com/jub0t">jub0t</a> and the Concat contributors.
 </p>
 
