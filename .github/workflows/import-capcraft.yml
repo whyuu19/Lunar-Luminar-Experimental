@@ -1,4 +1,5 @@
 name: Import CapCraft Android
+# Run once on the bootstrap push, or manually from the Actions tab.
 
 on:
   push:
