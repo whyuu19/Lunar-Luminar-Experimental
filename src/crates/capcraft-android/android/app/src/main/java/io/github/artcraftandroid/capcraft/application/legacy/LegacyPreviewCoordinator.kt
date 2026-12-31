@@ -1,0 +1,60 @@
+package io.github.artcraftandroid.capcraft.application.legacy
+
+import android.content.Context
+import android.graphics.Bitmap
+import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
+import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
+import io.github.artcraftandroid.capcraft.core.MobileSession
+import io.github.artcraftandroid.capcraft.core.Motion
+import io.github.artcraftandroid.capcraft.engine.Media
+import io.github.artcraftandroid.capcraft.engine.PerformanceDiagnostics
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.intoBitmap
+import kotlinx.coroutines.withContext
+
+/** Temporary adapter containing direct native frame and preview diagnostics integration. */
+class LegacyPreviewCoordinator(
+    private val context: Context,
+    private val sessionProvider: () -> MobileSession?,
+) : PreviewCoordinator {
+    override suspend fun renderFrame(
+        atMicroseconds: Long,
+        width: Int,
+        height: Int,
+        motion: PreviewMotion,
+        reusableBitmap: Bitmap?,
+    ): Bitmap? {
+        require(atMicroseconds >= 0L && width >= 2 && height >= 2)
+        val activeSession = sessionProvider() ?: return null
+        return withContext(Threads.preview) {
+            runCatching {
+                activeSession.frame(
+                    atMicroseconds,
+                    width.toUInt(),
+                    height.toUInt(),
+                    when (motion) {
+                        PreviewMotion.PLAYING -> Motion.PLAYING
+                        PreviewMotion.SCRUBBING -> Motion.SCRUBBING
+                        PreviewMotion.STILL -> Motion.STILL
+                    },
+                ).intoBitmap(reusableBitmap)
+            }.getOrNull()
+        }
+    }
+
+    override suspend fun saveCoverBitmap(projectPath: String, bitmap: Bitmap) {
+        withContext(Threads.preview) { runCatching { Media.saveCover(projectPath, bitmap) } }
+    }
+
+    override suspend fun saveCover(projectPath: String, atMicroseconds: Long, width: Int, height: Int) {
+        val bitmap = renderFrame(atMicroseconds, width, height, PreviewMotion.STILL) ?: return
+        saveCoverBitmap(projectPath, bitmap)
+    }
+
+    override fun recordRequest() = PerformanceDiagnostics.recordPreviewRequest()
+    override fun recordStaleRequest() = PerformanceDiagnostics.recordStalePreviewRequest()
+    override fun recordFailure() = PerformanceDiagnostics.recordPreviewFailure()
+    override fun recordRendered(elapsedNanos: Long) =
+        PerformanceDiagnostics.recordPreview(elapsedNanos, context.applicationContext)
+    override fun recordSkippedFrames(count: Long) = PerformanceDiagnostics.recordSkippedFrames(count)
+}
