@@ -394,12 +394,12 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                 fun frameAt(us: Long) = us * num / (den * 1_000_000L)
                 fun timeOf(frame: Long) = (4 * frame + 1) * den * 1_000_000L / (4 * num)
 
-                suspend fun make(frame: Long, ticket: PreviewRequestGate.Ticket): Bitmap? {
+                suspend fun make(frame: Long, ticket: PreviewRequestGate.Ticket, submitGpu: Boolean = true): Bitmap? {
                     val started = System.nanoTime()
                     try {
                         val (pic, gpuActive) = withContext(Threads.preview) {
                             val surfaceGeneration = NativePreviewSurface.currentGeneration()
-                            val submitted = surfaceGeneration != 0L && runCatching {
+                            val submitted = submitGpu && surfaceGeneration != 0L && runCatching {
                                 s.requestGpuFrame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING,
                                     sessionGeneration, NEXT_GPU_FRAME_REQUEST.getAndIncrement(), surfaceGeneration)
                             }.isSuccess
@@ -496,7 +496,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
 
                         val aheadFrame = frame + 1
                         val aheadTicket = requestGate.issue()
-                        val ahead = make(aheadFrame, aheadTicket)
+                        val ahead = make(aheadFrame, aheadTicket, submitGpu = false)
                         if (ahead == null) {
                             ready = null
                             readyFrame = -1L
