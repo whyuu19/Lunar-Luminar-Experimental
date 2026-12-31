@@ -3,7 +3,7 @@
 This roadmap translates the AbsentMotion architecture review into staged work for Lunar Luminar. It is a plan, not a claim that the listed improvements are already implemented.
 
 **Target validation device:** Xiaomi Mi 12.  
-**Current status:** Phase 1 committed; Phase 2A design and Phase 2B Android Surface/native-window ownership bridge implemented on work/no-ci. wgpu device creation and GPU presentation remain pending.  
+**Current status:** Phase 1 committed; Phase 2A design and Phase 2B Android Surface/native-window ownership bridge implemented on work/no-ci. Phase 2C API/ownership audit refined; runtime wgpu device creation and GPU presentation remain pending.  
 **Architecture rule:** preserve the Rust media foundation and avoid enabling an optional GPU path before Android device/queue/surface ownership is complete.
 
 ## Non-negotiable delivery rule: engine feature ↔ UI
@@ -72,9 +72,14 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 
 ### Phase 2C — wgpu device and presentation
 
-- Enable concat-host/gpu only after the Surface bridge is in place.
-- Create the wgpu surface, select a supported Android presentation format and present mode from queried capabilities, then request a compatible adapter/device.
-- Construct Monitor::with_gpu(device, queue) on the render owner and call frame_sources on decode workers, but call texture_of and submit/present on the render owner only.
+**Implementation audit update:** the workspace pins `wgpu = 30`; the Android crate currently has no GPU feature enabled. `concat-host/gpu` enables the existing compositor and is the only intended route. The exact Android raw-window path is `SurfaceTargetUnsafe::RawHandle` with `RawWindowHandle::AndroidNdk(AndroidNdkWindowHandle::new(...))`; the native window must remain acquired until its wgpu Surface has been dropped.
+
+- Create the wgpu Surface on the render-owner thread using the pinned wgpu 30 raw-handle API; query capabilities and select only reported formats, present modes, and alpha modes.
+- Request an adapter with `compatible_surface` set. Treat Vulkan and GLES as separate backend attempts, each with a surface created from the corresponding Instance; do not assume the Mi 12 driver or fallback backend succeeds without runtime evidence.
+- `Monitor::with_gpu(device, queue)` owns the compositor's device/queue internally. `WgpuCompositor::render_texture` submits its own work to that queue. Therefore the final surface presentation pass must be implemented inside `concat-render` (or through a deliberately exposed compositor-owned API); do not create a second queue or submit concurrently from the host.
+- Keep the GPU Monitor on the render owner. Its clone may prepare `PreviewSources` on worker threads, while `texture_of` and the eventual compositor-owned presentation operation run only on the owner thread. Keep the existing CPU `Context.monitor` as the independent RGBA/Bitmap fallback.
+- Destroy the wgpu Surface before releasing the acquired `ANativeWindow`; resize, replacement, and destruction commands must be serialized with presentation and invalidated by generation.
+- Resolve the SurfaceView/Compose stacking contract before enabling GPU output: the current host is inserted beneath the Compose Bitmap image, so a visible GPU route needs an explicit, verified switch between GPU surface and Bitmap fallback without hiding editor overlays or controls.
 - Handle resize/reconfigure, pause/resume, surface loss, device loss, and one bounded recovery attempt before fallback.
 
 ### Phase 2D — User-visible state and fallback

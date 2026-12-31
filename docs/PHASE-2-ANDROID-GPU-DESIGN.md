@@ -1,6 +1,6 @@
 # Phase 2 — Android GPU Preview Integration Design
 
-**Status:** Phase 2A architecture contract and Phase 2B Android Surface bridge implemented on `work/no-ci`. The bridge owns native-window references on a dedicated lifecycle thread; it does not create a wgpu device or present GPU frames. GPU preview is not yet active.
+**Status:** Phase 2A architecture contract and Phase 2B Android Surface bridge implemented on `work/no-ci`. Phase 2C has a source-verified wgpu 30 integration contract; runtime device creation, compositor-owned surface presentation, UI surface visibility, diagnostics, and device validation remain pending. GPU preview is not active.
 
 **Target device:** Xiaomi Mi 12 (Snapdragon 8 Gen 1, Adreno 730).  
 **Current production path:** Rust preview monitor → RGBA bytes over UniFFI → Kotlin Bitmap → Compose image.  
@@ -52,19 +52,32 @@ The JNI bridge must use Android's native-window acquire/release contract. It mus
 
 Do not store a Surface, ANativeWindow, or wgpu surface in a process-global singleton with an ambiguous owner. Project/session state and graphics-surface state have different lifetimes.
 
-## 4. wgpu device and presentation
+## 4. wgpu 30 device and presentation contract
 
-After the native surface bridge exists:
+The workspace pins `wgpu = 30` and uses its current unsafe raw-handle surface API. The Android native-window bridge must use the `RawHandle` target, with an `AndroidNdkWindowHandle` wrapping a non-null `ANativeWindow` pointer and no Android display handle. The native window is an acquired reference owned by the render thread. The wgpu Surface must be dropped before that reference is released; wgpu's raw-handle contract requires the underlying window to outlive the Surface.
 
-- Create a wgpu surface from the valid Android native window using the Android target supported by the pinned wgpu version.
-- Query surface capabilities; select only a format and present mode actually reported by the surface.
-- Request an adapter compatible with that surface. Prefer the device's hardware Vulkan path when available, but retain a tested GLES-compatible fallback. Do not assume Adreno driver behavior without runtime validation.
-- Request only the features and limits the compositor needs. Do not request optional features speculatively.
-- Construct Monitor::with_gpu(device, queue) on the render owner after successful device creation.
-- Use the existing compositor's offscreen output as the source for a small presentation pass into the acquired surface texture. The surface format may differ from the compositor's offscreen format; do not assume they are interchangeable.
-- Treat timeout/outdated/lost surface errors as lifecycle events to reconfigure or recreate, not as reasons to panic.
+The required initialization sequence is:
 
-The optional concat-host/gpu feature is enabled only in the implementation slice that supplies the real device and queue. A headless or fake device must not be presented as Android GPU acceleration.
+1. Receive a `Created` command on the dedicated owner thread and retain the acquired native-window reference.
+2. Create an Instance for the backend attempt and a Surface from the Android NDK raw window handle.
+3. Query `SurfaceCapabilities`; choose a reported format, present mode, and alpha mode, and configure only after non-zero dimensions are known.
+4. Request an adapter with `compatible_surface: Some(&surface)`, then request only the features and limits needed by the compositor.
+5. Build `Monitor::with_gpu(device, queue)` on this same owner thread.
+6. On resize, re-query capabilities if needed and reconfigure on the owner. On destruction or replacement, stop submissions, drop the Surface, then release the native-window reference.
+
+Vulkan and GLES attempts must be explicit and independently recoverable: a Surface belongs to the Instance that created it, so changing backend requires recreating both Instance and Surface. Do not claim that either backend is active until adapter selection and actual presentation succeed on a device.
+
+### Compositor queue ownership
+
+`Monitor::with_gpu` gives the existing `WgpuCompositor` ownership of the supplied Device and Queue. Its `render_texture` operation submits to that internal queue. The host must not create another queue or submit to the same queue concurrently. The offscreen-to-surface presentation pass therefore belongs inside `concat-render`/`WgpuCompositor`, or behind a narrow API that retains compositor ownership and serializes both the composite and presentation submissions. The output surface format may differ from the compositor's `Rgba8Unorm` output and must be handled by an explicit presentation pipeline.
+
+The GPU Monitor can be retained by the render owner and cloned for worker-side `frame_sources` preparation: source preparation uses the shared reader pool and plan cache, while `texture_of` and presentation remain owner-thread-only. The existing CPU `Context.monitor` remains the independent RGBA/Bitmap fallback.
+
+### UI composition constraint
+
+The current `SurfaceView` host is inserted below the Compose Bitmap image. That is appropriate only for lifecycle plumbing, not visible GPU output. Before enabling presentation, the editor must explicitly switch the preview region between the GPU surface and Bitmap fallback while preserving editor overlays, gestures, and controls. The SurfaceView/Compose stacking behavior must be verified on Android rather than assumed from source order.
+
+The optional `concat-host/gpu` feature is enabled only in the implementation slice that supplies a real compatible Surface, Device, Queue, and compositor-owned presentation path. A headless or fake device must not be presented as Android GPU acceleration.
 
 ## 5. Lifecycle and recovery state machine
 
