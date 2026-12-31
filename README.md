@@ -387,7 +387,7 @@ The first architecture-contract slice has been added:
 - Backend-neutral editor/session, command, event, media, preview-frame lease, export-job, and runtime-provider contracts.
 - Android/Compose types are intentionally excluded from the domain and engine API contracts.
 
-The UI bridge is **not yet fully decoupled**. The source audit recorded remaining legacy-facing integrations in `EditorViewModel.kt`, `EditorScreen.kt`, `Timeline.kt`, `PreviewOverlay.kt`, `HomeScreen.kt`, and `ExportScreen.kt`. These will be migrated to the new ports and presentation models while preserving the existing editor layout and interaction behavior. Phase 0 must remain In Progress until that migration and the dependency-boundary review are complete.
+The timeline renderer and gesture layer now consume Lunar-owned presentation models; `Timeline.kt` no longer imports legacy `core` or `engine` types. `EditorViewModel.kt` temporarily maps the previous timeline snapshot into this presentation boundary, with an identity cache to avoid rebuilding the read model on every recomposition. Remaining legacy-facing integration is concentrated in the ViewModel command/session bridge, `EditorScreen.kt`, `PreviewOverlay.kt`, `HomeScreen.kt`, and `ExportScreen.kt`. Phase 0 remains In Progress until those boundaries and lifecycle ownership are migrated and source-reviewed.
 
 **Completion criteria**
 - UI source no longer requires old engine implementation types to define its public state/commands.
@@ -687,14 +687,14 @@ No build/test/CI success may be claimed before the relevant checks have actually
 - **README roadmap:** this document.
 - **Implementation roadmap:** Phase 0 is In Progress; foundational domain/timebase/engine API contracts are committed.
 - **New engine modules:** not yet implemented as a complete replacement.
-- **Legacy UI coupling:** some UI/ViewModel code may still reference old engine/domain contracts and must be decoupled during Phase 0.
+- **Legacy UI coupling:** Timeline.kt now uses Lunar-owned presentation models and imports no legacy core/engine types; EditorViewModel remains a temporary session/command adapter, while preview, overlay, project-library, and export integrations still require migration.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
 ### Phase tracking
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Architecture foundation and legacy decoupling | In Progress — domain/timebase/API contracts established; UI bridge migration remains |
+| 0 | Architecture foundation and legacy decoupling | In Progress — contracts and Timeline presentation boundary established; remaining UI bridges pending |
 | 1 | Project Core | Planned |
 | 2 | Timeline Engine | Planned |
 | 3 | Media Engine | Planned |

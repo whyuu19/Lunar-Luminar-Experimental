@@ -28,6 +28,10 @@ import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.editor.panels.autoAdjustments
 import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -122,6 +126,81 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         private set
     var timeline: TimelineView? by mutableStateOf(null)
         private set
+
+    /**
+     * Immutable UI read model. The legacy session remains temporarily inside this ViewModel as the
+     * migration adapter; timeline drawing/gesture code consumes only Lunar presentation types.
+     */
+    private var timelinePresentationSource: TimelineView? = null
+    private var timelinePresentationCache: TimelinePresentation? = null
+
+    val timelinePresentation: TimelinePresentation?
+        get() {
+            val snapshot = timeline ?: return null
+            if (timelinePresentationSource === snapshot) return timelinePresentationCache
+
+            val mapped = TimelinePresentation(
+                durationUs = snapshot.durationUs,
+                revision = snapshot.revision,
+                rows = snapshot.rows.map { row ->
+                    TimelineRowPresentation(
+                        trackId = row.trackId,
+                        kind = row.kind.toTimelineLaneKind(),
+                        muted = row.muted,
+                        visible = row.visible,
+                        allVideos = row.allVideos,
+                        clips = row.clips.map { clip ->
+                            TimelineClipPresentation(
+                                id = clip.id,
+                                mediaId = clip.mediaId,
+                                kind = clip.kind,
+                                path = clip.path,
+                                name = clip.name,
+                                text = clip.text,
+                                startUs = clip.startUs,
+                                durationUs = clip.durationUs,
+                                sourceStartUs = clip.sourceStartUs,
+                                mediaDurationUs = clip.mediaDurationUs,
+                                speed = clip.speed,
+                                volume = clip.volume,
+                                fadeInUs = clip.fadeInUs,
+                                fadeOutUs = clip.fadeOutUs,
+                                keysUs = clip.keysUs,
+                            )
+                        },
+                    )
+                },
+            )
+            timelinePresentationSource = snapshot
+            timelinePresentationCache = mapped
+            return mapped
+        }
+
+    private fun RowKind.toTimelineLaneKind(): TimelineLaneKind = when (this) {
+        RowKind.MAIN -> TimelineLaneKind.MAIN
+        RowKind.OVERLAY -> TimelineLaneKind.OVERLAY
+        RowKind.AUDIO -> TimelineLaneKind.AUDIO
+        RowKind.TEXT -> TimelineLaneKind.TEXT
+        RowKind.EFFECT -> TimelineLaneKind.EFFECT
+        RowKind.FILTER -> TimelineLaneKind.FILTER
+    }
+
+    fun timelineClip(id: String): TimelineClipPresentation? =
+        timelinePresentation?.rows?.firstNotNullOfOrNull { row -> row.clips.firstOrNull { it.id == id } }
+
+    fun timelineRowOf(id: String): TimelineRowPresentation? =
+        timelinePresentation?.rows?.firstOrNull { row -> row.clips.any { it.id == id } }
+
+    val selectedTimelineLane: TimelineLaneKind?
+        get() = selected?.let(::timelineRowOf)?.kind
+
+    fun timelineBeatTimes(clip: TimelineClipPresentation): List<Long> {
+        val marks = beats[clip.mediaId] ?: return emptyList()
+        val speed = clip.speed.takeIf { it > 0 } ?: 1.0
+        return marks.map { mark ->
+            clip.startUs + ((mark * 1_000_000.0 - clip.sourceStartUs) / speed).toLong()
+        }.filter { it >= clip.startUs && it <= clip.startUs + clip.durationUs }
+    }
     /** The time under the playhead, in microseconds. */
     var playhead by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
