@@ -3,7 +3,7 @@
 This roadmap translates the AbsentMotion architecture review into staged work for Lunar Luminar. It is a plan, not a claim that the listed improvements are already implemented.
 
 **Target validation device:** Xiaomi Mi 12.  
-**Current status:** research complete; implementation pending.  
+**Current status:** Phase 1 committed; Phase 2A Android GPU architecture and lifecycle design documented on work/no-ci. Runtime GPU integration is not enabled yet.  
 **Architecture rule:** preserve the Rust media foundation and avoid enabling an optional GPU path before Android device/queue/surface ownership is complete.
 
 ## Non-negotiable delivery rule: engine feature ↔ UI
@@ -53,15 +53,43 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 
 ## Phase 2 — Android GPU preview integration (P0 prototype)
 
-**Status:** Research gap identified; not wired through the current Android monitor initialization.
+**Status:** Phase 2A architecture contract completed and documented on work/no-ci. No GPU feature is enabled in the Android binary yet. The existing RGBA/Bitmap route remains the only active Android preview path.
 
-- Prototype the existing wgpu compositor through an Android-owned surface/device integration.
-- Enable the optional GPU monitor only when device, queue, render-thread, and surface lifetimes are explicit.
-- Handle resize, background/foreground, surface loss, and device loss.
-- Add backend validation, bounded recovery, diagnostics, and automatic fallback to the current path.
-- Benchmark the prototype against the RGBA/Bitmap route before making it default.
+### Phase 2A — Ownership and lifecycle contract (completed)
 
-**Exit criteria:** measurable benefit on target devices, repeatable lifecycle tests, and no regression in fallback behavior.
+- Confirmed the existing concat-render wgpu compositor and concat-host::preview::Monitor::with_gpu(device, queue) are reusable; a second renderer is not required.
+- Confirmed the Android bridge currently creates Monitor::new(), exports RGBA pixels through UniFFI, and Kotlin copies them into a Bitmap. Merely enabling the Cargo gpu feature would not create an Android surface or a valid device/queue.
+- Defined one dedicated Android render thread as the sole owner of the wgpu Instance, Surface, Adapter, Device, Queue, surface configuration, and GPU monitor. Preview decode/source preparation may run on workers; GPU composition and presentation must return to the owner thread.
+- Defined Surface availability/destruction and generation changes as explicit lifecycle events. Results from an old surface/device generation must be discarded.
+- Kept the current RGBA/Bitmap monitor as the guaranteed fallback. GPU initialization, surface configuration, or device-loss failures must switch to fallback without blocking editor interaction.
+- Deferred HardwareBuffer/MediaCodec zero-copy import: it has additional fence and buffer-release contracts and is not a prerequisite for the first wgpu surface prototype.
+
+### Phase 2B — Android Surface bridge (next implementation slice)
+
+- Add a dedicated Android preview surface host (SurfaceView/SurfaceHolder) and a narrow JNI bridge that passes a valid native window to Rust with explicit acquire/release ownership.
+- Create/destroy the native surface only from Surface lifecycle callbacks; never retain a stale native window after surface destruction.
+- Keep Compose responsible for editor controls/overlays, not for owning the native GPU queue.
+
+### Phase 2C — wgpu device and presentation
+
+- Enable concat-host/gpu only after the Surface bridge is in place.
+- Create the wgpu surface, select a supported Android presentation format and present mode from queried capabilities, then request a compatible adapter/device.
+- Construct Monitor::with_gpu(device, queue) on the render owner and call frame_sources on decode workers, but call texture_of and submit/present on the render owner only.
+- Handle resize/reconfigure, pause/resume, surface loss, device loss, and one bounded recovery attempt before fallback.
+
+### Phase 2D — User-visible state and fallback
+
+- Extend Performance Diagnostics with renderer state (CPU fallback / GPU initializing / GPU active / GPU fallback), backend/adapter identity where available, initialization or recovery failure category, and GPU frame timing.
+- Show a concise renderer status in diagnostics. Do not expose a manual GPU toggle until both paths are real and the setting has a meaningful, safe behavior.
+- Preserve the Bitmap route as a selectable internal fallback, not as a second independent compositor.
+
+### Phase 2E — Device validation and promotion
+
+- Compare the GPU path with the current RGBA/Bitmap path on Xiaomi Mi 12 and at least one GLES fallback device.
+- Measure frame-time percentiles, CPU time, memory, dropped/stale frames, surface recovery, and thermal behavior using the same projects and preview sizes.
+- Promote GPU preview to default only when the measurements show a repeatable benefit and lifecycle/fallback behavior is reliable.
+
+**Exit criteria:** a real Android surface presents frames from the existing wgpu compositor; the render owner is unambiguous; all surface/device lifecycle cases recover or fall back; diagnostics report the active path; target-device measurements justify promotion.
 
 ## Phase 3 — Adaptive preview quality and thermal-aware export (P1)
 
@@ -111,4 +139,5 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 ## Related documentation
 
 - [AbsentMotion architecture review](ABSENTMOTION-ARCHITECTURE-REVIEW.md)
+- [Phase 2 Android GPU integration design](PHASE-2-ANDROID-GPU-DESIGN.md)
 - [Project README](../README.md)
