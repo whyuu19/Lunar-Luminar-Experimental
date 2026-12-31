@@ -99,7 +99,10 @@ pub(crate) fn submit_gpu_frame(
         });
     }
     if !FRAME_WAKE_QUEUED.swap(true, Ordering::AcqRel) {
-        let owner = surface_owner().ok_or_else(|| "Android Surface owner is unavailable".to_owned())?;
+        let Some(owner) = surface_owner() else {
+            FRAME_WAKE_QUEUED.store(false, Ordering::Release);
+            return Err("Android Surface owner is unavailable".to_owned());
+        };
         if owner.send(SurfaceCommand::FrameReady).is_err() {
             FRAME_WAKE_QUEUED.store(false, Ordering::Release);
             return Err("Android Surface owner has stopped".to_owned());
