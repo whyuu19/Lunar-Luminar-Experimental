@@ -128,6 +128,31 @@ impl GpuSurfaceRuntime {
         })
     }
 
+    /// Composites decoded frame sources on this Surface's owner thread and
+    /// presents them without reading the result back to the CPU.
+    ///
+    /// The caller must serialize this with resize and destruction. Source
+    /// preparation may happen on a worker, but both GPU submissions happen
+    /// here through the Monitor's one compositor-owned queue.
+    fn present_sources(
+        &mut self,
+        sources: &concat_export::PreviewSources,
+        spec: concat_host::preview::FrameSpec,
+    ) -> Result<(), String> {
+        let composed = self.monitor.texture_of(sources, spec)?;
+        let surface_frame = self
+            .surface
+            .get_current_texture()
+            .map_err(|error| format!("could not acquire Android surface frame: {error:?}"))?;
+        let target = surface_frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        self.monitor
+            .present_texture(&composed, &target, self.config.format)?;
+        surface_frame.present();
+        Ok(())
+    }
+
     fn resize(&mut self, width: u32, height: u32) -> Result<(), String> {
         if width == 0 || height == 0 {
             return Ok(());

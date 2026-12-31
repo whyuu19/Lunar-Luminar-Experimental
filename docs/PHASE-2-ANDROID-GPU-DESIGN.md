@@ -81,7 +81,7 @@ The GPU Monitor can be retained by the render owner and cloned for worker-side `
 
 The current `SurfaceView` host is inserted below the Compose Bitmap image. That is appropriate only for lifecycle plumbing, not visible GPU output. Before enabling presentation, the editor must explicitly switch the preview region between the GPU surface and Bitmap fallback while preserving editor overlays, gestures, and controls. The SurfaceView/Compose stacking behavior must be verified on Android rather than assumed from source order.
 
-`WgpuCompositor::present_texture` and `Monitor::present_texture` now provide the concrete offscreen-to-surface blit primitive. The API uses the compositor's existing queue and caches pipelines by target format; it is not yet called by the Android owner thread.
+`WgpuCompositor::present_texture` and `Monitor::present_texture` provide the compositor-owned offscreen-to-surface blit. `GpuSurfaceRuntime::present_sources` now performs the owner-side sequence: render decoded sources with `texture_of`, acquire the current SurfaceTexture, blit with the same compositor queue, then present. It is not yet called by a frame scheduler; no GPU frame is visible in the app at this checkpoint.
 
 The optional `concat-host/gpu` feature is enabled only in the implementation slice that supplies a real compatible Surface, Device, Queue, and compositor-owned presentation path. A headless or fake device must not be presented as Android GPU acceleration.
 
@@ -131,6 +131,7 @@ No benchmark, wgpu presentation, or device validation is claimed by the Phase 2B
 1. Android SurfaceView host and native-window JNI ownership bridge.
 2. Dedicated render-owner thread and surface-generation protocol.
 3. wgpu surface/device creation and Monitor::with_gpu wiring.
-4. Offscreen-to-surface presentation pass and lifecycle recovery.
-5. Diagnostics integration and automatic Bitmap fallback.
-6. Xiaomi Mi 12 and GLES fallback comparison before promotion.
+4. Owner-side offscreen-to-surface presentation operation (implemented); add a bounded latest-frame request channel from decode workers, tagged with session and surface generations, and wire it to the existing Kotlin preview scheduler.
+5. Switch SurfaceView/Compose Bitmap visibility only after the GPU route receives frames; preserve all editor overlays and input layers.
+6. Diagnostics integration and automatic Bitmap fallback.
+7. Xiaomi Mi 12 and GLES fallback comparison before promotion.
