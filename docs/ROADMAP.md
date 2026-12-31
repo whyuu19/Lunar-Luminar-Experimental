@@ -92,7 +92,8 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 **Status:** In progress — native renderer lifecycle state is exposed in Performance Diagnostics. GPU surface/device readiness is explicitly distinguished from GPU frame presentation; the editor remains on the Bitmap route until scheduling and composition are connected.
 
 - Expose CPU fallback, GPU initializing, GPU surface/device ready, and GPU initialization/reconfigure fallback states to Kotlin diagnostics. GPU-ready must never be labelled GPU-active before a frame has actually been presented.
-- Next: connect a bounded latest-frame mailbox using the GPU Monitor's worker-safe source-preparation path; tag requests with session, request, and Surface generations; discard stale work before presentation.
+- Added a one-slot latest-frame mailbox and a coalesced owner-thread wake-up. `MobileSession.request_gpu_frame` prepares `PreviewSources` on the caller's preview worker and transfers them with session/request/Surface generations; only the Surface owner calls GPU composition and presentation. The Kotlin scheduler is not yet calling this API, so no scheduled GPU preview is claimed.
+- Next: wire the existing Kotlin scheduler to `request_gpu_frame`, propagate its session and Surface generations, and switch Bitmap visibility only after a successful GPU presentation.
 - Add backend/adapter identity, failure category, recovery count, and GPU frame timing when actual presentation telemetry exists.
 - Preserve the Bitmap route as the visible fallback; do not add a decorative GPU toggle.
 

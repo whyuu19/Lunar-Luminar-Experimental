@@ -1185,6 +1185,55 @@ impl MobileSession {
         })
     }
 
+    /// Prepares decoded sources for the Android GPU compositor on the caller's
+    /// preview worker. No GPU object is touched here; presentation is handed to
+    /// the dedicated Surface owner through its one-slot latest-frame mailbox.
+    #[cfg(target_os = "android")]
+    pub fn request_gpu_frame(
+        &self,
+        time_us: i64,
+        width: u32,
+        height: u32,
+        motion: Motion,
+        session_generation: u64,
+        request_id: u64,
+        surface_generation: u64,
+    ) -> Result<(), MobileError> {
+        let context = context()?;
+        let (width, height) = (even(width), even(height));
+        let (clips, settings, color_space) = {
+            let mut state = self.lock();
+            let settings = state.session.settings();
+            let revision = state.revision;
+            let cached = state.flat.as_ref().is_some_and(|(at, w, h, _)| {
+                *at == revision && *w == settings.width && *h == settings.height
+            });
+            let clips = if cached {
+                state.flat.as_ref().map(|entry| Arc::clone(&entry.3)).unwrap_or_default()
+            } else {
+                let clips = Arc::new(monitor_clips(&state.session, &settings));
+                state.flat = Some((revision, settings.width, settings.height, Arc::clone(&clips)));
+                clips
+            };
+            (clips, settings, state.session.video().color_space)
+        };
+        let spec = FrameSpec {
+            time: seconds(time_us).max(0.0),
+            width,
+            height,
+            moving: motion == Motion::Playing,
+            proxy: false,
+            scrub: motion == Motion::Scrubbing,
+            color_space,
+            canvas: settings.canvas,
+        };
+        let sources = context.monitor.frame_sources(Arc::clone(&clips), &settings, spec)
+            .map_err(MobileError::Failed)?;
+        crate::android::submit_gpu_frame(
+            sources, spec, session_generation, request_id, surface_generation,
+        ).map_err(MobileError::Failed)
+    }
+
     /// The keyframe button: a key at `time_us` on every property the clip
     /// can key (its place, size, turn and opacity, and its volume when it
     /// has sound), holding the values it shows there; or, when there is a

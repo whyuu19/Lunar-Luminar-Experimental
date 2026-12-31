@@ -131,7 +131,7 @@ No benchmark, wgpu presentation, or device validation is claimed by the Phase 2B
 1. Android SurfaceView host and native-window JNI ownership bridge.
 2. Dedicated render-owner thread and surface-generation protocol.
 3. wgpu surface/device creation and Monitor::with_gpu wiring.
-4. Owner-side offscreen-to-surface presentation operation (implemented); add a bounded latest-frame request channel from decode workers, tagged with session and surface generations, and wire it to the existing Kotlin preview scheduler.
-5. Switch SurfaceView/Compose Bitmap visibility only after the GPU route receives frames; preserve all editor overlays and input layers.
+4. Owner-side offscreen-to-surface presentation operation (implemented); a one-slot latest-frame mailbox now accepts worker-prepared `PreviewSources`, tags requests with session/request/Surface generations, and coalesces owner wake-ups. Wire the existing Kotlin preview scheduler to the new MobileSession request method.
+5. Switch SurfaceView/Compose Bitmap visibility only after the Kotlin scheduler submits real requests and the owner reports a successful GPU presentation; preserve all editor overlays and input layers.
 6. Diagnostics integration and automatic Bitmap fallback.
 7. Xiaomi Mi 12 and GLES fallback comparison before promotion.

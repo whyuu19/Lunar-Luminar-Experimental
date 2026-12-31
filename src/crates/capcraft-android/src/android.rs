@@ -13,9 +13,12 @@
 #![allow(unsafe_code)]
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicPtr, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+
+use concat_export::PreviewSources;
+use concat_host::preview::FrameSpec;
 
 use raw_window_handle::{AndroidNdkWindowHandle, RawWindowHandle};
 
@@ -39,6 +42,63 @@ enum SurfaceCommand {
     Created { generation: u64, window: usize, width: i32, height: i32 },
     Changed { generation: u64, width: i32, height: i32 },
     Destroyed { generation: u64 },
+    /// A coalesced notification that the one-slot frame mailbox has work.
+    FrameReady,
+}
+
+struct PendingFrame {
+    sources: PreviewSources,
+    spec: FrameSpec,
+    session_generation: u64,
+    request_id: u64,
+    surface_generation: u64,
+}
+
+static FRAME_MAILBOX: OnceLock<Mutex<Option<PendingFrame>>> = OnceLock::new();
+static FRAME_WAKE_QUEUED: AtomicBool = AtomicBool::new(false);
+static LATEST_FRAME_REQUEST: AtomicU64 = AtomicU64::new(0);
+
+fn frame_mailbox() -> &'static Mutex<Option<PendingFrame>> {
+    FRAME_MAILBOX.get_or_init(|| Mutex::new(None))
+}
+
+/// Called from a decode/preview worker. Replaces any older pending frame and
+/// sends at most one wake-up to the serialized Surface owner.
+pub(crate) fn submit_gpu_frame(
+    sources: PreviewSources,
+    spec: FrameSpec,
+    session_generation: u64,
+    request_id: u64,
+    surface_generation: u64,
+) -> Result<(), String> {
+    if request_id == 0 || surface_generation == 0 {
+        return Err("GPU frame request has an invalid generation".to_owned());
+    }
+    let latest = LATEST_FRAME_REQUEST.fetch_max(request_id, Ordering::AcqRel);
+    if request_id < latest {
+        return Ok(());
+    }
+    {
+        let mut slot = frame_mailbox().lock().map_err(|_| "GPU frame mailbox poisoned")?;
+        if slot.as_ref().is_some_and(|pending| pending.request_id > request_id) {
+            return Ok(());
+        }
+        *slot = Some(PendingFrame {
+            sources,
+            spec,
+            session_generation,
+            request_id,
+            surface_generation,
+        });
+    }
+    if !FRAME_WAKE_QUEUED.swap(true, Ordering::AcqRel) {
+        let owner = surface_owner().ok_or_else(|| "Android Surface owner is unavailable".to_owned())?;
+        if owner.send(SurfaceCommand::FrameReady).is_err() {
+            FRAME_WAKE_QUEUED.store(false, Ordering::Release);
+            return Err("Android Surface owner has stopped".to_owned());
+        }
+    }
+    Ok(())
 }
 
 struct GpuSurfaceRuntime {
@@ -263,6 +323,46 @@ fn surface_owner() -> Option<&'static Sender<SurfaceCommand>> {
                                         surface.release();
                                     }
                                     RENDERER_STATE.store(0, Ordering::Release);
+                                }
+                            }
+                            SurfaceCommand::FrameReady => {
+                                // Drain one latest frame. Clearing the wake flag before
+                                // checking the slot closes the producer/consumer race:
+                                // a concurrent producer either leaves work for this loop
+                                // or enqueues the next single wake-up.
+                                loop {
+                                    let pending = {
+                                        let mut slot = frame_mailbox()
+                                            .lock()
+                                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                        let pending = slot.take();
+                                        FRAME_WAKE_QUEUED.store(false, Ordering::Release);
+                                        pending
+                                    };
+                                    let Some(request) = pending else { break };
+                                    let current = LATEST_FRAME_REQUEST.load(Ordering::Acquire);
+                                    if request.request_id != current {
+                                        log::debug!("discarded stale GPU frame request {} from session {}", request.request_id, request.session_generation);
+                                    } else if let Some(surface) = active.as_mut()
+                                        && surface.generation == request.surface_generation
+                                    {
+                                        if let Some(gpu) = surface.gpu.as_mut() {
+                                            match gpu.present_sources(&request.sources, request.spec) {
+                                                Ok(()) => RENDERER_STATE.store(4, Ordering::Release),
+                                                Err(error) => {
+                                                    log::warn!("GPU frame {} presentation failed: {error}", request.request_id);
+                                                    RENDERER_STATE.store(3, Ordering::Release);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    let has_more = frame_mailbox()
+                                        .lock()
+                                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                        .is_some();
+                                    if !has_more || FRAME_WAKE_QUEUED.swap(true, Ordering::AcqRel) {
+                                        break;
+                                    }
                                 }
                             }
                         }

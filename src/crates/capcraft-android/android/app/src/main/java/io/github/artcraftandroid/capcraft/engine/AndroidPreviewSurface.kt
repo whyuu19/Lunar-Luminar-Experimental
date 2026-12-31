@@ -44,6 +44,7 @@ object NativePreviewSurface {
         1 -> "GPU initializing · Bitmap preview remains active"
         2 -> "GPU surface ready · Bitmap preview still active"
         3 -> "GPU fallback · Bitmap preview active"
+        4 -> "GPU presenting frames · Bitmap overlay path retained"
         else -> "CPU fallback · Bitmap preview active"
     }
 }
