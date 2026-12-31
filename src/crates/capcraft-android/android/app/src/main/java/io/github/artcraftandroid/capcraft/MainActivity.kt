@@ -7,24 +7,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.content.IntentCompat
-import io.github.artcraftandroid.capcraft.engine.userMessage
-import io.github.artcraftandroid.capcraft.ui.CapCraftTheme
-import io.github.artcraftandroid.capcraft.ui.Palette
-import io.github.artcraftandroid.capcraft.ui.Type
+import io.github.artcraftandroid.capcraft.ui.LunarLuminarTheme
 import io.github.artcraftandroid.capcraft.ui.editor.EditorScreen
 import io.github.artcraftandroid.capcraft.ui.home.HomeScreen
 
@@ -46,18 +37,9 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         shared.value = sharedUris(intent)
-        val app = application as CapCraftApplication
         setContent {
-            CapCraftTheme {
-                var ready by remember { mutableStateOf<Result<Unit>?>(null) }
-                LaunchedEffect(Unit) { ready = app.engine.await() }
-                when (val r = ready) {
-                    null -> Loading()
-                    else -> r.fold(
-                        onSuccess = { App(shared.value) { shared.value = emptyList() } },
-                        onFailure = { Failed(it.userMessage) },
-                    )
-                }
+            LunarLuminarTheme {
+                App(shared.value) { shared.value = emptyList() }
             }
         }
     }
@@ -78,7 +60,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable
+@androidx.compose.runtime.Composable
 private fun App(shared: List<Uri>, consumeShared: () -> Unit) {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     Box(Modifier.fillMaxSize()) {
@@ -96,19 +78,5 @@ private fun App(shared: List<Uri>, consumeShared: () -> Unit) {
             )
         }
         io.github.artcraftandroid.capcraft.ui.common.MediaPickerHost()
-    }
-}
-
-@Composable
-private fun Loading() {
-    Box(Modifier.fillMaxSize().background(Palette.Black), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = Palette.Accent)
-    }
-}
-
-@Composable
-private fun Failed(message: String) {
-    Box(Modifier.fillMaxSize().background(Palette.Black), contentAlignment = Alignment.Center) {
-        Text("The editor could not start: $message", style = Type.Body)
     }
 }

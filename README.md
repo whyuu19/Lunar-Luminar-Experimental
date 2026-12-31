@@ -1,189 +1,718 @@
-<p align="center">
-  <img src="docs/images/capcraft-512.png" alt="CapCraft's app icon" width="128">
-</p>
+# Lunar Luminar Experimental
 
-<h1 align="center">CapCraft for Android</h1>
+Lunar Luminar is an Android-first, 2D video-editing application with a CapCut-inspired editing workflow and a separately designed hybrid Kotlin/C++ engine.
 
-<p align="center">
-  <b>CapCraft-android is an open-source reimplementation of the CapCut android app.</b><br>
-  Many credits to the original maintainers, <a href="https://github.com/jub0t">jub0t</a> and the Concat contributors.
-</p>
+The project studies architectural principles from [AbsentMotion](https://github.com/Comett1225/AbsentMotion), but does **not** copy its implementation, product identity, assets, or feature scope. AbsentMotion is an architectural reference; CapCut is the product/workflow reference.
 
-<p align="center">
-  <a href="https://github.com/artcraft-android/capcraft-android/releases"><img src="https://raw.githubusercontent.com/Kunzisoft/Github-badge/main/get-it-on-github.png" alt="Get it on GitHub" height="60"></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/artcraft-android/capcraft-android"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="60"></a>
-</p>
+> **Product boundary:** Lunar is a 2D video editor. It is not a 3D animation, 3D scene, or 3D compositing application. No 3D editor, 3D camera, mesh, lighting, or 3D scene pipeline is in scope.
 
-<p align="center">
-  <img alt="Rust engine" src="https://img.shields.io/badge/engine-Rust-lightblue?style=flat&logo=rust&logoColor=white">
-  <img alt="Kotlin and Jetpack Compose" src="https://img.shields.io/badge/UI-Kotlin%20%C2%B7%20Jetpack%20Compose-blue?style=flat">
-  <img alt="Minimum: Android 10 (API 29)" src="https://img.shields.io/badge/min-Android%2010%20%28API%2029%29-blue?style=flat">
-  <img alt="Target: Android 16 (API 36)" src="https://img.shields.io/badge/target-Android%2016%20%28API%2036%29-blue?style=flat">
-  <img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat">
-  <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-lightblue?style=flat">
-</p>
+---
 
-<p align="center">
-  <a href="#editing">Editing</a> ·
-  <a href="#filters-effects-and-transitions">Filters, effects &amp; transitions</a> ·
-  <a href="#text-and-stickers">Text &amp; stickers</a> ·
-  <a href="#captions-and-sound">Captions &amp; sound</a> ·
-  <a href="#export-and-home">Export &amp; Home</a> ·
-  <a href="#planned-features">Planned features</a> ·
-  <a href="#building-instructions">Building</a>
-</p>
+## 1. Product and engineering decisions
 
-<br>
-
-<p align="center">
-  <img src="docs/images/editor.png" alt="The editor: a moving gradient test clip with the title Made with CapCraft on a pink plate and a yellow WOW sticker, the transport row, and the timeline with the main track, a sticker row, a Rainbow effect row and Add audio, over the tools Edit, Audio, Text, Effects, Overlay, Captions, Filters, Adjust and Stickers" width="250">
-  <br>
-  <sub>The editor: the preview, the transport row, a timeline with rows for text, stickers, effects and sound, and the tools.</sub>
-</p>
-
-<br>
-
-## Editing
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/clip-tools.png" alt="A clip selected on the main track with its trim handles and length, and the clip tools: Split, Volume, Animations, Effects, Delete, Speed, Beats and Crop" width="250"></td>
-<td align="center"><img src="docs/images/sounds.png" alt="The Sound FX panel: a search field, the kinds Swooshes, Pops, Bells, Booms, Game, Cartoon and Transition, and the sounds Whoosh, Swoosh down, Whip, Riser, Fall and Pop, each with its length and an add button" width="250"></td>
-</tr>
-<tr>
-<td align="center"><sub>A clip selected: split, volume, animations, speed, crop and more</sub></td>
-<td align="center"><sub>Sound effects, made by the app</sub></td>
-</tr>
-</table>
-
-<br>
-
-## Filters, effects and transitions
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/filters.png" alt="The Filters panel on the Cinematic shelf: None, Teal &amp; Orange, Moody (chosen) and Cool Blue, each a preview of the clip itself, and an intensity slider with Apply to all" width="250"></td>
-<td align="center"><img src="docs/images/effects.png" alt="The Video effects panel: the shelves Motion, Light, Distort, Retro, Stylize, Split and Blur, and the effects Shake, Flash, Pulse, Glitch, VHS, Old Film and Rainbow, each previewed on the frame" width="250"></td>
-</tr>
-<tr>
-<td align="center"><sub>80+ filters, previewed on the clip</sub></td>
-<td align="center"><sub>Video effects, on a clip or on a row of their own</sub></td>
-</tr>
-</table>
-
-<p align="center">
-  <img src="docs/images/transitions.png" alt="The Transitions panel at a cut: None, Dissolve, Blur Dissolve, Film Burn, Zoom, Slide, Push, Spin, Swirl, Glitch, RGB Split, Linear Wipe, Iris, Shape Wipe, Light Leak and Cube, every tile animating with the two clips" width="250">
-  <br>
-  <sub>Transitions, every tile animated with your own clips.</sub>
-</p>
-
-<br>
-
-## Text and stickers
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/text.png" alt="The text sheet for Made with CapCraft: the Templates, Fonts, Styles, Effects, Animations and Bubbles tabs, and templates such as BIG NEWS, Weekend, SALE, Day One, WOW!, ROAD TRIP, Cheers, LIVE, TOP 5, Sunday, Oh no!, Ready?, vibes, Chapter 1 and THE END" width="250"></td>
-<td align="center"><img src="docs/images/stickers.png" alt="The Stickers panel on its Labels shelf: NEW, SALE, LIVE, WOW, OMG, LOL, HOT and TOP 10, with the WOW label placed on the preview" width="250"></td>
-</tr>
-<tr>
-<td align="center"><sub>Text: templates, fonts, styles, word art, animations and bubbles</sub></td>
-<td align="center"><sub>Stickers, labels and doodles, drawn by the app</sub></td>
-</tr>
-</table>
-
-<br>
-
-## Captions and sound
-
-<p align="center">
-  <img src="docs/images/captions.png" alt="Captions made on the phone from a speech test clip: The quick brown fox jumps over on a black plate, a row of caption clips on the timeline, and the tools Enter captions, Auto Captions, Caption templates, Auto lyrics and Import captions" width="250">
-  <br>
-  <sub>Captions, made on the phone from what is said.</sub>
-</p>
-
-<br>
-
-## Export and Home
-
-<table align="center">
-<tr>
-<td align="center"><img src="docs/images/export.png" alt="The export settings: Video, GIF and Photo tabs, and sliders for resolution (480p to 4k, set at 1080p), frame rate (24 to 60, set at 30) and bitrate, with the estimated file size" width="250"></td>
-<td align="center"><img src="docs/images/home.png" alt="Home: New video and Edit photo, a row of recent projects, and the tools AutoCut, Retouch, Photo tools, Shoot and record, Auto enhance, Cover maker, Auto captions, Remove background, Adjust speed and Audio tools" width="250"></td>
-</tr>
-<tr>
-<td align="center"><sub>Export at 480p to 4K, 24 to 60 fps, or as a GIF or photo</sub></td>
-<td align="center"><sub>Home: start a video or a photo, then your projects</sub></td>
-</tr>
-</table>
-
-<br>
-
-## Planned features
-
-CapCraft for Android is in beta.
-
-| Area | Status |
+| Area | Decision |
 |---|---|
-| Projects from the phone's videos and photos, or shared to the app; autosave; rename, duplicate, delete | ✅ |
-| The timeline: trim, move, split, delete, duplicate, replace, multi-select, undo and redo; pinch to zoom | ✅ |
-| Speed and curves, freeze frame, reverse, volume and fades, crop, mask, chroma key, keyframes | ✅ |
-| Overlays and layers with blend modes, opacity, transform and animations | ✅ |
-| Filters, adjustments (HSL, curves, colour wheels), video effects, body effects and transitions | ✅ |
-| Text: templates, fonts, styles, word art, bubbles, animations and text to speech | ✅ |
-| Stickers, labels, shapes and drawing | ✅ |
-| Captions made on the phone, typed captions, caption templates and imported subtitles | ✅ |
-| Sound effects, voiceover, extract audio, voice effects, noise reduction and isolate voice | ✅ |
-| Remove background (a model downloaded once, run on the phone) | ✅ |
-| Aspect ratios, backgrounds, cover, AutoCut, collage | ✅ |
-| Export at 480p to 4K, 24 to 60 fps, GIF and photo, saved to the gallery and shared | ✅ |
-| A music library, downloadable effects and templates | ⬜ |
-| Generative AI, cloud storage, accounts | 🚫 CapCraft is a local app |
+| Product direction | CapCut-inspired mobile video editing |
+| Architectural reference | AbsentMotion's broad engineering principles |
+| Application platform | Android-first |
+| Application/UI language | Kotlin |
+| Engine implementation | Hybrid Kotlin + C++ |
+| Graphics foundation | Custom rendering abstraction |
+| Editing dimension | 2D |
+| Project authority | One canonical project model |
+| Time representation | Integer frame positions with rational frame rate |
+| Preview/export | Shared project evaluation, separate execution and quality policies |
+| Testing strategy | No build, test execution, or CI during Phases 0–10; all verification is reserved for Phase 11 |
 
-<sub>✅ works today · 🚧 in progress · ⬜ not started · 🚫 not planned</sub>
+### 1.1 What “custom rendering abstraction” means
 
-<br>
+The rendering abstraction is a Lunar-owned interface between compositing/effect logic and the underlying graphics backend. It does **not** mean that every low-level graphics primitive must be implemented from scratch.
 
-## Building Instructions
-*One Gradle command builds the app: it compiles the Rust engine with [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) and generates the Kotlin bindings. FFmpeg and sherpa-onnx are fetched and built first, once.*
+A backend may be selected or replaced behind the abstraction after capability, device compatibility, maintenance, and performance evaluation. Engine modules must not depend directly on backend-specific types unless they are inside the backend adapter.
 
-* Clone this repository
-* Make sure you have at least 10 GB of free disk space
-* In `src`, with `ANDROID_HOME` pointing at your Android SDK:
-  ```
-  scripts/ffmpeg-mobile.sh aarch64-linux-android
-  scripts/sherpa-mobile.sh aarch64-linux-android
-  eval "$(scripts/mobile-env.sh aarch64-linux-android)"
-  ```
-* then enter `src/crates/capcraft-android/android` and run `./gradlew assembleRelease`.
+### 1.2 Product principles
 
-Build time dependencies:
+1. Preserve Lunar's existing UI/UX and its recognizable editor workflow.
+2. Keep UI presentation separate from project-domain rules and rendering implementation.
+3. Use one canonical project representation; UI widgets and native objects are not independent sources of project truth.
+4. Keep media probing, decoding, rendering, and encoding as distinct responsibilities.
+5. Keep expensive work asynchronous, bounded, cancellable, and observable.
+6. Preview responsiveness and export quality are separate policies.
+7. Every user-controllable engine capability must have a visible UI entry point, controls, settings where relevant, and status/feedback.
+8. Build an independently designed engine. Learn from architectural patterns, not proprietary implementation details.
+9. Avoid adding features merely because the reference application has them; features must fit Lunar's 2D video-editing product direction.
 
-<details>
-  <summary>required tools</summary>
+---
 
-  ```
-      Linux or macOS (on Windows, WSL)
-      rustup (it installs the Rust release rust-toolchain.toml names)
-      rustup target add aarch64-linux-android
-      cargo install cargo-ndk --version 4.1.2 --locked
-      Android SDK (API 37) and NDK 29.0.14206865
-      JDK 17 or newer
-      cmake, make, clang (libclang-dev), curl
-  ```
-</details>
+## 2. Scope
 
-*Builds are only tested in WSL Ubuntu on Windows 11.*
+### In scope
 
-<br>
+- Video, audio, image, text, overlay, and graphic media on a 2D timeline.
+- Multi-track editing, clip selection, move, trim, split, delete, and track ordering.
+- Transform properties such as position, scale, rotation, anchor, and opacity.
+- 2D keyframes, interpolation, easing, and animated properties.
+- Layer compositing, blend modes, masks/clipping where supported by the selected backend.
+- Filters, effects, transitions, and effect parameter animation.
+- Media metadata, thumbnails, waveform data, proxies, decoder management, and caches.
+- Real-time preview, playback scheduling, export configuration, encoding, progress, and cancellation.
+- Project persistence, autosave, recovery, undo/redo, and asset references.
+- Runtime diagnostics and resource budgeting.
 
-## License
+### Explicitly out of scope
 
-[AGPL-3.0-or-later](LICENSE), CapCraft for Android is not affiliated with, endorsed by or connected to ByteDance or CapCut.
+- 3D scene editing, 3D models/meshes, 3D cameras, 3D lighting, and 3D animation pipelines.
+- Replicating proprietary CapCut or AbsentMotion source code, assets, branding, or private implementation details.
+- Hidden engine-only features that have no user-facing controls or feedback.
+- Treating preview output as a substitute for the final export pipeline.
 
-<br>
+---
 
-## Misc info for myself
+## 3. High-level architecture
 
-Try to use [semantic commit](https://kapeli.com/cheat_sheets/Semantic_Commits.docset/Contents/Resources/Documents/index)
-messages. Use `feat:` / `fix:` / `chore:` / `docs:` / etc.
+The system is divided into four cooperating layers.
+
+```text
+┌──────────────────────────────────────────────────────────┐
+│                    Application Layer                     │
+│ Screens · Timeline UI · Preview UI · Inspector · Dialogs │
+└──────────────────────────────┬───────────────────────────┘
+                               │ commands / state / events
+┌──────────────────────────────▼───────────────────────────┐
+│                  Application Coordination                │
+│ Editor Session · Command Bus · Undo/Redo · UI State      │
+└──────────────────────────────┬───────────────────────────┘
+                               │ domain contracts
+┌──────────────────────────────▼───────────────────────────┐
+│                       Core Engine                        │
+│ Project · Timeline · Media · Animation · Compositing     │
+│ Effects · Preview · Export · Storage · Runtime           │
+└──────────────────────────────┬───────────────────────────┘
+                               │ platform adapters / FFI
+┌──────────────────────────────▼───────────────────────────┐
+│                    Android / Native                      │
+│ Android Media APIs · Files · Codec · GPU · C++ Backend    │
+└──────────────────────────────────────────────────────────┘
+```
+
+### 3.1 Responsibility boundaries
+
+- **Application/UI:** renders state, collects user input, and presents progress/errors. It does not own timeline truth or perform media decoding.
+- **Coordination:** translates user actions into commands, sequences asynchronous work, updates session state, and publishes events.
+- **Core engine:** owns project semantics, time evaluation, media orchestration, 2D composition, preview/export orchestration, and storage contracts.
+- **Platform/native adapters:** implement OS-specific media, file, codec, GPU, and native execution details behind stable interfaces.
+
+### 3.2 Kotlin/C++ boundary
+
+Kotlin is responsible for application integration, lifecycle, session orchestration, platform services, and high-level engine coordination. C++ is intended for performance-sensitive native processing such as frame processing, composition, and backend execution where profiling justifies it.
+
+The boundary must be explicit:
+
+- Use versioned, narrow interfaces rather than exposing native implementation objects to UI code.
+- Pass stable identifiers and immutable request/result data across the boundary.
+- Define ownership and lifetime rules for native handles and buffers.
+- Avoid blocking the Android main thread on native work.
+- Convert native failures into structured engine errors that Kotlin can report to the UI.
+- Make cancellation, shutdown, and resource release explicit.
+- Do not move code to C++ solely for the sake of using C++; placement must be justified by responsibility and measured need.
+
+---
+
+## 4. Core domain model and data flow
+
+### 4.1 Canonical project model
+
+The project model is the single source of truth. It should describe:
+
+- Project identity, schema version, dimensions, pixel aspect, and frame rate.
+- Ordered tracks and their types.
+- Clips, source asset references, source in/out ranges, timeline placement, and enable/lock state.
+- 2D transform and visual/audio properties.
+- Keyframe tracks and interpolation metadata.
+- Effect/transition instances and serializable parameters.
+- Audio routing and clip-level audio properties.
+- Asset references and generated derivative metadata.
+
+The model must be serializable and independent of Android Views, Compose widgets, native pointers, decoder instances, GPU resources, and cache entries.
+
+### 4.2 Timebase
+
+- Store timeline positions and durations as integer frame/tick values, not floating-point seconds.
+- Represent frame rate as a rational numerator/denominator (for example, 30000/1001), not an imprecise decimal.
+- Define conversion and rounding rules centrally.
+- Keep source-media timestamps distinct from timeline frame positions.
+- Make trim, split, snapping, and export frame-accurate.
+- Define behavior for variable-frame-rate sources during probing and decoding; do not silently assume every source is constant-frame-rate.
+
+### 4.3 Evaluation flow
+
+```text
+User Action
+   ↓
+UI Command
+   ↓
+Command / Session Coordinator
+   ↓
+Canonical Project Mutation
+   ↓
+Timeline Evaluation at requested frame
+   ↓
+Animation + Effect Parameter Evaluation
+   ↓
+Media Frame / Audio Data Resolution
+   ↓
+2D Layer Composition
+   ↓
+Preview Surface OR Export Frame Sink
+```
+
+The timeline evaluates *what should exist at a requested time*. It does not decode media or draw directly. Animation evaluates property values at that time. Media supplies decoded data. Compositing combines evaluated 2D layers. Preview and export consume the evaluated result through different execution policies.
+
+---
+
+## 5. Engine modules and technical contracts
+
+### 5.1 Project Core
+
+**Responsibilities**
+- Canonical project schema and stable identifiers.
+- Project creation, loading, validation, and migration.
+- Track/clip/asset relationships and referential integrity.
+- Immutable snapshots or equivalent safe read models for background operations.
+
+**Contracts**
+- Project mutations are explicit commands.
+- Invalid references and unsupported schema versions produce structured errors.
+- Serialization must not include transient decoder, GPU, thread, or cache state.
+- Schema migrations must be deterministic and preserve recoverable user data.
+
+**Deliverables**
+- Domain model, validation rules, serializer, schema versioning, and migration interface.
+
+### 5.2 Timeline Engine
+
+**Responsibilities**
+- Track ordering and clip placement.
+- Insert, move, trim, split, remove, duplicate, and ripple operations where product UX requires them.
+- Timeline-to-source time mapping.
+- Frame-range queries and active-clip evaluation.
+- Snapping and collision/overlap policies.
+
+**Contracts**
+- Operates on canonical project data.
+- Uses the central integer/rational timebase.
+- Returns evaluated clip/layer descriptors; never performs rendering or media decoding.
+- All edit operations must define undo/redo behavior.
+
+### 5.3 Media Engine
+
+**Responsibilities**
+- Import and asset registration.
+- Metadata probing: duration, dimensions, frame rate, rotation, audio streams, and codec/container information.
+- Video/audio/image decoding through platform adapters.
+- Thumbnail and waveform generation.
+- Proxy creation, selection, invalidation, and relinking.
+- Decoder queues, bounded buffering, cache policy, and recovery from source errors.
+
+**Contracts**
+- Media operations are asynchronous and cancellable.
+- Decoder output has explicit timestamp, dimensions/format, and ownership/lifetime.
+- Proxy/source mapping preserves timeline and source-time correctness.
+- Proxy state and generation/selection controls must be visible in the UI wherever user-configurable.
+- Cache limits and queue limits are explicit; unbounded frame accumulation is prohibited.
+
+### 5.4 Animation Engine
+
+**Responsibilities**
+- Keyframe storage for supported 2D properties.
+- Interpolation (initially linear and eased curves; additional modes only when specified).
+- Easing/curve evaluation and property sampling at a timeline time.
+- Animated transform, opacity, effect parameters, and other approved properties.
+
+**Contracts**
+- Evaluation is deterministic for the same project snapshot and time.
+- Animation produces property values; it does not own rendering.
+- Interpolation metadata is serializable and schema-versioned.
+- UI keyframe controls and curve editors must map to the same canonical animation data.
+
+### 5.5 2D Compositing Engine
+
+**Responsibilities**
+- Layer ordering and visibility.
+- 2D transform composition: position, scale, rotation, anchor, and opacity.
+- Alpha composition and supported blend modes.
+- Clip bounds, masks, and clipping where supported.
+- Resolve an ordered composition graph for the requested frame.
+
+**Contracts**
+- No 3D scene graph or 3D camera pipeline.
+- Composition consumes evaluated layer data and resolved media frames.
+- Backend-specific drawing commands stay behind the rendering abstraction.
+- Composition order is deterministic and consistent between preview and export.
+
+### 5.6 Effects and Transitions Engine
+
+**Responsibilities**
+- Effect/transition registry and capability metadata.
+- Typed parameter schemas, defaults, ranges, and serialization.
+- Effect chaining and deterministic evaluation order.
+- Time-dependent parameters through the Animation Engine.
+- 2D filters and visual effects appropriate to a mobile video editor.
+
+**Contracts**
+- Every effect declares input/output requirements, parameter schema, supported execution paths, and resource expectations.
+- Unsupported effects fail visibly or use a documented fallback; they must not silently disappear.
+- User-facing effect controls must expose supported parameters and current state.
+- Effect implementations must not mutate the canonical project outside explicit commands.
+
+### 5.7 Rendering Abstraction and Backend
+
+**Responsibilities**
+- Define backend-neutral surfaces, textures/images, render targets, and composition operations.
+- Manage backend resource lifetime and synchronization.
+- Translate 2D composition/effect operations to the selected graphics implementation.
+- Expose capability checks and graceful fallback paths.
+
+**Contracts**
+- Core domain modules must not depend on backend-specific classes.
+- Backend selection remains replaceable behind the abstraction.
+- GPU resources are not serialized into project files.
+- Device/backend loss must produce recoverable engine state where possible.
+- Backend choice is an implementation decision to be validated against Android device coverage and performance, not an assumed feature requirement.
+
+### 5.8 Preview Engine
+
+**Responsibilities**
+- Real-time playback and seek scheduling.
+- Frame request prioritization and stale-request cancellation.
+- Preview quality/resolution policy.
+- Bounded frame and composition caches.
+- Synchronization of video, audio, and timeline position.
+- Preview diagnostics and visible playback/error status.
+
+**Contracts**
+- Preview must prioritize responsiveness and avoid blocking UI interaction.
+- Out-of-date frame requests must not overwrite newer seek results.
+- Preview quality may be reduced independently from export quality.
+- Cache invalidation must follow project/media/effect changes.
+- Playback state, dropped/late frames, and recoverable errors should be observable.
+
+### 5.9 Export Engine
+
+**Responsibilities**
+- Export configuration and capability validation.
+- Snapshot/freeze of the project state used by an export job.
+- Offline frame evaluation and rendering.
+- Audio mixing/routing and encoding.
+- Container/muxing, progress, cancellation, and finalization.
+- Output validation and structured failure reporting.
+
+**Contracts**
+- Export must not depend on the preview surface or preview frame cache.
+- Export uses the same project semantics/evaluation rules but its own quality and scheduling policy.
+- Export jobs must be cancellable and report progress/stage.
+- Project edits during export must not corrupt the job's captured snapshot.
+- Export settings, progress, cancellation, and result state must be exposed in the UI.
+
+### 5.10 Storage and Recovery
+
+**Responsibilities**
+- Project serialization and asset references.
+- Atomic save strategy and autosave scheduling.
+- Recovery after process termination or interrupted writes.
+- Project schema migrations and backup policy.
+- Cleanup of generated thumbnails, proxies, and cache data when safe.
+
+**Contracts**
+- A partially written save must not replace the last valid project.
+- Transient cache data is rebuildable and separate from source assets.
+- Missing assets are represented as recoverable project state, not silently discarded.
+- Storage operations are asynchronous and report actionable errors.
+
+### 5.11 Runtime Coordinator
+
+**Responsibilities**
+- Engine/session lifecycle.
+- Thread and task scheduling.
+- Memory/resource budgets and back-pressure.
+- Cancellation propagation and shutdown ordering.
+- Native handle ownership, GPU recovery, and diagnostics.
+- Coordination of media, preview, and export workloads.
+
+**Contracts**
+- Main-thread work is limited to UI-safe state publication and lightweight coordination.
+- Every queue/cache has a documented bound or eviction policy.
+- Every long-running task has a cancellation and failure path.
+- Resource release is deterministic and safe across Activity/session lifecycle changes.
+
+---
+
+## 6. UI/engine integration requirements
+
+The existing Lunar UI/UX is a product asset and must be preserved while its old engine coupling is replaced.
+
+- UI reads editor/project state through stable presentation models.
+- UI sends commands; it does not directly mutate native engine objects.
+- ViewModels coordinate presentation state and commands but do not become a second project database.
+- Engine events update visible playback, import, proxy, effect, and export status.
+- Errors must be translated into actionable user-facing messages.
+- Every new user-facing engine feature must include its UI entry point, controls, settings, and status feedback in the same feature phase.
+- Existing timeline layout conventions must remain intact unless a deliberate UX revision is approved. In particular, the Main Video row stays above category lanes, with a clear divider; category lanes retain their established compact height.
+- Visual preservation must be checked when replacing legacy ViewModel/domain dependencies.
+
+---
+
+## 7. Detailed implementation roadmap
+
+The phases below define implementation order and completion contracts. They do not imply that every phase must be a separate commit. Work may be consolidated into larger commits when that is more efficient.
+
+### Phase 0 — Architecture foundation and legacy decoupling
+
+**Goal:** establish stable boundaries before implementing the new engine.
+
+**Work**
+1. Audit the preserved UI and identify all imports/calls tied to removed legacy engine APIs.
+2. Define module/package boundaries for app, domain, coordination, media, rendering, and native adapters.
+3. Define canonical identifiers, error model, event model, cancellation model, and thread ownership rules.
+4. Define Kotlin/C++ interface policy and native resource ownership.
+5. Define project schema/timebase contracts before timeline implementation.
+6. Replace legacy ViewModel dependencies with new interfaces or temporary adapters without changing visible UI behavior.
+7. Document architecture decisions and dependency direction.
+
+**Current execution status (2027-01-01)**
+
+The first architecture-contract slice has been added:
+- Canonical domain identifiers, project format, immutable project/timeline snapshots, asset descriptors, and a deliberately 2D transform model.
+- Rational frame-rate and integer-frame timebase primitives with centralized microsecond conversion.
+- Backend-neutral editor/session, command, event, media, preview-frame lease, export-job, and runtime-provider contracts.
+- Android/Compose types are intentionally excluded from the domain and engine API contracts.
+
+The timeline renderer and gesture layer now consume Lunar-owned presentation models; `Timeline.kt` no longer imports legacy `core` or `engine` types. `EditorViewModel.kt` temporarily maps the previous timeline snapshot into this presentation boundary, with an identity cache to avoid rebuilding the read model on every recomposition. Remaining legacy-facing integration is concentrated in the ViewModel command/session bridge, `EditorScreen.kt`, `PreviewOverlay.kt`, `HomeScreen.kt`, and `ExportScreen.kt`. Phase 0 remains In Progress until those boundaries and lifecycle ownership are migrated and source-reviewed.
+
+**Completion criteria**
+- UI source no longer requires old engine implementation types to define its public state/commands.
+- No new module depends inward on Android UI classes.
+- Engine contracts and timebase rules are documented.
+- UI layout and interaction behavior remain preserved.
+- No implementation detail is copied from AbsentMotion.
+
+### Phase 1 — Project Core
+
+**Goal:** create the canonical project model.
+
+**Work**
+1. Implement project, track, clip, asset, transform, and property data types.
+2. Add stable IDs and schema version.
+3. Add project validation and referential-integrity checks.
+4. Implement serialization/deserialization and migration hooks.
+5. Add command-based mutation and snapshot/read-model strategy.
+6. Define undo/redo command representation.
+
+**Completion criteria**
+- A project can be created, serialized, reopened, and validated.
+- Invalid references are reported without silently deleting data.
+- Domain model has no UI/native runtime dependencies.
+- Mutations are traceable and reversible where supported.
+
+### Phase 2 — Timeline Engine
+
+**Goal:** make editing operations deterministic and frame-accurate.
+
+**Work**
+1. Implement rational frame-rate and integer-frame timebase utilities.
+2. Implement track and clip queries.
+3. Implement insert, move, trim, split, delete, and duplicate operations.
+4. Implement source-time mapping and frame-range evaluation.
+5. Implement snapping and overlap policies consistent with UI behavior.
+6. Connect timeline UI actions to domain commands and visible state updates.
+
+**Completion criteria**
+- Editing operations update the canonical project model.
+- Frame/time conversion follows one documented rounding policy.
+- Timeline evaluation returns ordered active-layer descriptors.
+- Undo/redo works for the supported edit operations.
+- Timeline UI does not maintain a competing project state.
+
+### Phase 3 — Media Engine
+
+**Goal:** establish reliable media ingestion and bounded decoding.
+
+**Work**
+1. Implement asset import and metadata probing.
+2. Define decoder interfaces and Android platform adapters.
+3. Implement asynchronous video/audio/image decode scheduling.
+4. Implement thumbnail and waveform generation.
+5. Implement bounded frame queues and cache eviction.
+6. Add proxy metadata, generation, selection, and source mapping.
+7. Expose import, proxy, and media-processing status in the UI.
+
+**Completion criteria**
+- Supported media can be registered and probed.
+- Decode requests are asynchronous, cancellable, and bounded.
+- Source/proxy mapping preserves timing and asset identity.
+- Media errors and proxy states are visible and recoverable.
+- No media decoder is owned by a UI widget.
+
+### Phase 4 — Animation Engine
+
+**Goal:** support animated 2D properties.
+
+**Work**
+1. Implement keyframe tracks and typed property values.
+2. Implement linear interpolation and agreed easing modes.
+3. Implement curve sampling and deterministic evaluation.
+4. Bind transform, opacity, and approved effect parameters to animation tracks.
+5. Connect keyframe creation/editing and curve controls to canonical data.
+
+**Completion criteria**
+- Property values can be sampled deterministically at any valid timeline time.
+- Keyframes serialize and reload correctly.
+- UI controls reflect the same values used by engine evaluation.
+- Animation remains 2D and does not introduce a 3D scene model.
+
+### Phase 5 — 2D Compositing Engine
+
+**Goal:** compose timeline layers into a deterministic 2D frame.
+
+**Work**
+1. Define backend-neutral render surfaces and render commands.
+2. Implement layer ordering, visibility, and 2D transforms.
+3. Implement alpha and supported blend operations.
+4. Add clipping/masking where supported by the backend.
+5. Connect decoded media and evaluated properties to composition inputs.
+6. Define deterministic composition order for preview and export.
+
+**Completion criteria**
+- A frame can be composed from ordered 2D layers.
+- Composition consumes evaluated data rather than UI state.
+- Backend-specific types do not leak into domain modules.
+- Preview and export share composition semantics.
+
+### Phase 6 — Effects and Transitions
+
+**Goal:** provide a modular 2D effect pipeline.
+
+**Work**
+1. Define effect/transition descriptors and registry.
+2. Define typed, serializable parameter schemas.
+3. Implement effect chaining and evaluation order.
+4. Connect animated parameters to Animation Engine.
+5. Implement initial product-priority filters/effects/transitions.
+6. Add inspector controls, presets where applicable, and effect status/errors.
+
+**Completion criteria**
+- Effects can be added, configured, reordered, and removed through UI commands.
+- Parameters persist in the project.
+- Unsupported capabilities are reported visibly.
+- Effects execute in a deterministic order and remain within 2D scope.
+
+### Phase 7 — Preview Engine
+
+**Goal:** provide responsive interactive playback and seeking.
+
+**Work**
+1. Implement playback clock and frame scheduling.
+2. Coordinate timeline evaluation, media decode, animation, and composition.
+3. Add stale-request cancellation and seek prioritization.
+4. Add preview-resolution/quality controls.
+5. Add bounded preview caches and invalidation.
+6. Synchronize audio/video playback and publish diagnostics/status.
+
+**Completion criteria**
+- Seeking and playback use the canonical project timebase.
+- Old frame requests cannot overwrite newer requests.
+- UI remains responsive during preview work.
+- Preview quality can be changed independently of export.
+- Playback state and recoverable errors are visible.
+
+### Phase 8 — Export Engine
+
+**Goal:** produce final video/audio output independently of preview rendering.
+
+**Work**
+1. Define export job snapshot and configuration model.
+2. Validate output settings and source/effect capabilities.
+3. Implement offline frame evaluation and high-quality rendering.
+4. Implement audio mixing and encoding path.
+5. Implement video encoding and muxing through suitable Android/native adapters.
+6. Add progress stages, cancellation, cleanup, and final result reporting.
+7. Add export UI controls and settings.
+
+**Completion criteria**
+- Export is independent of preview surface/cache.
+- Export operates on a stable project snapshot.
+- Progress and cancellation work across pipeline stages.
+- Output finalization and failure paths are explicit.
+- UI reports success/failure and output details.
+
+### Phase 9 — Storage, Autosave, and Recovery Hardening
+
+**Goal:** protect project integrity across normal and abnormal lifecycle events.
+
+**Work**
+1. Implement atomic project writes and autosave policy.
+2. Implement crash/interruption recovery metadata.
+3. Implement schema migration and backup/restore handling.
+4. Implement missing-asset relink workflow.
+5. Define cleanup policy for generated media and caches.
+6. Expose save/recovery state and actionable storage errors.
+
+**Completion criteria**
+- Interrupted writes preserve the last valid project.
+- Recoverable sessions can be restored.
+- Missing assets are not silently discarded.
+- Generated data can be rebuilt without damaging source media.
+
+### Phase 10 — Implementation Closure and Integration Freeze
+
+**Goal:** finish all planned implementation and connect the complete product before any test execution begins.
+
+**Work**
+1. Complete all remaining feature implementation from Phases 0–9.
+2. Finish all UI-to-domain-to-engine-to-visible-feedback paths.
+3. Perform source-level architecture review for dependency direction, ownership, cancellation, bounded queues/caches, and error propagation. This is code review only; do not execute tests or builds.
+4. Reconcile preview and export so both consume the same project semantics while retaining separate quality/execution policies.
+5. Remove obsolete migration adapters and unfinished legacy coupling that are no longer required.
+6. Update technical documentation, phase status, known limitations, and the final test matrix.
+7. Freeze a candidate revision for the final verification phase.
+
+**Completion criteria**
+- Phases 0–9 are implemented and integrated.
+- All planned user-facing features have their UI controls, settings, and status feedback.
+- No planned core module or critical UI-to-engine workflow remains unimplemented.
+- Source-level review and documentation are complete.
+- The final test matrix and Android device matrix are prepared.
+- No build, test, APK execution, device test, benchmark, or CI workflow has been run during this phase.
+
+### Phase 11 — Final Testing, CI, and Stabilization
+
+**Goal:** perform the first comprehensive verification cycle only after every implementation phase is complete.
+
+**Entry conditions**
+- Phases 0–10 are marked complete.
+- The implementation candidate is frozen and documented.
+- The user explicitly authorizes the final testing stage.
+
+**Work**
+1. Run the Android build and the repository's configured CI workflow manually.
+2. Execute unit tests for project schema, serialization, timebase, timeline commands, animation evaluation, and effect parameter handling.
+3. Execute integration tests for media import/decode, proxy mapping, compositing, preview scheduling, audio synchronization, export, autosave, and recovery.
+4. Execute end-to-end UI-to-engine flows and verify visible progress, settings, cancellation, and error feedback.
+5. Perform Android device validation across the supported device/API matrix.
+6. Profile runtime performance, frame scheduling, memory use, native resource lifetime, and long-session stability.
+7. Fix failures found in this stage, then rerun affected tests and the complete required CI workflow until all required checks are green.
+8. Record the exact tested commit, CI run, device/API coverage, results, and remaining limitations.
+
+**Completion criteria**
+- Android build and all required CI checks pass with green status.
+- Required unit, integration, and end-to-end tests pass.
+- Device validation is complete for the declared support matrix.
+- No unresolved release-blocking defects remain.
+- Performance/resource findings and known limitations are documented.
+- The final verification report identifies the exact commit and CI run; no success is claimed without recorded evidence.
+
+---
+
+## 8. Cross-phase quality requirements
+
+These requirements apply to every phase, not only the final optimization phase.
+
+### Correctness
+- Canonical project data remains the source of truth.
+- Time conversions and edit operations are deterministic.
+- Preview and export evaluate the same project semantics.
+- Serialization preserves supported project state.
+
+### Performance and resource safety
+- Expensive media/render/export work is asynchronous.
+- Queues, caches, and buffers have explicit bounds.
+- Cancellation propagates to child work.
+- No blocking decode/render/export work on the main thread.
+- Memory and native resource ownership are explicit.
+
+### Reliability
+- Errors are structured, classified, and surfaced to the user where action is needed.
+- Missing or unsupported media/effects do not silently corrupt the project.
+- Save operations preserve the last valid project.
+- Native/backend failures have defined cleanup and recovery behavior.
+
+### UI integration
+- User-controlled features have visible controls and status.
+- Loading, progress, empty, unsupported, and error states are designed.
+- Existing UI/UX is preserved unless a change is explicitly approved.
+- UI presentation models do not become a second engine data store.
+
+---
+
+## 9. Mandatory testing deferral policy
+
+This is a binding project workflow rule chosen by the user. The purpose is to conserve time and avoid repeatedly spending effort on intermediate builds while the architecture and features are still under construction.
+
+### Phases 0–10: implementation only
+
+Until every implementation phase is complete:
+
+- Do **not** run Gradle builds, APK builds, unit tests, integration tests, instrumentation tests, device tests, benchmarks, or manual CI.
+- Do **not** trigger automated CI on ordinary implementation commits.
+- Keep the Android build workflow manual-only (`workflow_dispatch`) during implementation. It must not run from `push` or `pull_request` events.
+- Continue implementation and source-level review. It is permitted to define test cases, assertions, test matrices, and verification contracts, but they must not be executed.
+- Do not interrupt a phase to fix issues discovered by a test run, because test runs are not permitted during these phases. Fix source issues found during ordinary implementation/review as part of the relevant work.
+- Keep documentation honest: code being written or reviewed is not evidence that it compiles, runs, or works on a device.
+
+### Phase 11: the only testing stage
+
+Testing begins only after Phases 0–10 are complete and the user authorizes Phase 11.
+
+- Run the build and test suites, then execute the manually dispatched CI workflow.
+- Carry out the full integration, UI-to-engine, device, performance, and reliability checks defined in Phase 11.
+- If errors appear, fix them during Phase 11 and repeat the necessary checks.
+- The testing stage is complete only when all required CI checks are green and the test/device verification report is recorded.
+
+No build/test/CI success may be claimed before the relevant checks have actually run. An automatically triggered workflow during Phases 0–10 is a process violation and must be disabled before continuing implementation.
+
+---
+
+## 10. Current repository status
+
+### Completed migration work
+
+- Removed the previous Rust engine workspace and legacy native/JNI engine implementation.
+- Removed legacy Kotlin engine implementation and old engine bootstrap wiring.
+- Preserved the existing Android application shell and UI source.
+- Removed obsolete architecture/readme documents during the engine migration.
+
+### Current state
+
+- **Architecture direction:** agreed.
+- **README roadmap:** this document.
+- **Implementation roadmap:** Phase 0 is In Progress; foundational domain/timebase/engine API contracts are committed.
+- **New engine modules:** not yet implemented as a complete replacement.
+- **Legacy UI coupling:** Timeline.kt, PreviewOverlay.kt, HomeScreen.kt, ExportScreen.kt, ExportSheet.kt, EditorScreen preview, CoverEditor, and timeline thumbnails now consume Lunar-owned presentation models/ports without importing legacy core/engine types. EditorViewModel plus `LegacyProjectLibraryAdapter`, `LegacyExportCoordinator`, and `LegacyPreviewCoordinator` remain temporary anti-corruption bridges; the editor command/session integration still requires migration.
+- **Build/tests/device validation:** intentionally deferred; no success is implied.
+
+### Phase tracking
+
+| Phase | Name | Status |
+|---|---|---|
+| 0 | Architecture foundation and legacy decoupling | In Progress — Timeline, Overlay, project library, export, preview, and thumbnail ports established; editor command/session bridge pending |
+| 1 | Project Core | Planned |
+| 2 | Timeline Engine | Planned |
+| 3 | Media Engine | Planned |
+| 4 | Animation Engine | Planned |
+| 5 | 2D Compositing Engine | Planned |
+| 6 | Effects and Transitions | Planned |
+| 7 | Preview Engine | Planned |
+| 8 | Export Engine | Planned |
+| 9 | Storage and Recovery Hardening | Planned |
+| 10 | Implementation Closure and Integration Freeze | Planned |
+| 11 | Final Testing, CI, and Stabilization | Deferred until Phases 0–10 are complete |
+
+Update this table and the relevant phase section whenever project scope, architecture, implementation status, or completion criteria change.
+
+---
+
+## 11. Reference and originality
+
+- [AbsentMotion repository](https://github.com/Comett1225/AbsentMotion) — studied as a public architectural reference for engine orchestration, media handling, timeline/project modeling, rendering, preview, and export concerns.
+- Lunar Luminar is an independent implementation with its own product scope, domain model, interfaces, code, and UI identity.
+- The product direction remains a 2D mobile video editor. Architectural inspiration does not imply feature parity with the reference project.

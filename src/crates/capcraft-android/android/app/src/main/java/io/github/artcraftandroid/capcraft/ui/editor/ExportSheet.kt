@@ -33,8 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.exportSize
-import io.github.artcraftandroid.capcraft.core.suggestedBitrateKbps
+
+
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.MaterialIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -57,14 +57,14 @@ private val GIF_RATES = listOf(8, 10, 15)
 
 /** The resolution an export uses: the one chosen, or the canvas's own up to 4K. */
 fun exportResolutionOf(vm: EditorViewModel): Int {
-    val t = vm.timeline
-    val short = t?.let { min(it.width.toInt(), it.height.toInt()) } ?: 1080
+    val t = vm.timelinePresentation
+    val short = t?.let { min(it.width, it.height) } ?: 1080
     return vm.exportResolution ?: RESOLUTIONS.lastOrNull { it <= max(short, 480) } ?: 1080
 }
 
 /** The bitrate an export uses, kilobits a second: the one chosen, or the one suggested for its size. */
 fun exportKbps(vm: EditorViewModel, width: Int, height: Int): Int =
-    vm.exportMbps?.let { it * 1000 } ?: suggestedBitrateKbps(width.toUInt(), height.toUInt(), vm.exportFps.toUInt()).toInt()
+    vm.exportMbps?.let { it * 1000 } ?: vm.exportCoordinator.suggestedBitrateKbps(width, height, vm.exportFps)
 
 /**
  * The export settings, dropped down from the top over the dimmed editor: Video or GIF, then the
@@ -72,7 +72,7 @@ fun exportKbps(vm: EditorViewModel, width: Int, height: Int): Int =
  */
 @Composable
 fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit) {
-    val t = vm.timeline ?: return
+    val t = vm.timelinePresentation ?: return
     BackHandler { vm.exportSheet = false }
     Box(
         Modifier.fillMaxSize().background(Color(0xAA000000))
@@ -148,8 +148,8 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit) {
             SettingSlider("Frame rate", if (vm.exportFps >= 50) "Very smooth motion" else "Steady, everyday motion", FRAME_RATES.map { "$it" }, f.toFloat()) {
                 vm.exportFps = FRAME_RATES[it.roundToInt().coerceIn(0, FRAME_RATES.size - 1)]
             }
-            val dims = exportSize(t.width, t.height, res.toUInt())
-            val suggested = (suggestedBitrateKbps(dims[0], dims[1], vm.exportFps.toUInt()).toInt() / 1000.0).roundToInt().coerceAtLeast(1)
+            val dims = vm.exportCoordinator.outputDimensions(t.width, t.height, res)
+            val suggested = (vm.exportCoordinator.suggestedBitrateKbps(dims.width, dims.height, vm.exportFps) / 1000.0).roundToInt().coerceAtLeast(1)
             val mbps = vm.exportMbps ?: suggested
             SettingSlider("Bitrate (Mbps)", "Suggested for this video: $suggested", MBPS.map { "$it" }, mbpsToPosition(mbps), continuous = true) {
                 val chosen = positionToMbps(it)
@@ -157,7 +157,7 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit) {
                 vm.exportMbps = if (abs(chosen - suggested) <= max(1, suggested / 10)) null else chosen
             }
             Divider()
-            val kbps = exportKbps(vm, dims[0].toInt(), dims[1].toInt())
+            val kbps = exportKbps(vm, dims.width, dims.height)
             val mb = (kbps + 128) / 8.0 / 1000.0 * (t.durationUs / 1e6)
             Text(
                 "Estimated file size: %s MB".format(if (mb < 10) "%.1f".format(mb) else "${mb.roundToInt()}"),
