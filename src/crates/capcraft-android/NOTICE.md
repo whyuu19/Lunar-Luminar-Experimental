@@ -1,12 +1,12 @@
-# Lunar Luminar for Android: notices
+# CapCraft for Android: notices
 
-Lunar Luminar is free software: you can redistribute it and/or modify it under the terms of the GNU
+CapCraft is free software: you can redistribute it and/or modify it under the terms of the GNU
 Affero General Public License, version 3 or (at your option) any later version, as published by
 the Free Software Foundation (`LICENSE`). It is built on the engine of Concat (Jareer and Concat
 contributors, AGPL-3.0-or-later); the engine's own third-party notices are in
 `THIRD_PARTY_NOTICES.md`.
 
-Lunar Luminar is not affiliated with, endorsed by or connected to ByteDance or CapCut.
+CapCraft is not affiliated with, endorsed by or connected to ByteDance or CapCut.
 
 ## In the Android app
 
