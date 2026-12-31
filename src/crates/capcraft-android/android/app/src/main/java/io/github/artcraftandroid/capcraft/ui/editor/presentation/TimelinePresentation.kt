@@ -48,8 +48,12 @@ data class TimelineRowPresentation(
 data class TimelinePresentation(
     val width: Int,
     val height: Int,
+    val fpsNumerator: Long,
+    val fpsDenominator: Long,
     val durationUs: Long,
     val revision: Long,
+    val canUndo: Boolean,
+    val canRedo: Boolean,
     val rows: List<TimelineRowPresentation>,
 )
 

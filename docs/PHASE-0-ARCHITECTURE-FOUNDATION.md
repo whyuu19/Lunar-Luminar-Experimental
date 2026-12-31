@@ -157,7 +157,7 @@ The table describes the audit target, not a completed migration. Phase 0 remains
 1. Introduce an application coordination boundary for project library, editor session, preview, and export.
 2. Replace direct engine/core imports in `HomeScreen`, `EditorViewModel`, `EditorScreen`, `PreviewOverlay`, and `ExportScreen`. The `Timeline` renderer/gesture layer and `PreviewOverlay` hit-test/transform surface are now migrated to Lunar-owned presentation models.
 3. Replace UI-facing legacy view types with immutable presentation models derived from domain snapshots. The timeline and preview overlay use Lunar-owned presentation types; the Home screen uses `ProjectSummaryPresentation` and `ProjectLibraryPort`. Temporary adapters isolate old bindings from UI.
-4. Move Android-only dispatchers, media URI/file handling, Bitmap conversion, and diagnostics into platform adapters.
+4. Move Android-only dispatchers, media URI/file handling, Bitmap conversion, and diagnostics into platform/legacy adapters.
 5. Preserve existing UI composition, timeline ordering, touch/drag behavior, panel navigation, and preview presentation.
 6. Define lifecycle and ownership rules for Activity recreation, editor close, pending preview requests, export jobs, and native resource release.
 7. Perform a source-level dependency review and update Phase 0 status only when the UI bridge migration is complete.
@@ -195,3 +195,10 @@ Home's duration formatting, safe error text, cover file IO, and cache file IO no
 The export controls and screen now depend on `ExportCoordinator`, `ExportRunRequest`, and `ExportCallbacks`. Canvas dimensions and suggested bitrate calculations are obtained through the coordinator. Still-frame acquisition, export start/cancel, background-service progress, and diagnostics are isolated in `LegacyExportCoordinator`. The export screen remains responsible for Compose progress/result state and publishing the completed output to the user's media library. `ExportScreen.kt` and `ExportSheet.kt` no longer import old engine/core types or read the raw legacy session/timeline.
 
 The adapter is explicitly transitional: its old engine imports are contained in `application/legacy/LegacyExportCoordinator.kt`, not exposed to the UI. Replace this adapter when the new Export Engine and Android encoding pipeline are implemented.
+
+
+## 11. Main preview frame application boundary (incremental migration)
+
+The primary editor preview now consumes `PreviewCoordinator` and `PreviewMotion`. The preview composable retains playback cadence, request-generation invalidation, scrub debounce, stale-frame rejection, ahead-frame buffering, and Bitmap presentation. The coordinator/legacy adapter owns session frame acquisition, worker scheduling, native-to-Bitmap conversion, preview diagnostics, and cover persistence. The editor screen reads canvas size, rational playback rate, duration, revision, and undo/redo availability from `TimelinePresentation`, and no longer accesses the raw legacy session or `TimelineView` for preview work.
+
+The remaining coupling is concentrated in `EditorViewModel` command/session methods and legacy domain types used by panels. `LegacyPreviewCoordinator` is intentionally transitional and remains the only new preview boundary that imports the old native motion, session, dispatcher, frame conversion, media-cover, and diagnostics APIs.

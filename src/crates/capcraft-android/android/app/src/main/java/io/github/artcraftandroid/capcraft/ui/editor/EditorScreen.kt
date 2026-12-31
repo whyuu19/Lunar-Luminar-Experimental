@@ -57,12 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.artcraftandroid.capcraft.core.Motion
-import io.github.artcraftandroid.capcraft.engine.Media
-import io.github.artcraftandroid.capcraft.engine.PerformanceDiagnostics
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.clock
-import io.github.artcraftandroid.capcraft.engine.intoBitmap
+import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineClock
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.MaterialIcons
@@ -94,9 +90,9 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
         onDispose { io.github.artcraftandroid.capcraft.ui.common.MediaPick.project = null }
     }
     // a project gets its cover as soon as it has a picture, in case the app is not left cleanly
-    val hasMedia = (vm.timeline?.durationUs ?: 0L) > 0L
+    val hasMedia = (vm.timelinePresentation?.durationUs ?: 0L) > 0L
     LaunchedEffect(hasMedia) {
-        if (hasMedia && !java.io.File(vm.path, "cover.jpg").exists()) saveCover(vm)
+        if (hasMedia && !java.io.File(vm.path, "cover.jpg").exists()) vm.saveCover()
     }
 
     // Saved, cover and all, whenever the app goes to the background: it may not come back.
@@ -106,7 +102,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                 vm.stop()
                 scope.launch {
-                    saveCover(vm)
+                    vm.saveCover()
                     vm.saveNow()
                 }
             }
@@ -118,7 +114,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
     fun leave() {
         scope.launch {
             vm.stop()
-            saveCover(vm)
+            vm.saveCover()
             vm.close()
             close()
         }
@@ -126,7 +122,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
 
     fun export() {
         vm.stop()
-        if ((vm.timeline?.durationUs ?: 0L) <= 0L) vm.message = "Add media first" else exporting = true
+        if ((vm.timelinePresentation?.durationUs ?: 0L) <= 0L) vm.message = "Add media first" else exporting = true
     }
 
     BackHandler {
@@ -218,8 +214,8 @@ private fun TopBar(vm: EditorViewModel, onClose: () -> Unit, onExport: () -> Uni
             Glyph(LucideIcons.Search, Palette.DockText, size = 24.dp, description = "Find a tool")
         }
         Spacer(Modifier.weight(1f))
-        val t = vm.timeline
-        val short = t?.let { min(it.width.toInt(), it.height.toInt()) } ?: 1080
+        val t = vm.timelinePresentation
+        val short = t?.let { min(it.width, it.height) } ?: 1080
         Row(
             Modifier
                 .height(32.dp)
@@ -265,7 +261,7 @@ fun resolutionLabel(short: Int): String = when {
 @Composable
 fun Preview(vm: EditorViewModel, modifier: Modifier) {
     BoxWithConstraints(modifier.background(Palette.EditorTop), contentAlignment = Alignment.Center) {
-        val t = vm.timeline
+        val t = vm.timelinePresentation
         if (t == null) {
             CircularProgressIndicator(color = Palette.Accent, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
             return@BoxWithConstraints
@@ -352,50 +348,52 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     val buffers = remember { FrameBuffers() }
     val meter = remember { ScrubMeter() }
-    val requestGate = remember {
+    val coordinator = vm.previewCoordinator
+    val requestGate = remember(coordinator) {
         PreviewRequestGate(
-            onRequest = PerformanceDiagnostics::recordPreviewRequest,
-            onStale = PerformanceDiagnostics::recordStalePreviewRequest,
+            onRequest = coordinator::recordRequest,
+            onStale = coordinator::recordStaleRequest,
         )
     }
-    val diagnosticContext = LocalContext.current.applicationContext
-    val session = vm.session
-    val revision = vm.timeline?.revision
+    val sessionReady = vm.hasSession
+    val revision = vm.timelinePresentation?.revision
 
     // Invalidate completions as soon as the project, edit revision, preview size,
     // or playback mode changes (including fullscreen/surface size changes).
-    DisposableEffect(session, revision, width, height, vm.playing) {
+    DisposableEffect(sessionReady, revision, width, height, vm.playing) {
         onDispose { requestGate.invalidate() }
     }
 
-    LaunchedEffect(session, revision, width, height, vm.playing) {
-        val s = session ?: return@LaunchedEffect
+    LaunchedEffect(sessionReady, revision, width, height, vm.playing) {
+        if (!sessionReady) return@LaunchedEffect
         try {
             if (vm.playing) {
                 // The native monitor receives exact frame instants; the UI only
                 // publishes a result if playback has not already passed that frame.
-                val num = (vm.timeline?.fpsNum ?: 30L).coerceAtLeast(1L)
-                val den = (vm.timeline?.fpsDen ?: 1L).coerceAtLeast(1L)
+                val num = (vm.timelinePresentation?.fpsNumerator ?: 30L).coerceAtLeast(1L)
+                val den = (vm.timelinePresentation?.fpsDenominator ?: 1L).coerceAtLeast(1L)
                 fun frameAt(us: Long) = us * num / (den * 1_000_000L)
                 fun timeOf(frame: Long) = (4 * frame + 1) * den * 1_000_000L / (4 * num)
 
                 suspend fun make(frame: Long, ticket: PreviewRequestGate.Ticket): Bitmap? {
                     val started = System.nanoTime()
                     try {
-                        val pic = withContext(Threads.preview) {
-                            runCatching { s.frame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING) }
-                                .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
-                                .getOrNull()
-                        } ?: return null
+                        val bitmap = coordinator.renderFrame(
+                            timeOf(frame),
+                            width,
+                            height,
+                            PreviewMotion.PLAYING,
+                            buffers.take(),
+                        ) ?: run {
+                            coordinator.recordFailure()
+                            return null
+                        }
 
                         if (requestGate.discardIfStale(ticket) || frame < frameAt(vm.playhead)) {
                             requestGate.discard(ticket)
                             return null
                         }
-                        val bitmap = pic.intoBitmap(buffers.take()) ?: run {
-                            PerformanceDiagnostics.recordPreviewFailure()
-                            return null
-                        }
+
                         // Check again immediately before publishing: a seek/revision may
                         // have invalidated the request while the bitmap was being prepared.
                         if (requestGate.discardIfStale(ticket) || frame < frameAt(vm.playhead)) {
@@ -403,7 +401,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                             return null
                         }
                         buffers.put(bitmap)
-                        PerformanceDiagnostics.recordPreview(System.nanoTime() - started, diagnosticContext)
+                        coordinator.recordRendered(System.nanoTime() - started)
                         return bitmap
                     } finally {
                         requestGate.discardIfStale(ticket)
@@ -426,7 +424,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                         if (shown >= 0 && frame > shown + 1) {
                             val missed = frame - shown - 1
                             skipped += missed
-                            PerformanceDiagnostics.recordSkippedFrames(missed)
+                            coordinator.recordSkippedFrames(missed)
                         }
 
                         val reusableTicket = readyTicket?.takeIf {
@@ -482,19 +480,13 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                     }
                 }
             } else {
-                suspend fun show(at: Long, motion: Motion, ticket: PreviewRequestGate.Ticket) {
+                suspend fun show(at: Long, motion: PreviewMotion, ticket: PreviewRequestGate.Ticket) {
                     val started = System.nanoTime()
                     try {
-                        val pic = withContext(Threads.preview) {
-                            runCatching { s.frame(at, width.toUInt(), height.toUInt(), motion) }
-                                .onFailure { PerformanceDiagnostics.recordPreviewFailure() }
-                                .getOrNull()
-                        } ?: return
-
                         if (requestGate.discardIfStale(ticket)) return
-                        if (motion == Motion.SCRUBBING) meter.add(started)
-                        val bitmap = pic.intoBitmap(buffers.take()) ?: run {
-                            PerformanceDiagnostics.recordPreviewFailure()
+                        if (motion == PreviewMotion.SCRUBBING) meter.add(started)
+                        val bitmap = coordinator.renderFrame(at, width, height, motion, buffers.take()) ?: run {
+                            coordinator.recordFailure()
                             return
                         }
                         if (requestGate.discardIfStale(ticket)) return
@@ -502,7 +494,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                         buffers.put(bitmap)
                         vm.lastFrame = bitmap
                         image = bitmap.asImageBitmap()
-                        PerformanceDiagnostics.recordPreview(System.nanoTime() - started, diagnosticContext)
+                        coordinator.recordRendered(System.nanoTime() - started)
                     } finally {
                         requestGate.discardIfStale(ticket)
                     }
@@ -516,7 +508,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                         Triple(playhead, scrubbedAt, requestGate.issue())
                     }
                     .collectLatest { (playhead, scrubbedAt, ticket) ->
-                        val end = vm.timeline?.durationUs ?: 0L
+                        val end = vm.timelinePresentation?.durationUs ?: 0L
                         val at = if (end > 0 && playhead >= end) {
                             (end - 34_000).coerceAtLeast(0)
                         } else {
@@ -524,13 +516,13 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                         }
                         val elapsed = (SystemClock.uptimeMillis() - scrubbedAt).coerceAtLeast(0L)
                         if (elapsed < SCRUB_REST_MS) {
-                            show(at, Motion.SCRUBBING, ticket)
+                            show(at, PreviewMotion.SCRUBBING, ticket)
                             val remaining = SCRUB_REST_MS - (SystemClock.uptimeMillis() - scrubbedAt)
                             if (remaining > 0L) delay(remaining)
                             meter.rest(width, height)
-                            show(at, Motion.STILL, requestGate.issue())
+                            show(at, PreviewMotion.STILL, requestGate.issue())
                         } else {
-                            show(at, Motion.STILL, ticket)
+                            show(at, PreviewMotion.STILL, ticket)
                         }
                     }
             }
@@ -542,7 +534,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
 }
 @Composable
 private fun PlayBar(vm: EditorViewModel) {
-    val t = vm.timeline
+    val t = vm.timelinePresentation
     Row(
         Modifier.fillMaxWidth().height(EditorMetrics.PlayBarHeight).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -558,7 +550,7 @@ private fun PlayBar(vm: EditorViewModel) {
         Row(Modifier.weight(1f), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             val canUndo = t?.canUndo == true
             val canRedo = t?.canRedo == true
-            val sel = vm.selectedClip
+            val sel = vm.selectedClipPresentation
             if (sel == null) {
                 // the linkage switch: what sits over a main clip follows it, or stays put
                 Box(Modifier.size(36.dp).clickable { vm.toggleLinkage() }, contentAlignment = Alignment.Center) {
@@ -631,9 +623,9 @@ private fun FullscreenPreview(vm: EditorViewModel) {
             Box(Modifier.size(40.dp).clickable { vm.togglePlay() }, contentAlignment = Alignment.Center) {
                 Glyph(if (vm.playing) LucideIcons.Pause else LucideIcons.Play, Palette.Text, size = 26.dp)
             }
-            Text(clock(vm.playhead), style = Type.Small.copy(color = Palette.Text))
+            Text(timelineClock(vm.playhead), style = Type.Small.copy(color = Palette.Text))
             Box(Modifier.weight(1f).padding(horizontal = 12.dp)) { Scrubber(vm) }
-            Text(clock(vm.timeline?.durationUs ?: 0), style = Type.Small)
+            Text(timelineClock(vm.timelinePresentation?.durationUs ?: 0), style = Type.Small)
             Box(Modifier.size(40.dp).clickable { vm.fullscreen = false }, contentAlignment = Alignment.Center) {
                 Glyph(LucideIcons.Minimize, Palette.Text, size = 20.dp, description = "Exit full screen")
             }
@@ -644,7 +636,7 @@ private fun FullscreenPreview(vm: EditorViewModel) {
 /** The full-screen player's scrubber: a thin line, white as far as the playhead, and a ring there. */
 @Composable
 private fun Scrubber(vm: EditorViewModel) {
-    val end = (vm.timeline?.durationUs ?: 0L).coerceAtLeast(1L)
+    val end = (vm.timelinePresentation?.durationUs ?: 0L).coerceAtLeast(1L)
     val fraction = (vm.playhead.toFloat() / end).coerceIn(0f, 1f)
     androidx.compose.foundation.Canvas(
         Modifier.fillMaxWidth().height(32.dp).pointerInput(end) {
@@ -690,23 +682,6 @@ private fun Busy(label: String) {
     }
 }
 
-/** The project's cover: its first frame, small, saved beside the document for the home screen. */
-private suspend fun saveCover(vm: EditorViewModel) {
-    // a picture from the album, chosen in the cover editor, is kept as it is
-    if (vm.coverAt < 0) return
-    val s = vm.session ?: return
-    val t = vm.timeline ?: return
-    if (t.durationUs <= 0) return
-    withContext(Threads.preview) {
-        runCatching {
-            val w = 240
-            val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
-            val at = vm.coverAt.coerceIn(0, (t.durationUs - 1).coerceAtLeast(0))
-            val pic = s.frame(at, w.toUInt(), h.coerceAtLeast(2).toUInt(), Motion.STILL)
-            pic.intoBitmap(null)?.let { Media.saveCover(vm.path, it) }
-        }
-    }
-}
 
 @Suppress("unused")
 private fun Modifier.fullHeight() = this.fillMaxHeight()

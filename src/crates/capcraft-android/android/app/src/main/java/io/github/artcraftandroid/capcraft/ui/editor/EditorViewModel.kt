@@ -32,6 +32,8 @@ import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPre
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
+import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyPreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyExportCoordinator
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
@@ -41,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /** Which tools the bottom bar shows. */
 sealed interface DockLevel {
@@ -130,6 +133,24 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         LegacyExportCoordinator(getApplication(), sessionProvider = { session })
     }
 
+    /** Preview adapter; native session/frame access stays outside Compose. */
+    val previewCoordinator: PreviewCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LegacyPreviewCoordinator(getApplication(), sessionProvider = { session })
+    }
+
+    val hasSession: Boolean
+        get() = session != null
+
+    suspend fun saveCover() {
+        val snapshot = timelinePresentation ?: return
+        if (snapshot.durationUs <= 0L || coverAt < 0L) return
+        val width = 240
+        val height = (width * snapshot.height.toFloat() / snapshot.width.toFloat())
+            .roundToInt() / 2 * 2
+        val at = coverAt.coerceIn(0L, (snapshot.durationUs - 1L).coerceAtLeast(0L))
+        previewCoordinator.saveCover(path, at, width, height.coerceAtLeast(2))
+    }
+
     var session: MobileSession? by mutableStateOf(null)
         private set
     var timeline: TimelineView? by mutableStateOf(null)
@@ -150,8 +171,12 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val mapped = TimelinePresentation(
                 width = snapshot.width.toInt(),
                 height = snapshot.height.toInt(),
+                fpsNumerator = snapshot.fpsNum.coerceAtLeast(1L),
+                fpsDenominator = snapshot.fpsDen.coerceAtLeast(1L),
                 durationUs = snapshot.durationUs,
                 revision = snapshot.revision,
+                canUndo = snapshot.canUndo,
+                canRedo = snapshot.canRedo,
                 rows = snapshot.rows.map { row ->
                     TimelineRowPresentation(
                         trackId = row.trackId,
@@ -203,6 +228,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     val selectedTimelineLane: TimelineLaneKind?
         get() = selected?.let(::timelineRowOf)?.kind
+
+    val selectedClipPresentation: TimelineClipPresentation?
+        get() = selected?.let(::timelineClip)
+
 
     fun timelineBeatTimes(clip: TimelineClipPresentation): List<Long> {
         val marks = beats[clip.mediaId] ?: return emptyList()
