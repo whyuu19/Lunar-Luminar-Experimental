@@ -2,13 +2,10 @@ package io.github.artcraftandroid.capcraft.ui.editor
 
 import android.graphics.Bitmap
 import android.util.LruCache
+import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
 import androidx.compose.runtime.mutableIntStateOf
-import io.github.artcraftandroid.capcraft.core.filmstrip
-import io.github.artcraftandroid.capcraft.core.still
-import io.github.artcraftandroid.capcraft.core.waveform
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.toBitmap
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -19,7 +16,17 @@ import kotlinx.coroutines.launch
  */
 object Thumbs {
     val version = mutableIntStateOf(0)
-    private val scope = CoroutineScope(SupervisorJob() + Threads.thumbnails)
+    @Volatile private var coordinator: ThumbnailCoordinator? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Installs the platform-backed derivative service from the application composition root. */
+    fun configure(value: ThumbnailCoordinator) {
+        coordinator = value
+        strips.evictAll()
+        waves.evictAll()
+        pending.clear()
+        version.intValue++
+    }
     private val strips = object : LruCache<String, Bitmap>(64 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
@@ -30,9 +37,10 @@ object Thumbs {
     fun strip(path: String, fromUs: Long, toUs: Long, count: Int, height: Int): Bitmap? {
         val key = "s|$path|$fromUs|$toUs|$count|$height"
         strips.get(key)?.let { return it }
+        val service = coordinator ?: return null
         if (pending.add(key)) {
             scope.launch {
-                runCatching { filmstrip(path, fromUs, toUs, count.toUInt(), height.toUInt()).toBitmap() }
+                runCatching { service.filmstrip(path, fromUs, toUs, count, height) }
                     .getOrNull()?.let { strips.put(key, it) }
                 pending.remove(key)
                 version.intValue++
@@ -45,9 +53,10 @@ object Thumbs {
     fun still(path: String, atUs: Long, width: Int): Bitmap? {
         val key = "p|$path|$atUs|$width"
         strips.get(key)?.let { return it }
+        val service = coordinator ?: return null
         if (pending.add(key)) {
             scope.launch {
-                runCatching { still(path, atUs, width.toUInt()).toBitmap() }.getOrNull()?.let { strips.put(key, it) }
+                runCatching { service.still(path, atUs, width) }.getOrNull()?.let { strips.put(key, it) }
                 pending.remove(key)
                 version.intValue++
             }
@@ -59,9 +68,10 @@ object Thumbs {
     fun wave(path: String, project: String, fromUs: Long, toUs: Long, buckets: Int): FloatArray? {
         val key = "w|$path|$fromUs|$toUs|$buckets"
         waves.get(key)?.let { return it }
+        val service = coordinator ?: return null
         if (pending.add(key)) {
             scope.launch {
-                runCatching { waveform(path, project, fromUs, toUs, buckets.toUInt()).toFloatArray() }
+                runCatching { service.waveform(path, project, fromUs, toUs, buckets) }
                     .getOrNull()?.let { waves.put(key, it) }
                 pending.remove(key)
                 version.intValue++

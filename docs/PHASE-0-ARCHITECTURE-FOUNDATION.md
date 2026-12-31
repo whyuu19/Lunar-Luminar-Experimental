@@ -205,3 +205,8 @@ The remaining coupling is concentrated in `EditorViewModel` command/session meth
 
 
 Cover selection now also uses the preview boundary: `CoverEditor` requests still frames through `PreviewCoordinator` and persists either a selected album bitmap or a rendered video frame through `saveCoverBitmap`. Album crop decoding remains platform UI work and is dispatched through `Dispatchers.IO`; the screen no longer calls the legacy session, frame conversion helper, media helper, or engine dispatcher directly.
+
+
+## 12. Thumbnail and waveform application boundary (incremental migration)
+
+Timeline thumbnail strips, still frames, and audio waveform data now flow through `ThumbnailCoordinator`. The `Thumbs` cache retains its bounded in-memory LRU policy and pending-request coalescing, while the application composition root installs `LegacyThumbnailCoordinator` as a temporary backend. `Thumbs.kt` no longer imports legacy `core` or `engine` helpers or dispatchers. The adapter owns source decode and worker scheduling until the new Media Engine takes over.
