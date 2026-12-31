@@ -13,7 +13,7 @@ import androidx.compose.ui.viewinterop.AndroidView
  *
  * The Rust owner thread receives an acquired ANativeWindow reference, tries a
  * surface-compatible Vulkan then GLES device, and serializes resize/destroy.
- * The Bitmap preview remains visible until frame scheduling is connected.
+ * The Bitmap preview remains visible until the owner reports a successful GPU presentation.
  */
 object NativePreviewSurface {
     @Volatile private var activeGeneration: Long = 0L

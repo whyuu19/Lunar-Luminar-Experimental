@@ -55,8 +55,12 @@ struct PendingFrame {
 }
 
 static FRAME_MAILBOX: OnceLock<Mutex<Option<PendingFrame>>> = OnceLock::new();
+static LATEST_FRAME_META: OnceLock<Mutex<(u64, u64)>> = OnceLock::new();
 static FRAME_WAKE_QUEUED: AtomicBool = AtomicBool::new(false);
-static LATEST_FRAME_REQUEST: AtomicU64 = AtomicU64::new(0);
+
+fn latest_frame_meta() -> &'static Mutex<(u64, u64)> {
+    LATEST_FRAME_META.get_or_init(|| Mutex::new((0, 0)))
+}
 
 fn frame_mailbox() -> &'static Mutex<Option<PendingFrame>> {
     FRAME_MAILBOX.get_or_init(|| Mutex::new(None))
@@ -74,9 +78,12 @@ pub(crate) fn submit_gpu_frame(
     if request_id == 0 || surface_generation == 0 {
         return Err("GPU frame request has an invalid generation".to_owned());
     }
-    let latest = LATEST_FRAME_REQUEST.fetch_max(request_id, Ordering::AcqRel);
-    if request_id < latest {
-        return Ok(());
+    {
+        let mut latest = latest_frame_meta().lock().map_err(|_| "GPU frame generation lock poisoned")?;
+        if request_id < latest.0 {
+            return Ok(());
+        }
+        *latest = (request_id, session_generation);
     }
     {
         let mut slot = frame_mailbox().lock().map_err(|_| "GPU frame mailbox poisoned")?;
@@ -340,8 +347,10 @@ fn surface_owner() -> Option<&'static Sender<SurfaceCommand>> {
                                         pending
                                     };
                                     let Some(request) = pending else { break };
-                                    let current = LATEST_FRAME_REQUEST.load(Ordering::Acquire);
-                                    if request.request_id != current {
+                                    let current = *latest_frame_meta()
+                                        .lock()
+                                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                    if request.request_id != current.0 || request.session_generation != current.1 {
                                         log::debug!("discarded stale GPU frame request {} from session {}", request.request_id, request.session_generation);
                                     } else if let Some(surface) = active.as_mut()
                                         && surface.generation == request.surface_generation

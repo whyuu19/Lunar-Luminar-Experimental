@@ -89,7 +89,7 @@ Example: adding or improving proxy support requires the corresponding UI flow to
 
 ### Phase 2D — User-visible state and fallback
 
-**Status:** In progress — native renderer lifecycle state is exposed in Performance Diagnostics. GPU surface/device readiness is explicitly distinguished from GPU frame presentation; the editor remains on the Bitmap route until scheduling and composition are connected.
+**Status:** In progress — native renderer lifecycle state is exposed in Performance Diagnostics. The Kotlin scheduler submits current-playhead frames through the bounded mailbox; the Bitmap image is hidden only after the owner confirms a successful GPU presentation. SurfaceView stacking and lifecycle recovery still require device validation.
 
 - Expose CPU fallback, GPU initializing, GPU surface/device ready, and GPU initialization/reconfigure fallback states to Kotlin diagnostics. GPU-ready must never be labelled GPU-active before a frame has actually been presented.
 - Added a one-slot latest-frame mailbox and a coalesced owner-thread wake-up. `MobileSession.request_gpu_frame` prepares `PreviewSources` on the caller's preview worker and transfers them with session/request/Surface generations; only the Surface owner calls GPU composition and presentation. The Kotlin scheduler now submits current-frame requests through this API; playback look-ahead remains CPU/Bitmap-only so it cannot present a future frame early.
