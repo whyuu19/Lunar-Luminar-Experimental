@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
-import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -49,20 +48,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.ExportListener
-import io.github.artcraftandroid.capcraft.core.ExportSettings
-import io.github.artcraftandroid.capcraft.core.GifSettings
-import io.github.artcraftandroid.capcraft.core.Motion
-import io.github.artcraftandroid.capcraft.core.cancelExport
-import io.github.artcraftandroid.capcraft.core.exportPath
-import io.github.artcraftandroid.capcraft.core.exportSize
-import io.github.artcraftandroid.capcraft.core.startExport
-import io.github.artcraftandroid.capcraft.core.startGifExport
-import io.github.artcraftandroid.capcraft.engine.ExportService
-import io.github.artcraftandroid.capcraft.engine.PerformanceDiagnostics
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.intoBitmap
-import io.github.artcraftandroid.capcraft.engine.userMessage
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import io.github.artcraftandroid.capcraft.application.export.ExportCallbacks
+import io.github.artcraftandroid.capcraft.application.export.ExportRunRequest
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -93,6 +94,7 @@ private sealed interface Stage {
 @Composable
 fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
     val context = LocalContext.current
+    val coordinator = vm.exportCoordinator
     val scope = rememberCoroutineScope()
     var stage by remember { mutableStateOf<Stage>(Stage.Running(0f)) }
     var cover by remember { mutableStateOf<Bitmap?>(null) }
@@ -106,7 +108,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
 
     BackHandler {
         if (stage is Stage.Running) {
-            runCatching { cancelExport() }
+            runCatching { coordinator.cancel() }
         }
         onClose()
     }
@@ -118,80 +120,63 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         ) {
             runCatching { notify.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
         }
-        val s = vm.session ?: return@LaunchedEffect
-        val t = vm.timeline ?: return@LaunchedEffect
+        val timeline = vm.timelinePresentation ?: return@LaunchedEffect
         if (vm.exportPhoto) {
-            // a photo: the frame under the playhead at the chosen size, saved straight to Pictures
-            val size = exportSize(t.width, t.height, exportResolutionOf(vm).toUInt())
-            val at = vm.playhead.coerceIn(0, (t.durationUs - 1).coerceAtLeast(0))
-            val picture = withContext(Threads.preview) {
-                runCatching { s.frame(at, size[0], size[1], Motion.STILL).intoBitmap(null) }.getOrNull()
-            }
+            val dimensions = coordinator.outputDimensions(
+                timeline.width,
+                timeline.height,
+                exportResolutionOf(vm),
+            )
+            val at = vm.playhead.coerceIn(0L, (timeline.durationUs - 1L).coerceAtLeast(0L))
+            val picture = coordinator.renderStillFrame(at, dimensions.width, dimensions.height)
             cover = picture
             val uri = picture?.let { withContext(Dispatchers.IO) { publishPhoto(context, it) } }
             stage = if (uri != null) Stage.Done(uri) else Stage.Failed("The photo could not be saved.")
             return@LaunchedEffect
         }
-        cover = withContext(Threads.preview) {
-            runCatching {
-                val w = 360
-                val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
-                s.frame(0, w.toUInt(), h.coerceAtLeast(2).toUInt(), Motion.STILL).intoBitmap(null)
-            }.getOrNull()
-        }
-        val short = min(t.width.toInt(), t.height.toInt())
-        val res = exportResolutionOf(vm)
-        val size = exportSize(t.width, t.height, res.toUInt())
-        val kbps = exportKbps(vm, size[0].toInt(), size[1].toInt())
+
+        val previewWidth = 360
+        val previewHeight = (previewWidth * timeline.height.toFloat() / timeline.width.toFloat()).roundToInt() / 2 * 2
+        cover = coordinator.renderStillFrame(0L, previewWidth, previewHeight.coerceAtLeast(2))
+
+        val resolution = exportResolutionOf(vm)
+        val dimensions = coordinator.outputDimensions(timeline.width, timeline.height, resolution)
+        val bitrateKbps = exportKbps(vm, dimensions.width, dimensions.height)
         val gif = vm.exportGif
         val name = "CapCraft_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + if (gif) ".gif" else ".mp4"
-        val out = withContext(Threads.commands) { exportPath(name) }
-        val appContext = context.applicationContext
-        val exportStartedAt = SystemClock.elapsedRealtime()
-        val listener = object : ExportListener {
-            override fun onProgress(fraction: Float) {
-                PerformanceDiagnostics.sampleRuntime(appContext)
-                ExportService.progress(appContext, fraction)
-                scope.launch(Dispatchers.Main) { progress = fraction }
-            }
 
-            override fun onDone(path: String) {
-                PerformanceDiagnostics.recordExport(SystemClock.elapsedRealtime() - exportStartedAt, true, appContext)
-                scope.launch {
-                    val uri = withContext(Dispatchers.IO) { if (gif) publishGif(appContext, File(path)) else publish(appContext, File(path)) }
-                    ExportService.finish(appContext, if (gif) "Saved to Pictures" else "Saved to your device")
-                    stage = Stage.Done(uri)
+        coordinator.start(
+            ExportRunRequest(
+                fileName = name,
+                isGif = gif,
+                resolution = resolution,
+                framesPerSecond = vm.exportFps,
+                bitrateKbps = bitrateKbps,
+                gifSize = vm.gifSize,
+                gifFramesPerSecond = vm.gifFps,
+            ),
+            object : ExportCallbacks {
+                override fun onProgress(fraction: Float) {
+                    scope.launch(Dispatchers.Main) { progress = fraction }
                 }
-            }
 
-            override fun onFailed(message: String, cancelled: Boolean) {
-                PerformanceDiagnostics.recordExport(SystemClock.elapsedRealtime() - exportStartedAt, false, appContext)
-                ExportService.finish(appContext, if (cancelled) null else "Export failed")
-                scope.launch(Dispatchers.Main) {
-                    if (cancelled) onClose() else stage = Stage.Failed(message)
+                override fun onCompleted(outputPath: String) {
+                    scope.launch {
+                        val uri = withContext(Dispatchers.IO) {
+                            if (gif) publishGif(context.applicationContext, File(outputPath))
+                            else publish(context.applicationContext, File(outputPath))
+                        }
+                        stage = Stage.Done(uri)
+                    }
                 }
-            }
-        }
-        // the app may go to the background now: the service keeps it going
-        ExportService.start(appContext)
-        val started = withContext(Threads.commands) {
-            runCatching {
-                if (gif) {
-                    startGifExport(s, GifSettings(out, vm.gifSize.toUInt(), vm.gifFps.toUInt()), listener)
-                } else {
-                    startExport(
-                        s,
-                        ExportSettings(res.toUInt(), vm.exportFps.toUInt(), kbps.toUInt(), false, out),
-                        listener,
-                    )
+
+                override fun onFailed(message: String, cancelled: Boolean) {
+                    scope.launch(Dispatchers.Main) {
+                        if (cancelled) onClose() else stage = Stage.Failed(message)
+                    }
                 }
-            }
-        }
-        started.onFailure {
-            PerformanceDiagnostics.recordExport(SystemClock.elapsedRealtime() - exportStartedAt, false, appContext)
-            ExportService.finish(appContext, null)
-            stage = Stage.Failed(it.userMessage)
-        }
+            },
+        )
     }
 
     // keep the screen on while exporting
@@ -216,7 +201,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clickable {
-                if (stage is Stage.Running) runCatching { cancelExport() }
+                if (stage is Stage.Running) runCatching { coordinator.cancel() }
                 onClose()
             }, contentAlignment = Alignment.Center) {
                 Glyph(if (stage is Stage.Done) LucideIcons.ChevronLeft else LucideIcons.X, Palette.Text, size = 26.dp)
@@ -229,8 +214,8 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(24.dp))
             val b = cover
-            val t = vm.timeline
-            val aspect = if (t != null && t.height > 0u) t.width.toFloat() / t.height.toFloat() else 9f / 16f
+            val timeline = vm.timelinePresentation
+            val aspect = if (timeline != null && timeline.height > 0) timeline.width.toFloat() / timeline.height.toFloat() else 9f / 16f
             Box(
                 Modifier.height(300.dp).aspectRatio(aspect.coerceIn(0.4f, 2.2f)).clip(RoundedCornerShape(10.dp)).background(Color.Black),
                 contentAlignment = Alignment.Center,

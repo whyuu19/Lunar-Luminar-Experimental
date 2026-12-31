@@ -46,6 +46,8 @@ data class TimelineRowPresentation(
 
 /** Snapshot consumed by timeline UI; no engine session, decoder, or native object is exposed. */
 data class TimelinePresentation(
+    val width: Int,
+    val height: Int,
     val durationUs: Long,
     val revision: Long,
     val rows: List<TimelineRowPresentation>,

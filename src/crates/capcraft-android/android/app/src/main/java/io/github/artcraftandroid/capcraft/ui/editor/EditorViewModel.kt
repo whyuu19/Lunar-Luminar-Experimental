@@ -32,6 +32,8 @@ import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPre
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
+import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyExportCoordinator
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -123,6 +125,11 @@ private const val LINKAGE_EXTRA = "capcraftLinkage"
 const val PHOTO_MARK = "photo.txt"
 
 class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app) {
+    /** Export application boundary; the implementation is replaceable independently from UI. */
+    val exportCoordinator: ExportCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LegacyExportCoordinator(getApplication(), sessionProvider = { session })
+    }
+
     var session: MobileSession? by mutableStateOf(null)
         private set
     var timeline: TimelineView? by mutableStateOf(null)
@@ -141,6 +148,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             if (timelinePresentationSource === snapshot) return timelinePresentationCache
 
             val mapped = TimelinePresentation(
+                width = snapshot.width.toInt(),
+                height = snapshot.height.toInt(),
                 durationUs = snapshot.durationUs,
                 revision = snapshot.revision,
                 rows = snapshot.rows.map { row ->

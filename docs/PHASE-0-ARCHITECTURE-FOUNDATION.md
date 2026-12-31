@@ -188,3 +188,10 @@ Overlay geometry is defined in `ui/editor/presentation/PreviewOverlayPresentatio
 The Home screen now depends on `ProjectLibraryPort` and `ProjectSummaryPresentation`, not the old project record or global core functions. The port covers project listing, trash listing, creation, rename, duplicate, trash, restore, and permanent delete. `LegacyProjectLibraryAdapter` currently maps the old storage API into these contracts and serializes operations on the existing command dispatcher. The adapter is intentionally temporary and is the only Home library boundary that may import those legacy types/functions.
 
 Home's duration formatting, safe error text, cover file IO, and cache file IO no longer import engine helper/dispatcher packages; they use UI-local formatting and `Dispatchers.IO` for filesystem work. The actual project operations remain routed through the application-scoped port.
+
+
+## 9. Export application boundary (incremental migration)
+
+The export controls and screen now depend on `ExportCoordinator`, `ExportRunRequest`, and `ExportCallbacks`. Canvas dimensions and suggested bitrate calculations are obtained through the coordinator. Still-frame acquisition, export start/cancel, background-service progress, and diagnostics are isolated in `LegacyExportCoordinator`. The export screen remains responsible for Compose progress/result state and publishing the completed output to the user's media library. `ExportScreen.kt` and `ExportSheet.kt` no longer import old engine/core types or read the raw legacy session/timeline.
+
+The adapter is explicitly transitional: its old engine imports are contained in `application/legacy/LegacyExportCoordinator.kt`, not exposed to the UI. Replace this adapter when the new Export Engine and Android encoding pipeline are implemented.
