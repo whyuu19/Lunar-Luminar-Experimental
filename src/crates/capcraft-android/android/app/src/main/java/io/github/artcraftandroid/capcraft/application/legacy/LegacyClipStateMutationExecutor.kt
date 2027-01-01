@@ -31,12 +31,26 @@ internal class LegacyClipStateMutationExecutor {
     suspend fun execute(
         active: MobileSession,
         mutation: EditorMutation,
+        recordSideEffects: (List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>) -> Unit = {},
     ): TimelineView? = when (mutation) {
         is EditorMutation.SetTrackMuted -> executeWithFailureEvidence(
             operation = "SetTrackMuted",
             affectedIds = setOf(mutation.trackId),
             kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
-        ) {
+        ).also {
+            recordSideEffects(
+                listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        affectedIds = setOf(mutation.trackId),
+                        details = mapOf(
+                            "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("track mute state applied"),
+                        ),
+                    ),
+                ),
+            )
+        } {
             active.apply(
                 org.json.JSONObject().put("op", "setTrackFlag")
                     .put("trackId", mutation.trackId)
@@ -49,7 +63,20 @@ internal class LegacyClipStateMutationExecutor {
             operation = "ReattachAudio",
             affectedIds = setOf(mutation.clipId),
             kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
-        ) {
+        ).also {
+            recordSideEffects(
+                listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        affectedIds = setOf(mutation.clipId),
+                        details = mapOf(
+                            "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("audio reattached to the target clip"),
+                        ),
+                    ),
+                ),
+            )
+        } {
             active.apply(
                 org.json.JSONObject().put("op", "reattachAudio")
                     .put("clipId", mutation.clipId)
@@ -60,7 +87,20 @@ internal class LegacyClipStateMutationExecutor {
             operation = "SetClipRotation",
             affectedIds = setOf(mutation.clipId),
             kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
-        ) {
+        ).also {
+            recordSideEffects(
+                listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        affectedIds = setOf(mutation.clipId),
+                        details = mapOf(
+                            "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("clip rotation applied"),
+                        ),
+                    ),
+                ),
+            )
+        } {
             active.apply(
                 org.json.JSONObject().put("op", "setClipTransform")
                     .put("clipId", mutation.clipId)
@@ -72,7 +112,20 @@ internal class LegacyClipStateMutationExecutor {
             operation = "AddCutoutStroke",
             affectedIds = setOf(mutation.clipId),
             kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
-        ) {
+        ).also {
+            recordSideEffects(
+                listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        affectedIds = setOf(mutation.clipId),
+                        details = mapOf(
+                            "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("cutout stroke added"),
+                        ),
+                    ),
+                ),
+            )
+        } {
             active.apply(
                 org.json.JSONObject().put("op", "addCutoutStroke")
                     .put("clipId", mutation.clipId)
