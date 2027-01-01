@@ -39,7 +39,6 @@ import io.github.artcraftandroid.capcraft.core.play
 import io.github.artcraftandroid.capcraft.core.positionUs
 import io.github.artcraftandroid.capcraft.core.seek
 import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
@@ -68,17 +67,11 @@ class LegacyEditorCoordinator(
     var legacySession: MobileSession? = null
         private set
 
-    // Stable wrapper identity matters because Compose panels use the facade as an effect key.
-    private val stablePanelOperations = LegacyEditorOperations { legacySession }
-
     override val hasActiveSession: Boolean
         get() = legacySession != null
 
     var legacyTimeline: TimelineView? = null
         private set
-
-    /** Operation facade for panels that still need the previous editing vocabulary. */
-    val panelOperations: LegacyEditorOperations? get() = stablePanelOperations.takeIf { legacySession != null }
 
     /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
     fun createPreviewCoordinator(context: Context): PreviewCoordinator =
@@ -138,19 +131,6 @@ class LegacyEditorCoordinator(
             is EditorIntent.SelectClip -> publishSelection(intent.clipId)
             EditorIntent.Save -> save()
         }
-    }
-
-    /**
-     * Runs a legacy panel edit against the adapter-owned session, then publishes the updated snapshot.
-     * The callback receives only LegacyEditorOperations, never the MobileSession reference.
-     */
-    suspend fun applyTransitionalPanelEdit(
-        block: LegacyEditorOperations.() -> TimelineView,
-    ): TimelineView {
-        val operations = panelOperations ?: error("No editor session is open.")
-        val updated = withContext(Threads.commands) { operations.block() }
-        publishLegacyTimeline(updated)
-        return updated
     }
 
     /** Executes typed application operations through the temporary legacy backend adapter. */
@@ -543,19 +523,6 @@ class LegacyEditorCoordinator(
 
     fun publishSelection(value: String?) {
         mutableState.value = mutableState.value.copy(selectedClipId = value)
-    }
-
-    /** Executes the remaining raw panel payloads inside the legacy adapter only. */
-    override suspend fun applyTransitionalPanelCommand(payload: String, gestureId: String?) {
-        val active = legacySession ?: return
-        val updated = withContext(Threads.commands) { active.apply(payload, gestureId) }
-        legacyTimeline = updated
-        mutableState.value = mutableState.value.copy(
-            timeline = updated.toPresentation(),
-            canUndo = updated.canUndo,
-            canRedo = updated.canRedo,
-            userMessage = null,
-        )
     }
 
     override suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation> {
