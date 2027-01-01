@@ -36,6 +36,9 @@ interface EditorCoordinator {
     suspend fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun autoReframe(clipId: String, canvasWidth: Int, canvasHeight: Int, callbacks: EditorProcessingCallbacks)
     suspend fun stabilize(clipId: String, level: Int, callbacks: EditorProcessingCallbacks)
+    suspend fun track(clipId: String, x: Double, y: Double, callbacks: EditorProcessingCallbacks)
+    suspend fun cameraTrack(clipId: String, x: Double, y: Double, zoom: Double, callbacks: EditorProcessingCallbacks)
+    suspend fun cancelTracking()
     suspend fun importLook(sourcePath: String): String
     suspend fun removeLook(id: String)
     suspend fun addFontFromPath(sourcePath: String): String

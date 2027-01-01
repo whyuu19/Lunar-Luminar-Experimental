@@ -776,3 +776,6 @@ Picker tile source frames now flow through `PreviewCoordinator.renderMediaFrame`
 
 
 Auto Reframe and Stabilize now start through semantic `EditorCoordinator` operations with `EditorProcessingCallbacks`. Their legacy adapter owns session access, command serialization, canvas resizing for Auto Reframe, and native listener conversion. The panels retain their existing shape/level selectors, progress indicators, stop controls, completion messages, and save behavior, but no longer borrow the legacy session directly.
+
+
+Tracking and Camera Tracking are now coordinator-backed asynchronous editor operations. The legacy adapter owns `TrackListener` conversion, native session calls, and the global cancellation hook. The panels use `EditorProcessingCallbacks`, retain the original target coordinates, zoom, progress, cancellation controls, and completion messages, and no longer borrow the legacy session.

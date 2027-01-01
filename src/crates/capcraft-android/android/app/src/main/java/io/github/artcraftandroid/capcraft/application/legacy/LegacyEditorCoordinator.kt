@@ -17,6 +17,8 @@ import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.core.SpeechListener
+import io.github.artcraftandroid.capcraft.core.TrackListener
+import io.github.artcraftandroid.capcraft.core.cancelTracking as legacyCancelTracking
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.clearPlayback
 import io.github.artcraftandroid.capcraft.core.deleteProject
@@ -550,6 +552,55 @@ class LegacyEditorCoordinator(
                 override fun onFailed(message: String) = callbacks.onFailed(message)
             })
         }
+    }
+
+    override suspend fun track(
+        clipId: String,
+        x: Double,
+        y: Double,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.track(clipId, x, y, object : TrackListener {
+                override fun onProgress(fraction: Float) =
+                    callbacks.onProgress(fraction, "tracking")
+
+                override fun onDone(result: TimelineView) {
+                    publishLegacyTimeline(result)
+                    callbacks.onCompleted()
+                }
+
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cameraTrack(
+        clipId: String,
+        x: Double,
+        y: Double,
+        zoom: Double,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.cameraTrack(clipId, x, y, zoom, object : TrackListener {
+                override fun onProgress(fraction: Float) =
+                    callbacks.onProgress(fraction, "camera-tracking")
+
+                override fun onDone(result: TimelineView) {
+                    publishLegacyTimeline(result)
+                    callbacks.onCompleted()
+                }
+
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelTracking() {
+        withContext(Threads.commands) { legacyCancelTracking() }
     }
 
     override suspend fun addFontFromPath(sourcePath: String): String {

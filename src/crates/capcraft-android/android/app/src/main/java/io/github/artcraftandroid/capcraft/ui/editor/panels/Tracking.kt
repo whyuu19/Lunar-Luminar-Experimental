@@ -32,11 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.core.TrackListener
-import io.github.artcraftandroid.capcraft.core.cancelTracking
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -90,17 +86,16 @@ fun TrackingPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<Float?>(null) }
-    DisposableEffect(Unit) { onDispose { if (progress != null) runCatching { cancelTracking() } } }
+    DisposableEffect(Unit) { onDispose { if (progress != null) vm.cancelTracking() } }
     val listener = remember {
-        object : TrackListener {
-            override fun onProgress(fraction: Float) {
+        object : EditorProcessingCallbacks {
+            override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { progress = fraction }
             }
 
-            override fun onDone(result: TimelineView) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) {
                     progress = null
-                    vm.applyView(result)
                     vm.panel = null
                     vm.message = "Tracking added"
                 }
@@ -131,13 +126,9 @@ fun TrackingPanel(vm: EditorViewModel) {
                             progress = null
                             return@clickable
                         }
-                        val s = vm.session ?: return@clickable
                         val target = TrackTarget.at
                         progress = 0f
-                        scope.launch(Threads.commands) {
-                            runCatching { s.track(clip.id, target.x.toDouble(), target.y.toDouble(), listener) }
-                                .onFailure { e -> launch(Dispatchers.Main) { progress = null; vm.message = e.userMessage } }
-                        }
+                        vm.track(clip.id, target.x.toDouble(), target.y.toDouble(), listener)
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -171,10 +162,9 @@ fun CameraTrackingPanel(vm: EditorViewModel) {
                 scope.launch(Dispatchers.Main) { progress = fraction }
             }
 
-            override fun onDone(result: TimelineView) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) {
                     progress = null
-                    vm.applyView(result)
                     vm.panel = null
                     vm.message = "Camera tracking added"
                 }
@@ -216,13 +206,9 @@ fun CameraTrackingPanel(vm: EditorViewModel) {
                                 progress = null
                                 return@clickable
                             }
-                            val s = vm.session ?: return@clickable
                             val target = TrackTarget.at
                             progress = 0f
-                            scope.launch(Threads.commands) {
-                                runCatching { s.cameraTrack(clip.id, target.x.toDouble(), target.y.toDouble(), zoom.toDouble(), listener) }
-                                    .onFailure { e -> launch(Dispatchers.Main) { progress = null; vm.message = e.userMessage } }
-                            }
+                            vm.cameraTrack(clip.id, target.x.toDouble(), target.y.toDouble(), zoom.toDouble(), listener)
                         },
                     contentAlignment = Alignment.Center,
                 ) {

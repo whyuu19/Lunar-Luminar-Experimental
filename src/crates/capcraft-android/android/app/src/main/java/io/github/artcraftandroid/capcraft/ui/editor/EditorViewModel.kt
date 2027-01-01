@@ -223,6 +223,27 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    fun track(clipId: String, x: Double, y: Double, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.track(clipId, x, y, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not track the subject") }
+        }
+    }
+
+    fun cameraTrack(clipId: String, x: Double, y: Double, zoom: Double, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.cameraTrack(clipId, x, y, zoom, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not track the camera") }
+        }
+    }
+
+    fun cancelTracking() {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.cancelTracking() }
+                .onFailure { fail(it) }
+        }
+    }
+
     private val timelineState = mutableStateOf<TimelineView?>(null)
     private val timelinePresentationState = mutableStateOf<TimelinePresentation?>(null)
     var timeline: TimelineView?

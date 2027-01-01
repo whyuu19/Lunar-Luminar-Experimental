@@ -419,3 +419,12 @@ Added semantic `EditorCoordinator.autoReframe(clipId, canvasWidth, canvasHeight,
 `AutoReframe.kt` and `StabilizePanel.kt` now consume UI-neutral `EditorProcessingCallbacks` and invoke the ViewModel/coordinator methods. The selected aspect ratio and stabilization level, progress stages, completion feedback, cancellation controls, and panel layout are retained. No direct `vm.session` access or native listener types remain in these two panels.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 29. Tracking and Camera Tracking operation migration
+
+Added `EditorCoordinator.track`, `cameraTrack`, and `cancelTracking` operations. `LegacyEditorCoordinator` adapts the legacy `TrackListener` into `EditorProcessingCallbacks`, publishes the resulting timeline before completion, and owns the native cancellation helper. The ViewModel exposes coordinator-backed methods and preserves save scheduling through the common completion bridge.
+
+`TrackingPanel` and `CameraTrackingPanel` no longer access `vm.session`, invoke engine dispatchers, construct `TrackListener`, or call the global cancellation helper directly. Existing target position, camera zoom, progress indicators, Stop actions, panel dismissal, and success messages remain unchanged.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
