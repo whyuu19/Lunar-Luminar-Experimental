@@ -662,7 +662,6 @@ class LegacyEditorCoordinator(
                 ?: compositionMutationExecutor.execute(
                     active = active,
                     mutation = normalizedMutation,
-                    readTimeline = { legacyTimeline },
                     recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
                 ) ?: error("Unsupported editor mutation: ${normalizedMutation::class.simpleName}")
 
