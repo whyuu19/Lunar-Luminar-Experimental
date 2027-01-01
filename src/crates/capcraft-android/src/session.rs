@@ -546,9 +546,14 @@ impl MobileSession {
         if snapshot.project.timelines.is_empty() {
             return Err(MobileError::Failed("canonical project snapshot has no timeline".to_owned()));
         }
+        let project_name = snapshot.project_name.trim().to_owned();
+        if project_name.is_empty() {
+            return Err(MobileError::Failed("canonical project snapshot has a blank project name".to_owned()));
+        }
         let mut state = self.lock();
         state.session.replace_project(snapshot.project);
-        state.session.set_name(snapshot.project_name)?;
+        // Validate every fallible field before mutating the live session so restoration is atomic.
+        state.session.set_name(project_name)?;
         state.names = crate::history::Names::new(&state.session);
         state.flat = None;
         state.scrubbed.clear();
