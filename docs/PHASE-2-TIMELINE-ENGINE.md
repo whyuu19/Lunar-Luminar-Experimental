@@ -173,3 +173,10 @@ This completes the inventory step only. No transaction boundary implementation o
 The application layer now has a definition-only `EditorMutationTransaction` contract in `application/editor/EditorMutationTransaction.kt`. It carries transaction/intent identity, origin, history gesture boundary, native and canonical revision ranges, explicit evidence coverage (complete project, timeline projection, unavailable), clip/track/asset identity deltas, backend-declared clip lineage, side-effect outcomes, and applied/rejected/partial/cancelled/rolled-back disposition.
 
 The contract intentionally avoids MobileSession, TimelineView, Android framework and native-handle types. It does not yet wrap any execution path. The five-operation native receipt remains transitional and narrower. Next work must introduce a single application execution boundary and adapt one safe mutation family at a time, without changing history ownership until full coverage and gesture parity exist. Source-marker audit: 8/8 targeted checks passed. This is not compilation; all executable verification remains Phase 11.
+
+
+### Application mutation boundary — coordinator and asynchronous coverage
+
+The execution boundary now spans all typed `EditorMutation` dispatches plus the project-scoped direct coordinator/resource operations and the callback-driven timeline processing list documented in `docs/PHASE-2-MUTATION-HISTORY-AUDIT.md`. Asynchronous transactions remain open until a terminal callback or correlated native cancellation result. Late completion after cancellation is treated as potentially partially applied, and callbacks are bound to their originating project session.
+
+This is an application-level record of execution and evidence quality, not a replacement for native command receipts. Canonical Undo/Redo remains deferred until gesture groups, complete state/identity deltas, secondary native effects, and rollback semantics are available.
