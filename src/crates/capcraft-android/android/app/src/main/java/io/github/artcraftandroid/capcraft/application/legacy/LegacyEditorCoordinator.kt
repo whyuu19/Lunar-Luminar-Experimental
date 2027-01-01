@@ -494,6 +494,7 @@ class LegacyEditorCoordinator(
                 active = active,
                 key = normalizedMutation.key,
                 value = normalizedMutation.value?.toJsonValue() ?: JSONObject.NULL,
+                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
             )
 
             is EditorMutation.ApplyVideoQualitySettings -> settingsMutationExecutor.executeVideoQualitySettings(
@@ -503,6 +504,7 @@ class LegacyEditorCoordinator(
                 timelineExtraKey = normalizedMutation.timelineExtraKey,
                 timelineExtraValue = normalizedMutation.timelineExtraValue.toJsonValue(),
                 gestureId = normalizedMutation.gestureId,
+                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
             )
             is EditorMutation.DeleteClips -> executeTimelineMutation(active, normalizedMutation)
 
