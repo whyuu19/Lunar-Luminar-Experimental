@@ -213,3 +213,16 @@ Builds, tests, APK generation, and CI remain deferred until Phase 11.
 The coordinator's mutation side-effect classifier has been extracted to `LegacyMutationEvidenceClassifier.kt`. The legacy dispatch boundary now preserves specialized executor failure evidence and supplies a typed-mutation fallback for branches that have not yet been given a dedicated evidence adapter.
 
 Specialized executors still receive the native session through transitional application wiring. The coordinator remains responsible for native-session ownership, lifecycle, orchestration, and legacy payload routing; complete port-only isolation is not yet achieved. Phase 2 remains **IN PROGRESS**.
+
+
+## Follow-up — observed media/resource side-effect receipts (2027-01-02)
+
+The active typed mutation path now records more precise success evidence instead of falling back to a blanket unknown side-effect marker for several operations:
+
+- Media replacement and reverse compare the target clip's before/after `mediaId` in the returned timeline projection. When the identity changes, the new asset ID is recorded as an observed imported/derived asset; the clip-property change is recorded separately. If the ID cannot be distinguished, the asset effect remains explicitly unknown.
+- Freeze-frame records observed new clip IDs and any new non-empty media IDs exposed by those created clips. The derived asset remains unknown when the projection cannot identify it.
+- Audio extraction records the detached clip ID returned by the native compound operation and the source clip change; the failure path still preserves uncertainty when detachment or lane relocation may have partially completed.
+- Background image, canvas size, collage layout, timeline-extra, and video-quality mutations now emit applied resource/clip side-effect records after their native operation returns successfully.
+- Track mute, audio reattachment, clip rotation, and cutout-stroke mutations now emit applied target-state records through the transaction side-effect callback.
+
+These are observed operation/identity receipts, not complete project snapshots or rollback guarantees. The current `TimelineView` still does not expose every resource mutation, and compound failure paths can retain unknown status where the native backend does not expose enough evidence. Canonical history remains a partially aligned shadow; native Undo/Redo remains authoritative. Phase 2 is still **IN PROGRESS**. No build, test, Gradle, APK, benchmark, device check, or CI run was performed; executable verification remains deferred to Phase 11.
