@@ -176,9 +176,10 @@ class LegacyEditorCoordinator(
         }
         val initialState = try {
             withContext(Threads.commands) {
-                val timeline = opened.view()
+                val nativeSnapshot = opened.projectSnapshot()
+                val timeline = nativeSnapshot.timeline
                 val presentation = timeline.toPresentation()
-                val nativeProjectJson = opened.projectJson()
+                val nativeProjectJson = nativeSnapshot.projectJson
                 Triple(
                     timeline,
                     presentation,
@@ -269,7 +270,7 @@ class LegacyEditorCoordinator(
         // The active UI still has a few direct legacy edit paths. Refresh from that same session
         // before every typed coordinator mutation so receipts never reconcile against stale UI data.
         val (before, beforeNativeProjectJson) = withContext(Threads.commands) {
-            active.view() to active.projectJson()
+            active.projectSnapshot().let { it.timeline to it.projectJson }
         }
         val beforePresentation = before.toPresentation()
         val bridge = canonicalTimelineBridge?.also {
@@ -341,9 +342,10 @@ class LegacyEditorCoordinator(
                 // visible, auditable, and reversible through the same Undo owner.
                 val failureEvidence = withContext(kotlinx.coroutines.NonCancellable + Threads.commands) {
                     runCatching {
-                        val partialTimeline = active.view()
+                        val partialNativeSnapshot = active.projectSnapshot()
+                        val partialTimeline = partialNativeSnapshot.timeline
                         val partialPresentation = partialTimeline.toPresentation()
-                        val partialProjectJson = active.projectJson()
+                        val partialProjectJson = partialNativeSnapshot.projectJson
                         val partialSnapshot = bridge.recordNativeMutation(
                             presentation = partialPresentation,
                             nativeProjectJson = partialProjectJson,
@@ -410,9 +412,11 @@ class LegacyEditorCoordinator(
                 }
                 throw failure
             }
-            val after = legacyTimeline ?: error("Legacy mutation completed without a timeline snapshot.")
+            val afterNativeSnapshot = withContext(Threads.commands) { active.projectSnapshot() }
+            val after = afterNativeSnapshot.timeline
             val afterPresentation = after.toPresentation()
-            val afterNativeProjectJson = withContext(Threads.commands) { active.projectJson() }
+            val afterNativeProjectJson = afterNativeSnapshot.projectJson
+            legacyTimeline = after
             val canonicalSnapshot = bridge.recordNativeMutation(
                 presentation = afterPresentation,
                 nativeProjectJson = afterNativeProjectJson,
@@ -847,7 +851,7 @@ class LegacyEditorCoordinator(
     ): EditorMutationExecutionRequest? {
         val active = legacySession ?: return null
         val (before, nativeProjectJson) = withContext(Threads.commands) {
-            active.view() to active.projectJson()
+            active.projectSnapshot().let { it.timeline to it.projectJson }
         }
         val bridge = canonicalTimelineBridge?.also {
             it.synchronize(before.toPresentation(), nativeProjectJson)
@@ -893,9 +897,9 @@ class LegacyEditorCoordinator(
         ) {
             try {
                 val value = action()
-                val (timeline, nativeProjectJson) = withContext(Threads.commands) {
-                    active.view() to active.projectJson()
-                }
+                val nativeSnapshot = withContext(Threads.commands) { active.projectSnapshot() }
+                val timeline = nativeSnapshot.timeline
+                val nativeProjectJson = nativeSnapshot.projectJson
                 legacyTimeline = timeline
                 val presentation = timeline.toPresentation()
                 val afterSnapshot = bridge.recordNativeMutation(
@@ -950,8 +954,9 @@ class LegacyEditorCoordinator(
                 // next Undo can return to the exact state that preceded this failed operation.
                 val failureEvidence = withContext(kotlinx.coroutines.NonCancellable + Threads.commands) {
                     runCatching {
-                        val timeline = active.view()
-                        val nativeProjectJson = active.projectJson()
+                        val nativeSnapshot = active.projectSnapshot()
+                        val timeline = nativeSnapshot.timeline
+                        val nativeProjectJson = nativeSnapshot.projectJson
                         val presentation = timeline.toPresentation()
                         val partialSnapshot = bridge.recordNativeMutation(
                             presentation = presentation,
@@ -1046,7 +1051,7 @@ class LegacyEditorCoordinator(
             currentCanonicalRevision = { canonicalTimelineBridge?.canonicalRevision },
             currentProjectSnapshot = { canonicalTimelineBridge?.snapshot },
             publishResult = ::publishLegacyTimeline,
-            currentTimeline = { legacySession?.view() ?: legacyTimeline },
+            currentTimeline = { legacySession?.projectSnapshot()?.timeline ?: legacyTimeline },
         )
 
     private val asyncMutationLifecycle = LegacyAsyncMutationLifecycle(
@@ -1060,8 +1065,9 @@ class LegacyEditorCoordinator(
     ): io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence? {
         val active = legacySession ?: return null
         val bridge = canonicalTimelineBridge ?: return null
-        val timeline = runCatching { active.view() }.getOrNull() ?: return null
-        val nativeProjectJson = runCatching { active.projectJson() }.getOrNull() ?: return null
+        val nativeSnapshot = runCatching { active.projectSnapshot() }.getOrNull() ?: return null
+        val timeline = nativeSnapshot.timeline
+        val nativeProjectJson = nativeSnapshot.projectJson
         val presentation = timeline.toPresentation()
         val beforeSnapshot = bridge.snapshot
         val afterSnapshot = bridge.recordNativeMutation(
@@ -1257,17 +1263,20 @@ class LegacyEditorCoordinator(
         }
 
     fun publishLegacyTimeline(value: TimelineView?) {
-        legacyTimeline = value
         if (value == null) {
+            legacyTimeline = null
             canonicalTimelineBridge = null
             lastTimelineExecutionResult = null
         } else {
             val active = legacySession
-            val nativeProjectJson = active?.let { session ->
-                runCatching { session.projectJson() }.getOrNull()
+            val nativeSnapshot = active?.let { session ->
+                runCatching { session.projectSnapshot() }.getOrNull()
             }
+            val currentTimeline = nativeSnapshot?.timeline ?: value
+            legacyTimeline = currentTimeline
+            val nativeProjectJson = nativeSnapshot?.projectJson
             if (nativeProjectJson != null) {
-                val presentation = value.toPresentation()
+                val presentation = currentTimeline.toPresentation()
                 val bridge = canonicalTimelineBridge
                 if (bridge == null) {
                     canonicalTimelineBridge = LegacyTimelineCommandBridge(presentation, nativeProjectJson)
