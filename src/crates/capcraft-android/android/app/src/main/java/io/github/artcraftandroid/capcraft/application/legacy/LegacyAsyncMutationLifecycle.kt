@@ -25,6 +25,19 @@ internal class LegacyAsyncMutationLifecycle(
     private val boundary: EditorMutationExecutionBoundary,
     private val onTransaction: (EditorMutationTransaction) -> Unit,
 ) {
+    /** Registers and opens the transaction before native callback-driven work is dispatched. */
+    fun begin(request: EditorMutationExecutionRequest) {
+        check(registry.register(request)) {
+            "The editor coordinator is being released and cannot start asynchronous work."
+        }
+        try {
+            boundary.begin(request, onTransaction)
+        } catch (failure: Throwable) {
+            registry.claimFailure(request.transactionId)
+            throw failure
+        }
+    }
+
     fun complete(
         request: EditorMutationExecutionRequest,
         result: TimelineView?,
