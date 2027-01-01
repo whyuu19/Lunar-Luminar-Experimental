@@ -1831,7 +1831,6 @@ class LegacyEditorCoordinator(
         try {
             withContext(Threads.commands) {
                 active.bodyEffect(clipId, kind, asyncMutationListeners.speech(request, callbacks))
-                publishLegacyTimeline(active.view())
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
