@@ -749,12 +749,12 @@ The editor coordinator now also owns typed operations for shape/text/layer creat
 
 ### Phase 0 progress — legacy helper and query isolation
 
-The editor ViewModel no longer reaches the legacy session for preview overlay hit-test boxes or timeline metadata reads. Linkage, audio mute, custom look import/removal, and preview/export adapter construction now route through `LegacyEditorCoordinator`; the ViewModel retains a private borrowed-session bridge only for the remaining generic `edit` lambda and panel commands. The preceding typed-mutation `when` branch boundary was also repaired. This is still transitional isolation, not Phase 0 closure.
+**Historical migration note — superseded by the active-route revalidation below:** an earlier incremental entry recorded preview/query isolation in a different integration snapshot. The current configured source still has direct session reads in `EditorViewModel` and direct session access in `BasicPanel`; treat the bottom-of-file Phase 2 revalidation and `docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md` as authoritative for current status.
 
 
 ### Phase 0 progress — ViewModel session boundary reduction
 
-The ViewModel no longer imports or borrows `MobileSession`. The single remaining generic panel command path is explicitly marked transitional and routed through `EditorCoordinator.applyTransitionalPanelCommand`; backend execution and timeline projection remain inside `LegacyEditorCoordinator`. Session-presence checks now use the coordinator's active-session property rather than presentation `isOpen`, preserving the previous lifecycle guard semantics after a logical close but before final release.
+**Historical migration note — not current source status:** this earlier note claimed `EditorViewModel` no longer imported or borrowed `MobileSession` and that the generic path had moved behind `EditorCoordinator`. A fresh fetch of the configured branch contradicts that claim: the active `EditorViewModel.kt` still imports and owns `MobileSession`. The claim is explicitly withdrawn; do not use it as a Phase 0 or Phase 2 completion signal.
 
 
 ### Phase 0 progress — media analysis and long-running feature isolation
