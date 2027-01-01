@@ -451,7 +451,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: created,
                 applied,
-                            ..Outcome::default(),
+                split_lineage,
             })
         }
 
