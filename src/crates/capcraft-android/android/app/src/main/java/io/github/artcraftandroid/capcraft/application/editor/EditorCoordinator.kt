@@ -27,6 +27,7 @@ interface EditorCoordinator {
     suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation>
     fun readTimelineExtra(key: String): String?
     fun readCaptionCount(): Int
+    fun readCollage(): CollagePresentation?
     suspend fun readBackground(clipId: String?): String?
     suspend fun setLinkage(enabled: Boolean)
     suspend fun setMuted(muted: Boolean)
@@ -41,6 +42,8 @@ interface EditorCoordinator {
 }
 
 /** Opaque request data; path interpretation belongs to the application/platform adapter. */
+data class CollagePresentation(val ids: List<String>, val layout: Int)
+
 data class OpenEditorWorkspace(
     val projectLocation: String,
     val incomingMedia: List<String> = emptyList(),
@@ -100,7 +103,8 @@ sealed interface EditorMutation {
     data class ReplaceClipMedia(val clipId: String, val sourcePath: String) : EditorMutation
     data class ReverseClip(val clipId: String) : EditorMutation
     data class SetBackgroundImage(val clipId: String?, val sourcePath: String) : EditorMutation
-    data class SetCanvasSize(val width: Int, val height: Int) : EditorMutation
+    data class SetCanvasSize(val width: Int, val height: Int, val reapplyCollageLayout: Boolean = false) : EditorMutation
+    data class SetCollageLayout(val layout: Int) : EditorMutation
     data class ImportCaptions(val contents: String) : EditorMutation
     /** Creates a layout-driven collage from prepared project-local media paths. */
     data class CreateCollageFromPaths(val sourcePaths: List<String>) : EditorMutation

@@ -9,6 +9,7 @@ import io.github.artcraftandroid.capcraft.core.setLinkage as legacySetLinkage
 import io.github.artcraftandroid.capcraft.core.setMuted as legacySetMuted
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
+import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceState
@@ -201,7 +202,16 @@ class LegacyEditorCoordinator(
                 require(mutation.width >= 2 && mutation.height >= 2) {
                     "Canvas dimensions must be at least 2 × 2."
                 }
-                active.setCanvas(mutation.width.toUInt(), mutation.height.toUInt())
+                val resized = active.setCanvas(mutation.width.toUInt(), mutation.height.toUInt())
+                if (mutation.reapplyCollageLayout) {
+                    active.collage()?.let { active.layCollage(resized, it.ids, it.layout) } ?: resized
+                } else {
+                    resized
+                }
+            }
+            is EditorMutation.SetCollageLayout -> withContext(Threads.commands) {
+                val collage = active.collage() ?: error("This project has no collage layout.")
+                active.layCollage(active.view(), collage.ids, mutation.layout)
             }
             is EditorMutation.ImportCaptions -> withContext(Threads.commands) {
                 active.importCaptions(mutation.contents)
@@ -439,6 +449,9 @@ class LegacyEditorCoordinator(
 
     override fun readCaptionCount(): Int =
         runCatching { legacySession?.captionCount()?.toInt() }.getOrDefault(0)
+
+    override fun readCollage(): CollagePresentation? =
+        runCatching { legacySession?.collage()?.let { CollagePresentation(it.ids, it.layout) } }.getOrNull()
 
     override suspend fun readBackground(clipId: String?): String? {
         val active = legacySession ?: return null

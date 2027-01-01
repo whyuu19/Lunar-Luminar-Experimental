@@ -955,10 +955,7 @@ private fun RatioPanel(vm: EditorViewModel) {
                 Column(
                     Modifier.padding(end = 12.dp, bottom = 14.dp).clickable {
                         // a collage is laid out again in the new frame
-                        vm.edit {
-                            val view = setCanvas(fw.toUInt(), fh.toUInt())
-                            collage()?.let { layCollage(view, it.ids, it.layout) } ?: view
-                        }
+                        vm.setCanvasSize(fw, fh, reapplyCollageLayout = true)
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

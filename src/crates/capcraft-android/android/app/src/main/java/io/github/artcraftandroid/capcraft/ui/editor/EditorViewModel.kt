@@ -26,6 +26,7 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCal
 import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
 import io.github.artcraftandroid.capcraft.LunarLuminarApplication
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
+import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
@@ -160,6 +161,16 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun readTimelineExtra(key: String): String? = editorCoordinator.readTimelineExtra(key)
 
     fun captionCount(): Int = editorCoordinator.readCaptionCount()
+
+    fun collagePresentation(): CollagePresentation? = editorCoordinator.readCollage()
+
+    fun setCanvasSize(width: Int, height: Int, reapplyCollageLayout: Boolean = false) {
+        dispatchMutation(EditorMutation.SetCanvasSize(width, height, reapplyCollageLayout))
+    }
+
+    fun setCollageLayout(layout: Int) {
+        dispatchMutation(EditorMutation.SetCollageLayout(layout))
+    }
 
     suspend fun readBackground(clipId: String?): String? = editorCoordinator.readBackground(clipId)
 
