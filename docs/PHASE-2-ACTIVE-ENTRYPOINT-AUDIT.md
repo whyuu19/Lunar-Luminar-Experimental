@@ -51,7 +51,7 @@ The transaction boundary work from the preceding increments applies to the secon
 
 ## Safe migration order
 
-1. <badge>Complete</badge> **Unify the composition root without dropping engine startup.** `CapCraftApplication` now retains its `engine` initialization and provides the application-facing service factories. `LunarLuminarApplication` inherits the same contract; the manifest remains unchanged.
+1. **Complete — unify the composition root without dropping engine startup.** `CapCraftApplication` now retains its `engine` initialization and provides the application-facing service factories. `LunarLuminarApplication` inherits the same contract; the manifest remains unchanged.
 2. **Inventory the full active ViewModel/UI contract.** The active editor exposes 56 public functions and dozens of state values, substantially more than the small set represented in `EditorWorkspaceState`. Complete the port map before replacing the ViewModel.
 3. **Move the active screen behind an application-facing ViewModel/port.** UI panels should send semantic intents and observe immutable state; they should not hold `MobileSession`, legacy timeline records, or native JSON commands.
 4. **Translate each existing slider/ruler gesture without changing native behavior.** Generate a session-scoped gesture identity at the actual interaction boundary, preserve existing native grouping semantics, send explicit begin/continue/end events, and close a gesture exactly once on completion, cancellation, disposal, and screen exit.
