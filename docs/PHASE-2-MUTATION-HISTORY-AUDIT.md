@@ -173,3 +173,14 @@ Cancellation APIs are correlated with their pending operation IDs. If a completi
 Read-only transcription, beat detection, and metadata/catalog queries remain outside edit mutation history. Speech-model downloads are now recorded as SYSTEM-origin resource transactions when a project session is active; out-of-session downloads remain unscoped. Save/close persistence lifecycle remains a separate application/resource concern, not a canonical project edit command.
 
 This integration adds lifecycle observability, not full native transaction evidence. The current callback surface returns at most a timeline projection, not a complete project snapshot. Assets, resources, all changed clip properties, side effects, rollback, and gesture grouping still require backend support and explicit correlation. The `MobileSession` history owner is unchanged.
+
+
+### Phase 2 — active editor entry-point audit (critical wiring caveat)
+
+A source audit found that the application transaction boundary is implemented in the coordinator route, but the configured Android launch path still selects `CapCraftApplication → MainActivity → EditorScreen → EditorViewModel → MobileSession`. The manifest names `CapCraftApplication`; `MainActivity` waits for its `engine`; and `EditorScreen` constructs the legacy `EditorViewModel` directly. The `LunarLuminarApplication.createEditorWorkspace` factory and `LegacyEditorCoordinator` route are not selected by that inspected launch path.
+
+The active UI currently passes native gesture labels such as `speed`, `volume`, `opacity`, `fadein`, `fadeout`, `basic-x`, `basic-y`, `basic-zoom`, and `basic-rotate` through `EditorViewModel.command/patch`, then calls `EditorViewModel.endGesture()` at slider/ruler completion. Those labels are not application transaction IDs, and the active UI does not demonstrate dispatch through `EditorIntent.EndGesture`.
+
+Accordingly, the previously implemented application transaction boundary should be understood as **coordinator-route coverage only**, not yet active-screen coverage. Actual gesture mapping and canonical history migration are blocked until the configured application composition root and active editor screen/ViewModel are migrated to the coordinator/port route. The two application shells have different startup contracts; switching the manifest class alone would drop the `CapCraftApplication.engine` contract expected by `MainActivity`. See [docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md](docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md) for the verified source path and safe migration order.
+
+No UI redesign or engine behavior was changed in this audit. No build/test/CI/APK/device verification was run; Phase 11 remains the only verification phase.
