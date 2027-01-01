@@ -245,12 +245,15 @@ internal class LegacyAsyncMutationLifecycle(
         failureEvidence: (EditorMutationExecutionRequest) -> MutationFailureEvidence? = { null },
     ) {
         registry.cancelMatching(operationIds).forEach { request ->
-            boundary.cancel(
-                request = request,
-                reason = "The corresponding native cancellation operation completed.",
-                onTransaction = onTransaction,
-                failureEvidence = failureEvidence(request),
-            )
+            try {
+                cancelClaimed(
+                    request = request,
+                    reason = "The corresponding native cancellation operation completed.",
+                    failureEvidence = failureEvidence(request),
+                )
+            } finally {
+                registry.finishTerminal(request.transactionId)
+            }
         }
     }
 }
