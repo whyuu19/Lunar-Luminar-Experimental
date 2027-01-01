@@ -1164,3 +1164,6 @@ This is a source-level implementation closeout only. As requested, executable ve
 
 
 Phase 2 closeout hardening: the complete editor UI Kotlin tree was source-scanned for direct core/engine/native-session dependencies; none remain. Resource mutation failures retain source URI/path evidence. Media, drawing, sticker, sound-effect, and cover file writes are atomic; look-import temporaries and failed voiceover files are cleaned up. Persistence failures are surfaced to the user. The source-level Phase 2 status remains complete, with executable verification still reserved for Phase 11.
+
+
+Canonical-history hardening: failed mutations that leave the native project unchanged now retain the existing canonical snapshot and Undo/Redo entries. Only observed partial native changes are committed as a new canonical state; no-op failures no longer reset history.
