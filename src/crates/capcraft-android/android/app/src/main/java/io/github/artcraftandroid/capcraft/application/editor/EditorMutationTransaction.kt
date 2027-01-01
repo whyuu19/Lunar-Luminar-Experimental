@@ -61,14 +61,19 @@ data class MutationHistoryGroup(
 ) {
     init {
         require(
-            (boundary == MutationHistoryBoundary.NONE && groupId == null) ||
-                (boundary != MutationHistoryBoundary.NONE && !groupId.isNullOrBlank()),
+            when (boundary) {
+                MutationHistoryBoundary.NONE -> groupId == null
+                MutationHistoryBoundary.UNMAPPED -> groupId == null || groupId.isNotBlank()
+                else -> !groupId.isNullOrBlank()
+            },
         )
     }
 }
 
 enum class MutationHistoryBoundary {
     NONE,
+    /** The legacy backend's gesture boundary is not yet correlated with this transaction. */
+    UNMAPPED,
     ATOMIC,
     BEGIN,
     CONTINUE,
@@ -120,6 +125,12 @@ sealed interface MutationStateEvidence {
     }
 }
 
+enum class MutationIdentityEvidenceLevel {
+    UNAVAILABLE,
+    PARTIAL,
+    COMPLETE,
+}
+
 /** Exact identity changes; created/removed are never interpreted as lineage. */
 data class MutationIdentityDelta(
     val createdClips: Set<ClipId> = emptySet(),
@@ -132,6 +143,8 @@ data class MutationIdentityDelta(
     val removedAssets: Set<AssetId> = emptySet(),
     val modifiedAssets: Set<AssetId> = emptySet(),
     val clipLineage: List<MutationClipLineage> = emptyList(),
+    /** Prevents empty/unreported deltas from being mistaken for proof that nothing changed. */
+    val evidenceLevel: MutationIdentityEvidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
 )
 
 /** Backend-declared relationship; result IDs must be explicitly returned by the executor. */
