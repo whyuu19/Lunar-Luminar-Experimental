@@ -66,12 +66,16 @@ internal class LegacyAsyncMutationLifecycle(
             return
         }
 
-        // A late callback may still reflect committed native work; refresh the visible timeline
-        // from the active native session, then retain the full project snapshot in canonical history.
+        // A late callback may still reflect committed native work. Capture the current canonical
+        // baseline before publishing the live native state so overlapping async completions are
+        // attributed to the latest accepted history revision, not a stale request-start snapshot.
+        val canonicalBeforePublish = currentProjectSnapshot()
+        val beforeProject = request.beforeProjectSnapshot?.takeIf { requested ->
+            canonicalBeforePublish?.revision == requested.revision
+        } ?: canonicalBeforePublish
         val finalTimeline = currentTimeline() ?: result
         finalTimeline?.let(publishResult)
         val after = currentTimeline()?.toPresentation()
-        val beforeProject = request.beforeProjectSnapshot
         val afterProject = currentProjectSnapshot()
         val fullProjectEvidence = if (beforeProject != null && afterProject != null) {
             MutationStateEvidence.CompleteProject(beforeProject, afterProject)
