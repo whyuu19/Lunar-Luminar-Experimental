@@ -479,7 +479,7 @@ fun SoundFxPanel(vm: EditorViewModel) {
 
     fun add(fx: SoundFx) {
         scope.launch {
-            val file = withContext(Threads.thumbnails) {
+            val file = withContext(Dispatchers.IO) {
                 runCatching {
                     val dir = File(vm.path, "media").apply { mkdirs() }
                     File(dir, "${fx.name}.wav").also { if (!it.exists()) writeWav(it, render(fx)) }
