@@ -44,7 +44,19 @@ internal class LegacySettingsMutationExecutor {
                 .put("key", key)
                 .put("value", value)
                 .toString(),
-        )
+        ).also {
+            recordSideEffects(
+                listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        details = mapOf(
+                            "timelineExtraKey" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(key),
+                        ),
+                    ),
+                ),
+            )
+        }
     }
 
     suspend fun executeVideoQualitySettings(
