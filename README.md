@@ -1119,3 +1119,19 @@ Builds, tests, APK generation, and CI are intentionally deferred until Phase 11.
 Recent implementation also centralizes fallback failure evidence for every typed legacy dispatch, extracts mutation evidence classification from the coordinator, and preserves matching gesture IDs through slider/pointer completion and cancellation. Native follow-up errors in main-lane packing and linked clip movement now propagate; duplicate clip property/media-copy failures are no longer silently ignored.
 
 The phase is still **IN PROGRESS**: native history remains Undo/Redo authority, and complete canonical reversible-command coverage, complete asset/resource receipts, and full rollback evidence remain outstanding. No builds, tests, APK generation, or CI were run; they remain deferred until Phase 11.
+
+
+### Phase 2 — latest implementation revalidation (2027-01-02)
+
+The earlier progress notes above are historical; this section records the current source state.
+
+- The active editor workspace is created by CapCraftApplication. LegacyEditorCoordinator owns the single MobileSession; EditorViewModel and Compose panels consume immutable presentation records and application-facing services.
+- All 50 declared EditorMutation variants have references in the dispatcher/specialized executor set. Unsupported compatibility payloads fail explicitly; no generic native-session receiver fallback is used.
+- Canonical ProjectWorkspace snapshot history owns user-facing Undo/Redo. Full native project JSON is retained in canonical snapshots and restored through the one active session; native history is cleared after reconciliation.
+- UI gesture IDs are generated at interaction start and correlated with updates and end/cancel. ViewModel intents now enter the shared FIFO mutex in invocation order. Non-gesture direct and async project operations are recorded as atomic history actions.
+- Effect package, font metadata, media analysis, and effect preview reads now use application-facing ports. UI panels no longer import core package/media types or engine dispatchers for those paths. Local generated-file and platform recording work remains on the Android/application boundary.
+- The mutation transaction journal retains a bounded recent window of 64 records because transaction evidence can include full project snapshots.
+
+**Phase 2 remains IN PROGRESS.** The remaining blocker is exact lifecycle/rollback accounting for external files and derived assets that are not fully represented by the native project document, followed by a final source-level end-to-end audit. Full project snapshot restoration is implemented, but it is not proof that every external file is deleted or restored on Undo/Redo.
+
+No build, test, Gradle, APK, benchmark, device check, or CI was run. All executable verification remains deferred until Phase 11.
