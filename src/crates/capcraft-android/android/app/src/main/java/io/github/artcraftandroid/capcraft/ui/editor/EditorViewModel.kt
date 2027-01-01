@@ -1023,6 +1023,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         gestureId: String? = null,
     ) {
         if (clipId.isBlank() || timelineExtraKey.isBlank()) return
+        val transactionGesture = gestureId?.let(::gestureTransactionId)
         val effects = EditorValue.ArrayValue(
             (0 until videoEffects.length()).map { index -> videoEffects.opt(index).toEditorValue() },
         )
@@ -1033,7 +1034,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 videoEffects = effects,
                 timelineExtraKey = timelineExtraKey,
                 timelineExtraValue = note,
-                gestureId = gestureId,
+                gestureId = transactionGesture,
             ),
         )
     }
