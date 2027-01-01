@@ -154,6 +154,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     suspend fun readBackgroundJson(clipId: String?): String? =
         timelineReadCoordinator.readBackgroundJson(clipId)
 
+    /** Transitional read facade for per-project timeline metadata stored by the legacy session. */
+    fun readTimelineExtra(key: String): String? =
+        runCatching { session?.extra(key) }.getOrNull()
+
+    /** Transitional count query; callers do not receive the underlying MobileSession. */
+    fun readCaptionCount(): Int =
+        runCatching { session?.captionCount()?.toInt() ?: 0 }.getOrDefault(0)
+
 
     suspend fun renderPreviewFrame(
         atMicroseconds: Long,
