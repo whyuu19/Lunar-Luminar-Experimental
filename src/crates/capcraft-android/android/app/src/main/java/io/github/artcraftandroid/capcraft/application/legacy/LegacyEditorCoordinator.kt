@@ -277,8 +277,11 @@ class LegacyEditorCoordinator(
      */
     private suspend fun applyMutation(mutation: EditorMutation) {
         check(!released) { "The editor coordinator has been released." }
-        check(!asyncMutationRegistry.hasProjectPending()) {
-            "Finish or cancel the active processing task before editing the project."
+        if (asyncMutationRegistry.hasProjectPending()) {
+            mutableState.value = mutableState.value.copy(
+                userMessage = "Finish or cancel the active processing task before editing the project.",
+            )
+            return
         }
         val active = legacySession ?: error("No editor session is open.")
         // The active UI still has a few direct legacy edit paths. Refresh from that same session
@@ -887,8 +890,10 @@ class LegacyEditorCoordinator(
         action: suspend () -> T,
     ): T = mutationDispatchMutex.withLock {
         check(!released) { "The editor coordinator has been released." }
-        check(!asyncMutationRegistry.hasProjectPending()) {
-            "Finish or cancel the active processing task before editing project resources."
+        if (asyncMutationRegistry.hasProjectPending()) {
+            val message = "Finish or cancel the active processing task before editing project resources."
+            mutableState.value = mutableState.value.copy(userMessage = message)
+            error(message)
         }
         val request = newCoordinatorMutationRequest(operationId, origin, targetIds) ?: return@withLock action()
         val active = legacySession ?: return@withLock action()
