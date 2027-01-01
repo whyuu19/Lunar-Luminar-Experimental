@@ -223,6 +223,19 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    fun removeBackground(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.removeBackground(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not remove the background") }
+        }
+    }
+
+    fun cancelBackground() {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.cancelBackground() }.onFailure { fail(it) }
+        }
+    }
+
     fun track(clipId: String, x: Double, y: Double, callbacks: EditorProcessingCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.track(clipId, x, y, bridgeProcessingCallbacks(callbacks)) }

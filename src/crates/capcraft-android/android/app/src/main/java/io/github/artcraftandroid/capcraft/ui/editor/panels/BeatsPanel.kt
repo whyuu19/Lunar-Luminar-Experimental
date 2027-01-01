@@ -72,7 +72,7 @@ fun BeatsPanel(vm: EditorViewModel) {
     val near = marks.indexOfFirst { abs(it - here) < 0.1 }
 
     fun find(dense: Boolean) {
-        if (vm.session == null) return
+        if (!vm.hasSession) return
         finding = true
         scope.launch {
             val end = if (clip.mediaDurationUs > 0) clip.mediaDurationUs else clip.sourceStartUs + (clip.durationUs * speed).toLong()

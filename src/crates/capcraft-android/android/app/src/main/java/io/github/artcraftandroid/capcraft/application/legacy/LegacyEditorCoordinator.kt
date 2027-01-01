@@ -633,6 +633,28 @@ class LegacyEditorCoordinator(
         }
     }
 
+    override suspend fun removeBackground(
+        clipId: String,
+        enabled: Boolean,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.removeBackground(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelBackground() {
+        withContext(Threads.commands) { legacySession?.cancelBackground() }
+    }
+
     override suspend fun track(
         clipId: String,
         x: Double,
