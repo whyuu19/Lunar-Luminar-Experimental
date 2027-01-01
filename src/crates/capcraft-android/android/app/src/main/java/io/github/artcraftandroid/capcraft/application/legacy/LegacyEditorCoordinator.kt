@@ -1120,7 +1120,7 @@ class LegacyEditorCoordinator(
                         reservedClaim = terminalClaim,
                     )
                 }
-                onPublished()
+                withContext(Dispatchers.Main.immediate) { onPublished() }
             } catch (failure: Throwable) {
                 try {
                     asyncMutationLifecycle.failClaimed(
@@ -1130,7 +1130,7 @@ class LegacyEditorCoordinator(
                 } finally {
                     asyncMutationRegistry.finishTerminal(request.transactionId)
                 }
-                onPublished()
+                withContext(Dispatchers.Main.immediate) { onPublished() }
             }
         }
     }
@@ -1239,7 +1239,7 @@ class LegacyEditorCoordinator(
                 )
             } finally {
                 asyncMutationRegistry.finishTerminal(request.transactionId)
-                onPublished()
+                withContext(Dispatchers.Main.immediate) { onPublished() }
             }
         }
     }
@@ -1268,7 +1268,7 @@ class LegacyEditorCoordinator(
                 )
             } finally {
                 asyncMutationRegistry.finishTerminal(request.transactionId)
-                onPublished()
+                withContext(Dispatchers.Main.immediate) { onPublished() }
             }
         }
     }
