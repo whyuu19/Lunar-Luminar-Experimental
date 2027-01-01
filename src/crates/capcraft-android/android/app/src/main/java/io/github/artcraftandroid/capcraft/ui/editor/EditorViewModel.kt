@@ -985,10 +985,20 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Sets the beats of the file behind a clip (null or empty takes them off), as one undo step. */
     fun setBeats(mediaId: String, marks: List<Double>?) {
-        val all = JSONObject()
-        beats.forEach { (id, list) -> if (id != mediaId) all.put(id, org.json.JSONArray(list)) }
-        if (!marks.isNullOrEmpty()) all.put(mediaId, org.json.JSONArray(marks.sorted()))
-        command(JSONObject().put("op", "setTimelineExtra").put("key", BEATS).put("value", if (all.length() == 0) JSONObject.NULL else all))
+        val fields = buildMap<String, EditorValue> {
+            beats.forEach { (id, list) ->
+                if (id != mediaId) put(id, EditorValue.ArrayValue(list.map(EditorValue::NumberValue)))
+            }
+            if (!marks.isNullOrEmpty()) {
+                put(mediaId, EditorValue.ArrayValue(marks.sorted().map(EditorValue::NumberValue)))
+            }
+        }
+        dispatchMutation(
+            EditorMutation.SetTimelineExtra(
+                BEATS,
+                fields.takeIf { it.isNotEmpty() }?.let(EditorValue::ObjectValue),
+            ),
+        )
     }
 
     /** Puts the sound package [id] on [clip]'s sound, or takes it off, saying which. */
@@ -1020,11 +1030,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         message = if (main.muted) "Clip audio on" else "Clip audio muted"
     }
 
-    fun switchToOverlay(clip: ClipView) = edit(select = { clip.id }) { toOverlay(clip.id) }
+    fun switchToOverlay(clip: ClipView) =
+        dispatchMutation(EditorMutation.MoveClipToOverlay(clip.id)) { clip.id }
 
-    fun switchToMain(clip: ClipView) = edit(select = { clip.id }) { toMain(clip.id) }
+    fun switchToMain(clip: ClipView) =
+        dispatchMutation(EditorMutation.MoveClipToMain(clip.id)) { clip.id }
 
-    fun extractAudio(clip: ClipView) = edit(select = { it.createdId.ifEmpty { null } }) { extractAudio(clip.id) }
+    fun extractAudio(clip: ClipView) =
+        dispatchMutation(EditorMutation.ExtractAudio(clip.id)) { it.createdId.ifEmpty { null } }
 
     /** Whether [clip]'s sound was pulled out onto a track of its own and is still there. */
     fun extracted(clip: ClipView): Boolean {
@@ -1033,11 +1046,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Takes [clip]'s extracted sound back into it, the sound's track clip gone. */
-    fun recoverAudio(clip: ClipView) = command(JSONObject().put("op", "reattachAudio").put("clipId", clip.id))
+    fun recoverAudio(clip: ClipView) = dispatchMutation(EditorMutation.ReattachAudio(clip.id))
 
     /** The project's linkage note: the main clips whose followers stay put. */
     private fun linkageNote(): JSONObject =
-        runCatching { session?.extra(LINKAGE_EXTRA)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
+        runCatching { readTimelineExtra(LINKAGE_EXTRA)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
 
     /** Whether what sits over main clip [clip] stays put when it moves. */
     fun unlinked(clip: ClipView): Boolean {
@@ -1054,11 +1067,17 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         for (i in 0 until ids.length()) ids.optString(i).let { if (it == clip.id) had = true else next.put(it) }
         if (!had) next.put(clip.id)
         if (next.length() == 0) note.remove("unlinked") else note.put("unlinked", next)
-        command(JSONObject().put("op", "setTimelineExtra").put("key", LINKAGE_EXTRA).put("value", if (note.length() == 0) JSONObject.NULL else note))
+        dispatchMutation(
+            EditorMutation.SetTimelineExtra(
+                LINKAGE_EXTRA,
+                note.takeIf { it.length() > 0 }?.toEditorObjectValue(),
+            ),
+        )
         message = if (had) "Linked to this clip" else "Unlinked from this clip"
     }
 
-    fun freeze(clip: ClipView) = edit(select = { it.createdId.ifEmpty { clip.id } }) { freeze(clip.id, playhead) }
+    fun freeze(clip: ClipView) =
+        dispatchMutation(EditorMutation.FreezeClip(clip.id, playhead)) { it.createdId.ifEmpty { clip.id } }
 
     fun mirror(clip: ClipView) {
         val flipped = clipJson(clip.id)?.optBoolean("flipH", false) ?: false
@@ -1069,7 +1088,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val now = clipJson(clip.id)?.optDouble("rotation", 0.0) ?: 0.0
         var next = now + 90.0
         if (next > 180.0) next -= 360.0
-        command(JSONObject().put("op", "setClipTransform").put("clipId", clip.id).put("rotation", next))
+        dispatchMutation(EditorMutation.SetClipRotation(clip.id, next))
     }
 
     fun replace(clip: ClipView, uri: Uri) {
