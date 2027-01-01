@@ -64,6 +64,37 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
     }
 
     /**
+     * Accepts a native execution receipt only when its before-snapshot is exactly the current
+     * mirror identity set and its reported ID delta matches the actual before/after snapshots.
+     * This validates receipt freshness and bookkeeping; it deliberately does not infer lineage.
+     */
+    fun accepts(result: LegacyTimelineExecutionAdapter.Result): Boolean {
+        val currentIds = sourcePresentation.rows.asSequence()
+            .flatMap { it.clips.asSequence() }
+            .map { it.id }
+            .toSet()
+        val beforeIds = result.beforeTimeline.rows.asSequence()
+            .flatMap { it.clips.asSequence() }
+            .map { it.id }
+            .toSet()
+        val afterIds = result.timeline.rows.asSequence()
+            .flatMap { it.clips.asSequence() }
+            .map { it.id }
+            .toSet()
+        if (beforeIds != currentIds) return false
+        if (result.createdClipIds != afterIds - beforeIds) return false
+        if (result.removedClipIds != beforeIds - afterIds) return false
+        return when (result.mutation) {
+            is EditorMutation.SplitClips -> result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT
+            is EditorMutation.DuplicateClip -> result.operation == LegacyTimelineExecutionAdapter.Operation.DUPLICATE
+            is EditorMutation.TrimClip -> result.operation == LegacyTimelineExecutionAdapter.Operation.TRIM
+            is EditorMutation.MoveClip -> result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE
+            is EditorMutation.DeleteClips -> result.operation == LegacyTimelineExecutionAdapter.Operation.DELETE
+            else -> false
+        }
+    }
+
+    /**
      * Builds a disposable command workspace for intent preflight. The retained workspace is a
      * session mirror until native mutation ownership migrates; preflight must not advance that
      * mirror before the legacy backend has accepted the corresponding operation.
