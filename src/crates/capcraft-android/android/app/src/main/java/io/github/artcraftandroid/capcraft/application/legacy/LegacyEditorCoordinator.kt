@@ -1440,14 +1440,12 @@ class LegacyEditorCoordinator(
             withContext(Threads.commands) {
                 val name = Media.displayName(applicationContext.contentResolver, uri)
                 require(name.endsWith(".cube", ignoreCase = true)) { "Choose a .cube file" }
-                val file = java.io.File(
-                    java.io.File(applicationContext.cacheDir, "looks").apply { mkdirs() },
-                    Media.safeName(name),
-                )
-                applicationContext.contentResolver.openInputStream(uri)?.use { input ->
-                    file.outputStream().use { output -> input.copyTo(output) }
-                } ?: error("Could not read the file.")
+                val directory = java.io.File(applicationContext.cacheDir, "looks").apply { mkdirs() }
+                val file = java.io.File.createTempFile("capcraft-look-", ".cube", directory)
                 try {
+                    applicationContext.contentResolver.openInputStream(uri)?.use { input ->
+                        file.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("Could not read the file.")
                     legacyImportLook(file.absolutePath)
                 } finally {
                     file.delete()
