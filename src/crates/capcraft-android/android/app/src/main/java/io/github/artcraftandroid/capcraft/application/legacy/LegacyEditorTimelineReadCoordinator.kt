@@ -15,6 +15,17 @@ import kotlinx.coroutines.withContext
 class LegacyEditorTimelineReadCoordinator(
     private val sessionProvider: () -> MobileSession?,
 ) : EditorTimelineReadCoordinator {
+    override suspend fun readBackgroundJson(clipId: String?): String? {
+        val activeSession = sessionProvider() ?: return null
+        return withContext(Threads.commands) {
+            runCatching {
+                val value = if (clipId.isNullOrBlank()) activeSession.background()
+                    else activeSession.clipBackground(clipId)
+                value.takeIf { it.isNotBlank() }
+            }.getOrNull()
+        }
+    }
+
     override suspend fun clipTransformsAt(
         atMicroseconds: Long,
     ): List<PreviewOverlayBoxPresentation> {
