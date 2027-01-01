@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.capcraft.core.still
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.ui.Glyph
@@ -187,19 +188,14 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             vm.readTimelineExtra("capcraftSmoothed")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
         }.getOrNull() == true
     }
-    val smoothListener = remember {
-        object : io.github.artcraftandroid.capcraft.core.SpeechListener {
+    val smoothCallbacks = remember {
+        object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(kotlinx.coroutines.Dispatchers.Main) { smoothing = fraction }
             }
-
-            override fun onDone(result: io.github.artcraftandroid.capcraft.core.TimelineView?) {
-                scope.launch(kotlinx.coroutines.Dispatchers.Main) {
-                    smoothing = null
-                    result?.let { vm.applyView(it) }
-                }
+            override fun onCompleted() {
+                scope.launch(kotlinx.coroutines.Dispatchers.Main) { smoothing = null }
             }
-
             override fun onFailed(message: String) {
                 scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                     smoothing = null
@@ -213,19 +209,14 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             vm.readTimelineExtra("capcraftDeflickered")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
         }.getOrNull() == true
     }
-    val evenListener = remember {
-        object : io.github.artcraftandroid.capcraft.core.SpeechListener {
+    val flickerCallbacks = remember {
+        object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(kotlinx.coroutines.Dispatchers.Main) { evening = fraction }
             }
-
-            override fun onDone(result: io.github.artcraftandroid.capcraft.core.TimelineView?) {
-                scope.launch(kotlinx.coroutines.Dispatchers.Main) {
-                    evening = null
-                    result?.let { vm.applyView(it) }
-                }
+            override fun onCompleted() {
+                scope.launch(kotlinx.coroutines.Dispatchers.Main) { evening = null }
             }
-
             override fun onFailed(message: String) {
                 scope.launch(kotlinx.coroutines.Dispatchers.Main) {
                     evening = null
@@ -343,9 +334,8 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             // the frames slow motion lacks, drawn in between; a second tap on the chosen tool undoes it
             "flow" -> {
                 val c = clip
-                val s = vm.session
                 when {
-                    c == null || s == null -> {}
+                    c == null -> {}
                     c.kind != "video" -> vm.message = "Optical flow is for videos"
                     smoothing != null -> {}
                     smoothed && which != "flow" -> {}
@@ -354,10 +344,7 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
                         val on = !smoothed
                         if (on) smoothing = 0f
                         vm.stop()
-                        scope.launch(io.github.artcraftandroid.capcraft.engine.Threads.commands) {
-                            runCatching { s.smoothSlowMotion(c.id, on, smoothListener) }
-                                .onFailure { e -> launch(kotlinx.coroutines.Dispatchers.Main) { smoothing = null; vm.message = e.message ?: "Could not smooth the motion" } }
-                        }
+                        vm.runSmoothSlowMotion(c.id, on, smoothCallbacks)
                     }
                 }
                 which = "flow"
@@ -365,9 +352,8 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             "stabilize" -> if (clip?.kind == "video") vm.panel = Panel.Stabilize else vm.message = "Stabilize is for videos"
             "flicker" -> {
                 val c = clip
-                val s = vm.session
                 when {
-                    c == null || s == null -> {}
+                    c == null -> {}
                     c.kind != "video" -> vm.message = "Remove flickers is for videos"
                     evening != null -> {}
                     // a second tap on the chosen tool puts the original back
@@ -376,10 +362,7 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
                         val on = !deflickered
                         if (on) evening = 0f
                         vm.stop()
-                        scope.launch(io.github.artcraftandroid.capcraft.engine.Threads.commands) {
-                            runCatching { s.removeFlicker(c.id, on, evenListener) }
-                                .onFailure { e -> launch(kotlinx.coroutines.Dispatchers.Main) { evening = null; vm.message = e.message ?: "Could not remove flickers" } }
-                        }
+                        vm.runRemoveFlicker(c.id, on, flickerCallbacks)
                     }
                 }
                 which = "flicker"
