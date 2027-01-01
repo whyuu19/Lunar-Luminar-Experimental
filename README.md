@@ -998,4 +998,17 @@ The first migration work item is now complete at source-audit level: [docs/PHASE
 
 Added `application/editor/EditorMutationTransaction.kt` as a definition-only application contract. It models transaction identity and intent, mutation origin, explicit gesture/history grouping, native and canonical revision ranges, complete-project vs timeline-only vs unavailable evidence, clip/track/asset identity deltas, explicit lineage, side-effect outcomes, and applied/rejected/partial/cancelled/rolled-back outcomes. It has no MobileSession, TimelineView, Android framework, or native-handle dependency.
 
-No mutation route emits or consumes this envelope yet. Existing five-operation receipts remain narrower and transitional; Undo/Redo remains native-owned. Eight targeted source-marker checks passed for the contract shape, but no compilation or runtime verification was performed. All builds/tests/CI/APK/device checks remain deferred until Phase 11.
+The first vertical slice now emits this envelope for every sealed `EditorMutation` dispatch through `EditorMutationExecutionBoundary`; other project-affecting coordinator methods remain outside the boundary and are tracked as follow-up work. Existing five-operation receipts remain narrower and transitional; Undo/Redo remains native-owned. Eight targeted source-marker checks passed for the contract shape, but no compilation or runtime verification was performed. All builds/tests/CI/APK/device checks remain deferred until Phase 11.
+
+
+### Phase 2 — application mutation execution boundary (first vertical slice)
+
+All `EditorIntent.ApplyMutation` requests now enter `EditorMutationExecutionBoundary` before the existing `LegacyEditorCoordinator` mutation switch. The old switch remains the temporary backend executor; its command ordering, native session calls, timeline reconciliation, and user-visible behavior were not redesigned in this increment.
+
+The boundary stamps a unique transaction ID, typed mutation intent, USER origin, native/canonical revision ranges, and any gesture token already present on the mutation. Because the current coordinator does not correlate gesture creation and `EndGesture` into a complete lifecycle, history grouping is explicitly marked `UNMAPPED`; no canonical Undo/Redo ownership is implied.
+
+On successful dispatch, the transaction records a timeline-projection evidence object rather than claiming a complete project snapshot. The five receipt-backed Split/Duplicate/Trim/Move/Delete operations expose only a **partial** identity delta (created/removed clips and explicit lineage). Other mutation branches mark identity evidence unavailable. Assets, project resources, all modified properties, native packing/linkage side effects, and rollback state are not inferred.
+
+On failure or cancellation, the original exception/cancellation is rethrown. The boundary records unavailable post-state evidence, unknown possible side effects, and a conservative partial/cancelled outcome; it does not claim rollback.
+
+**Scope limit:** this first vertical slice covers the sealed `EditorMutation` dispatcher only. Direct `EditorCoordinator` operations such as mute/linkage, project resource imports, and asynchronous processing callbacks that publish timeline changes remain outside this boundary and are the next integration surface. Native `MobileSession` remains the sole user-facing Undo/Redo authority. No UI changed, and no build/test/CI/device/APK verification was run; all verification remains deferred until Phase 11.
