@@ -70,6 +70,9 @@ interface EditorCoordinator {
     suspend fun exportCaptionsSrt(): String
     suspend fun save()
     suspend fun close()
+
+    /** Non-suspending final cleanup invoked when the owning ViewModel is cleared. */
+    fun release()
 }
 
 /** Opaque request data; path interpretation belongs to the application/platform adapter. */

@@ -1089,7 +1089,7 @@ class LegacyEditorCoordinator(
     }
 
     /** Non-suspending ViewModel cleanup; session and native resource destruction stay here. */
-    fun release() {
+    override fun release() {
         runCatching { legacySession?.save() }
         runCatching { clearPlayback() }
         runCatching { legacySession?.destroy() }

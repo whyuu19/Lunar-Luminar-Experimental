@@ -658,7 +658,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             runCatching {
                 editorCoordinator.dispatch(if (back) EditorIntent.Undo else EditorIntent.Redo)
             }.onSuccess {
-                timeline = editorCoordinator.legacyTimeline
+                refreshTimeline()
                 if (selected != null && clip(selected!!) == null) selected = null
                 scheduleSave()
                 message = editorCoordinator.state.value.userMessage
@@ -695,7 +695,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val family = runCatching { editorCoordinator.addFontFromPath(importedPath) }
                 .onFailure { fail(it) }
                 .getOrNull() ?: return@launch
-            timeline = editorCoordinator.legacyTimeline
+            refreshTimeline()
             scheduleSave()
             then(family)
         }
@@ -1329,7 +1329,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun importCaptions(uri: Uri) {
         if (!hasSession) return
         viewModelScope.launch {
-            val contents = withContext(Threads.commands) {
+            val contents = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("Could not read the file.")
