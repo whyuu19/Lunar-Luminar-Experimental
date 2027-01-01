@@ -77,6 +77,7 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.AddOverlayFromPath -> withContext(Threads.commands) {
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     val assetId = active.import(mutation.sourcePath).id
                     knownEffects += compoundEffect(
@@ -93,13 +94,38 @@ internal class LegacyCompositionMutationExecutor {
                         recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw LegacyCompoundMutationCancellation("AddOverlayFromPath", knownEffects, cancelled)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "overlay clip may have been created before its native placement completed",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationCancellation("AddOverlayFromPath", failureEffects, cancelled)
                 } catch (failure: Exception) {
-                    throw LegacyCompoundMutationFailure("AddOverlayFromPath", knownEffects, failure)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "overlay clip may have been created before its native placement failed",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationFailure("AddOverlayFromPath", failureEffects, failure)
                 }
             }
             is EditorMutation.AddAudioFromPath -> withContext(Threads.commands) {
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     val assetId = active.importSound(mutation.sourcePath).id
                     knownEffects += compoundEffect(
@@ -116,9 +142,33 @@ internal class LegacyCompositionMutationExecutor {
                         recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw LegacyCompoundMutationCancellation("AddAudioFromPath", knownEffects, cancelled)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "audio clip may have been created before its native placement completed",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationCancellation("AddAudioFromPath", failureEffects, cancelled)
                 } catch (failure: Exception) {
-                    throw LegacyCompoundMutationFailure("AddAudioFromPath", knownEffects, failure)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "audio clip may have been created before its native placement failed",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationFailure("AddAudioFromPath", failureEffects, failure)
                 }
             }
             is EditorMutation.AddStickerFromPath -> withContext(Threads.commands) {
