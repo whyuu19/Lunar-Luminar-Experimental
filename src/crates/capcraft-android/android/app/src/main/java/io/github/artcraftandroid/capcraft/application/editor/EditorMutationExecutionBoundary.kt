@@ -43,6 +43,88 @@ data class EditorMutationExecutionCompletion<T>(
  * available here; the original exception or cancellation is always rethrown to preserve behavior.
  */
 class EditorMutationExecutionBoundary {
+    /** Emits a transaction start without claiming that the asynchronous work has completed. */
+    fun begin(
+        request: EditorMutationExecutionRequest,
+        onTransaction: (EditorMutationTransaction) -> Unit,
+    ) {
+        onTransaction(
+            EditorMutationTransaction(
+                transactionId = request.transactionId,
+                projectId = request.projectId,
+                intent = request.intent,
+                origin = request.origin,
+                historyGroup = request.historyGroup,
+                revisions = request.revisionsBefore,
+                evidence = MutationStateEvidence.Unavailable(
+                    "Asynchronous mutation has started; no completion snapshot is available yet.",
+                ),
+                identities = MutationIdentityDelta(
+                    evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
+                ),
+                sideEffects = listOf(unknownAsyncSideEffect("Asynchronous work is still running.")),
+                outcome = MutationOutcome.InProgress,
+            ),
+        )
+    }
+
+    /** Completes an asynchronous transaction using only the evidence returned by its callback. */
+    fun <T> complete(
+        request: EditorMutationExecutionRequest,
+        completion: EditorMutationExecutionCompletion<T>,
+        onTransaction: (EditorMutationTransaction) -> Unit,
+    ) {
+        onTransaction(
+            EditorMutationTransaction(
+                transactionId = request.transactionId,
+                projectId = request.projectId,
+                intent = request.intent,
+                origin = request.origin,
+                historyGroup = request.historyGroup,
+                revisions = request.revisionsBefore.copy(
+                    nativeAfter = completion.nativeRevisionAfter,
+                    canonicalAfter = completion.canonicalRevisionAfter,
+                ),
+                evidence = completion.evidence,
+                identities = completion.identities,
+                sideEffects = completion.sideEffects,
+                outcome = MutationOutcome.Applied,
+            ),
+        )
+    }
+
+    /** Records callback failure; without a backend rollback receipt partial application is possible. */
+    fun fail(
+        request: EditorMutationExecutionRequest,
+        reason: String,
+        onTransaction: (EditorMutationTransaction) -> Unit,
+    ) {
+        onTransaction(
+            request.toUncertainTransaction(
+                MutationOutcome.PartiallyApplied(
+                    reason.takeIf(String::isNotBlank)
+                        ?: "Asynchronous processing failed without a verified rollback receipt.",
+                ),
+            ),
+        )
+    }
+
+    /** Records explicit cancellation while preserving the distinction from a successful completion. */
+    fun cancel(
+        request: EditorMutationExecutionRequest,
+        reason: String?,
+        onTransaction: (EditorMutationTransaction) -> Unit,
+    ) {
+        onTransaction(
+            request.toUncertainTransaction(
+                MutationOutcome.Cancelled(
+                    reason?.takeIf(String::isNotBlank)
+                        ?: "Asynchronous processing was cancelled before a verified final snapshot.",
+                ),
+            ),
+        )
+    }
+
     suspend fun <T> execute(
         request: EditorMutationExecutionRequest,
         onTransaction: (EditorMutationTransaction) -> Unit,
@@ -50,23 +132,7 @@ class EditorMutationExecutionBoundary {
     ): T {
         try {
             val completion = action()
-            onTransaction(
-                EditorMutationTransaction(
-                    transactionId = request.transactionId,
-                    projectId = request.projectId,
-                    intent = request.intent,
-                    origin = request.origin,
-                    historyGroup = request.historyGroup,
-                    revisions = request.revisionsBefore.copy(
-                        nativeAfter = completion.nativeRevisionAfter,
-                        canonicalAfter = completion.canonicalRevisionAfter,
-                    ),
-                    evidence = completion.evidence,
-                    identities = completion.identities,
-                    sideEffects = completion.sideEffects,
-                    outcome = MutationOutcome.Applied,
-                ),
-            )
+            complete(request, completion, onTransaction)
             return completion.value
         } catch (cancelled: CancellationException) {
             onTransaction(
@@ -92,6 +158,15 @@ class EditorMutationExecutionBoundary {
             throw failure
         }
     }
+
+    private fun unknownAsyncSideEffect(description: String): MutationSideEffect =
+        MutationSideEffect(
+            kind = MutationSideEffectKind.OTHER,
+            status = MutationSideEffectStatus.UNKNOWN,
+            details = mapOf(
+                "async" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(description),
+            ),
+        )
 
     private fun EditorMutationExecutionRequest.toUncertainTransaction(
         outcome: MutationOutcome,
