@@ -229,7 +229,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                             event.changes.forEach { it.consume() }
                         }
                     } finally {
-                        if (moved) vm.endGesture()
+                        if (moved) vm.endGesture("preview-transform")
                     }
                     val picker = vm.pickColor
                     if (!moved && picker != null) {
