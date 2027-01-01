@@ -469,9 +469,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun addShape(kind: String, name: String) {
         val style = JSONObject().put("kind", kind).put("size", 0.25).put("fill", "#ffffff")
         if (kind == "line" || kind == "arrow") style.put("fill", "").put("stroke", "#ffffff").put("strokeWidth", 0.01)
-        dispatchMutation(EditorMutation.AddShape(playhead, style.toString(), name)) {
-            it.createdId.ifEmpty { null }
-        }
+        dispatchMutation(
+            EditorMutation.AddShape(playhead, style.toString(), name),
+            selectCreated = { it.createdId.ifEmpty { null } },
+        )
     }
 
     /** Copies picked files into the project and adds them through the typed media mutation port. */
@@ -721,7 +722,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                     ClipPropertiesUpdate(id, patch.toEditorObjectValue())
                 }
                 updates.takeIf { it.size == commands.length() && it.isNotEmpty() }
-                    ?.let(EditorMutation::UpdateClipPropertiesBatch)
+                    ?.let { EditorMutation.UpdateClipPropertiesBatch(it) }
             }
             else -> null
         }
@@ -809,7 +810,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Duplicates a clip and selects the backend-created copy. */
     fun duplicateClip(clipId: String) {
         if (clipId.isBlank()) return
-        dispatchMutation(EditorMutation.DuplicateClip(clipId)) { it.createdId.ifEmpty { null } }
+        dispatchMutation(EditorMutation.DuplicateClip(clipId), selectCreated = { it.createdId.ifEmpty { null } })
     }
 
     /** Splits one clip at an absolute timeline position. */
@@ -1013,16 +1014,16 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun setBeats(mediaId: String, marks: List<Double>?) {
         val fields = buildMap<String, EditorValue> {
             beats.forEach { (id, list) ->
-                if (id != mediaId) put(id, EditorValue.ArrayValue(list.map(EditorValue::NumberValue)))
+                if (id != mediaId) put(id, EditorValue.ArrayValue(list.map { EditorValue.NumberValue(it) }))
             }
             if (!marks.isNullOrEmpty()) {
-                put(mediaId, EditorValue.ArrayValue(marks.sorted().map(EditorValue::NumberValue)))
+                put(mediaId, EditorValue.ArrayValue(marks.sorted().map { EditorValue.NumberValue(it) }))
             }
         }
         dispatchMutation(
             EditorMutation.SetTimelineExtra(
                 BEATS,
-                fields.takeIf { it.isNotEmpty() }?.let(EditorValue::ObjectValue),
+                fields.takeIf { it.isNotEmpty() }?.let { EditorValue.ObjectValue(it) },
             ),
         )
     }
@@ -1057,13 +1058,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     fun switchToOverlay(clip: ClipView) =
-        dispatchMutation(EditorMutation.MoveClipToOverlay(clip.id)) { clip.id }
+        dispatchMutation(EditorMutation.MoveClipToOverlay(clip.id), selectCreated = { clip.id })
 
     fun switchToMain(clip: ClipView) =
-        dispatchMutation(EditorMutation.MoveClipToMain(clip.id)) { clip.id }
+        dispatchMutation(EditorMutation.MoveClipToMain(clip.id), selectCreated = { clip.id })
 
     fun extractAudio(clip: ClipView) =
-        dispatchMutation(EditorMutation.ExtractAudio(clip.id)) { it.createdId.ifEmpty { null } }
+        dispatchMutation(EditorMutation.ExtractAudio(clip.id), selectCreated = { it.createdId.ifEmpty { null } })
 
     /** Whether [clip]'s sound was pulled out onto a track of its own and is still there. */
     fun extracted(clip: ClipView): Boolean {
@@ -1103,7 +1104,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     fun freeze(clip: ClipView) =
-        dispatchMutation(EditorMutation.FreezeClip(clip.id, playhead)) { it.createdId.ifEmpty { clip.id } }
+        dispatchMutation(EditorMutation.FreezeClip(clip.id, playhead), selectCreated = { it.createdId.ifEmpty { clip.id } })
 
     fun mirror(clip: ClipView) {
         val flipped = clipJson(clip.id)?.optBoolean("flipH", false) ?: false
@@ -1144,16 +1145,18 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Adds a title at the playhead, selects it and hands its id to [onCreated]. */
     fun addText(style: JSONObject, durationUs: Long = 3_000_000, onCreated: (String) -> Unit = {}) {
-        dispatchMutation(EditorMutation.AddText(playhead, durationUs, style.toString())) { view ->
-            view.createdId.ifEmpty { null }?.also(onCreated)
-        }
+        dispatchMutation(
+            EditorMutation.AddText(playhead, durationUs, style.toString()),
+            selectCreated = { view -> view.createdId.ifEmpty { null }?.also(onCreated) },
+        )
     }
 
     /** Adds a filter or effect layer at the playhead and selects it. */
     fun addLayer(effectId: String, name: String, durationUs: Long = 3_000_000) {
-        dispatchMutation(EditorMutation.AddLayer(effectId, name, playhead, durationUs)) {
-            it.createdId.ifEmpty { null }
-        }
+        dispatchMutation(
+            EditorMutation.AddLayer(effectId, name, playhead, durationUs),
+            selectCreated = { it.createdId.ifEmpty { null } },
+        )
     }
 
     /** Applies a serialized background to the selected clip or to the project canvas. */
