@@ -456,3 +456,21 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Added typed SetClipSpeed and SetClipSpeedCurve mutations. Their legacy adapter translation retains the existing operation names and the speed gesture ID. Caption style propagation now builds immutable per-clip property updates and dispatches them through UpdateClipPropertiesBatch, preserving each caption's own content while applying the shared style in one batch. Panel layouts and control behavior are unchanged.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+## 34. Asynchronous media and feature operations behind coordinator
+
+Added coordinator-backed operations for background removal, auto captions, auto lyrics, speech generation, text-to-speech, body effects, voice isolation, motion blur, and clip enhancement. The legacy adapter retains session/global helper ownership and maps legacy SpeechListener progress/results to UI-neutral EditorProcessingCallbacks. Cancellation for these features is also routed through the coordinator. Remove Background, Speech, Auto Captions, Body Effects, Isolate Voice, Motion Blur, and Enhance panels no longer access the legacy operation facade for those processing operations.
+
+Manual caption creation and transcript range cutting were added to EditorMutation. Basic Transform, Graphs, Transitions, Animation presets, speed/speed-curve controls, caption style propagation, filter/adjust Apply to All, and common clip actions now use typed mutation entry points or typed multi-clip batches. Existing panel UI and control flow were preserved.
+
+## 35. Remaining Phase 0 blockers identified by source audit
+
+Phase 0 remains In Progress. The remaining known UI-to-legacy paths are:
+
+1. Enter Captions voiceover generation still invokes the legacy session directly.
+2. Transcript recognition and pause removal still use the legacy session/edit facade.
+3. Custom Cutout still invokes legacy smart-stroke/background operations and one transitional command path.
+4. Video Quality still submits a combined raw command payload.
+5. The restricted LegacyEditorOperations facade and transitional raw-command bridge must be reduced to zero UI call sites, while remaining platform/editor preview and export wiring is completed and reviewed.
+
+No build, test, APK execution, device validation, benchmark, or CI was run. Those remain deferred to Phase 11.

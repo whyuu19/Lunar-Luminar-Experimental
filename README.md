@@ -797,3 +797,7 @@ Basic Transform now dispatches typed clip-property and keyframe updates. Graph e
 ### Phase 0 progress — speed and caption bulk mutations
 
 Clip speed and speed-curve presets now use typed EditorMutation variants, preserving the original legacy operation semantics and gesture grouping. Applying a caption style across multiple captions now uses the existing typed multi-clip property batch contract, with each caption's own text content retained. These editor-panel paths no longer construct raw command envelopes in Compose.
+
+### Phase 0 progress — asynchronous feature and bulk-panel migration
+
+The editor coordinator now owns the active paths for background removal, speech generation, auto captions/lyrics, body effects, voice isolation, motion blur, and enhancement. The associated panels consume UI-neutral progress/completion/failure callbacks and request cancellation through the ViewModel/coordinator. Beats panel session guarding now reads coordinator state. Manual caption entry and transcript range cutting use typed mutations. The remaining known legacy UI paths are Enter Captions voiceover generation, Transcript recognition and pause removal, Custom Cutout stroke/background processing, and Video Quality's combined raw command batch. The transitional panel facade/raw command bridge remains until these and the remaining preview/editor wiring are resolved.
