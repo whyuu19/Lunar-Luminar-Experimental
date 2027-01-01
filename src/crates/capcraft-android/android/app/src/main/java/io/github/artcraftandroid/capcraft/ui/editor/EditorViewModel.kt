@@ -833,6 +833,24 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (updates.isNotEmpty()) dispatchMutation(EditorMutation.SetClipKeyframes(updates))
     }
 
+    /** Keeps the animation preset's key cleanup, generated keys, effect state and metadata atomic. */
+    fun applyClipAnimation(
+        clipId: String,
+        keyframes: List<ClipKeyframeUpdate>,
+        clipProperties: JSONObject?,
+        timelineExtraKey: String,
+        timelineExtraValue: JSONObject?,
+    ) {
+        dispatchMutation(EditorMutation.ApplyClipAnimation(
+            clipId = clipId,
+            clearKeyProperties = listOf("opacity", "scale", "offsetX", "offsetY", "rotation"),
+            keyframes = keyframes,
+            clipProperties = clipProperties?.toEditorObjectValue(),
+            timelineExtraKey = timelineExtraKey,
+            timelineExtraValue = timelineExtraValue?.toEditorValue() ?: EditorValue.NullValue,
+        ))
+    }
+
     /** Common panel actions now dispatch typed application mutations rather than legacy edit lambdas. */
     fun deleteClips(clipIds: List<String>) {
         if (clipIds.isEmpty()) return

@@ -57,6 +57,7 @@ import io.github.artcraftandroid.capcraft.core.PackageInfo
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
+import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
 import java.io.File
 import kotlin.math.min
@@ -303,17 +304,15 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
             json.optDouble("scale", 1.0), json.optDouble("offsetX", 0.0), json.optDouble("offsetY", 0.0),
             json.optDouble("rotation", 0.0), json.optDouble("opacity", 1.0),
         )
-        val batch = JSONArray()
-        for (p in listOf("opacity", "scale", "offsetX", "offsetY", "rotation")) {
-            batch.put(JSONObject().put("op", "clearClipKeys").put("clipId", clip.id).put("property", p))
-        }
-
+        val keyframes = mutableListOf<ClipKeyframeUpdate>()
         fun lay(anim: Anim, from: Double, span: Double) {
             anim.keys(base).forEach { (property, at, value) ->
-                batch.put(
-                    JSONObject().put("op", "setClipKey").put("clipId", clip.id).put("property", property)
-                        .put("at", (from + at * span).coerceIn(0.0, 1.0)).put("value", value)
-                        .put("ease", JSONArray(listOf(0.42, 0.0, 0.58, 1.0))),
+                keyframes += ClipKeyframeUpdate(
+                    clipId = clip.id,
+                    property = property,
+                    at = (from + at * span).coerceIn(0.0, 1.0),
+                    value = value,
+                    ease = listOf(0.42, 0.0, 0.58, 1.0),
                 )
             }
         }
@@ -342,6 +341,7 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
         val words = inAnim?.name?.takeIf { it in WORD_NAMES }
         val chain = json.optJSONArray("videoEffects") ?: JSONArray()
         val hadWords = (0 until chain.length()).any { chain.getJSONObject(it).optString("id") == WORDS }
+        var clipProperties: JSONObject? = null
         if (words != null || hadWords) {
             // first on the chain, before the title's glow, shadow and curve
             val next = JSONArray()
@@ -350,7 +350,7 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
                 next.put(JSONObject().put("id", WORDS).put("params", params))
             }
             for (i in 0 until chain.length()) chain.getJSONObject(i).let { if (it.optString("id") != WORDS) next.put(it) }
-            batch.put(JSONObject().put("op", "updateClip").put("clipId", clip.id).put("patch", JSONObject().put("videoEffects", next)))
+            clipProperties = JSONObject().put("videoEffects", next)
         }
 
         val all = runCatching { vm.readTimelineExtra(ANIMATIONS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
@@ -361,8 +361,13 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
         keep("combo", comboAnim)
         keep("loop", loopAnim)
         if (mine.length() == 0) all.remove(clip.id) else all.put(clip.id, mine)
-        batch.put(JSONObject().put("op", "setTimelineExtra").put("key", ANIMATIONS).put("value", if (all.length() == 0) JSONObject.NULL else all))
-        vm.edit { applyBatch(batch.toString()) }
+        vm.applyClipAnimation(
+            clipId = clip.id,
+            keyframes = keyframes,
+            clipProperties = clipProperties,
+            timelineExtraKey = ANIMATIONS,
+            timelineExtraValue = all.takeIf { it.length() > 0 },
+        )
     }
 
     val current = when (tab) { 0 -> inAnim; 1 -> outAnim; else -> if (looping) loopAnim else comboAnim }
