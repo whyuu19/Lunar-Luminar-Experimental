@@ -50,6 +50,10 @@ interface EditorCoordinator {
     suspend fun speakText(text: String, atMicroseconds: Long, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks)
     suspend fun textToSpeech(clipId: String, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks)
     suspend fun cancelSpeech()
+    suspend fun enterCaptionsSpoken(text: String, atMicroseconds: Long, modelId: String, voiceId: Int, callbacks: EditorProcessingCallbacks)
+    suspend fun transcribe(modelId: String, callbacks: EditorTranscriptCallbacks)
+    suspend fun removeTranscriptPauses(minimumSilenceMicroseconds: Long, lines: List<TranscriptLineData>): List<TranscriptLineData>
+    suspend fun readSmartStrokes(clipId: String, callbacks: EditorProcessingCallbacks)
     suspend fun track(clipId: String, x: Double, y: Double, callbacks: EditorProcessingCallbacks)
     suspend fun cameraTrack(clipId: String, x: Double, y: Double, zoom: Double, callbacks: EditorProcessingCallbacks)
     suspend fun cancelTracking()
@@ -98,6 +102,14 @@ sealed interface EditorValue {
 }
 
 /** Typed editor mutations accepted by the application coordinator. */
+data class TranscriptLineData(val startUs: Long, val endUs: Long, val text: String)
+
+interface EditorTranscriptCallbacks {
+    fun onProgress(fraction: Float, stage: String)
+    fun onCompleted(lines: List<TranscriptLineData>)
+    fun onFailed(message: String)
+}
+
 /** UI-neutral callbacks for asynchronous editor processing operations. */
 interface EditorProcessingCallbacks {
     fun onProgress(fraction: Float, stage: String)
@@ -120,6 +132,7 @@ sealed interface EditorMutation {
     data class SetClipLoudnessMatch(val clipId: String, val enabled: Boolean) : EditorMutation
     data class EnterCaptions(val text: String, val atMicroseconds: Long) : EditorMutation
     data class CutTimelineRange(val startMicroseconds: Long, val endMicroseconds: Long) : EditorMutation
+    data class AddCutoutStroke(val clipId: String, val strokeJson: String) : EditorMutation
     data class UpdateClipPropertiesBatch(val updates: List<ClipPropertiesUpdate>) : EditorMutation
     data class SetClipKeyframes(val updates: List<ClipKeyframeUpdate>) : EditorMutation
     data class SetClipSpeed(val clipId: String, val speed: Double, val gestureId: String? = null) : EditorMutation

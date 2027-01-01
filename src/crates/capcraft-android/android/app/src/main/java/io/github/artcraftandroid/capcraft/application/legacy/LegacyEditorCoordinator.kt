@@ -11,6 +11,8 @@ import io.github.artcraftandroid.capcraft.core.setMuted as legacySetMuted
 import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceState
@@ -19,6 +21,10 @@ import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.core.SpeechListener
 import io.github.artcraftandroid.capcraft.core.TrackListener
+import io.github.artcraftandroid.capcraft.core.TranscriptLine
+import io.github.artcraftandroid.capcraft.core.TranscriptListener
+import io.github.artcraftandroid.capcraft.core.Voice
+import io.github.artcraftandroid.capcraft.core.voices
 import io.github.artcraftandroid.capcraft.core.cancelTracking as legacyCancelTracking
 import io.github.artcraftandroid.capcraft.core.cancelSpeech as legacyCancelSpeech
 import io.github.artcraftandroid.capcraft.core.cancelIsolateVoice as legacyCancelIsolateVoice
@@ -252,6 +258,12 @@ class LegacyEditorCoordinator(
                 }
                 active.cutRange(mutation.startMicroseconds, mutation.endMicroseconds)
             }
+            is EditorMutation.AddCutoutStroke -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "addCutoutStroke")
+                    .put("clipId", mutation.clipId)
+                    .put("stroke", JSONObject(mutation.strokeJson)),
+            )
             is EditorMutation.DeleteClips -> withContext(Threads.commands) {
                 require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
                 active.delete(mutation.clipIds)
@@ -745,6 +757,71 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelSpeech() {
         withContext(Threads.commands) { legacyCancelSpeech() }
+    }
+
+    override suspend fun enterCaptionsSpoken(
+        text: String,
+        atMicroseconds: Long,
+        modelId: String,
+        voiceId: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        val selectedVoice = withContext(Threads.thumbnails) {
+            voices().firstOrNull { it.id == voiceId } ?: error("The selected voice is unavailable.")
+        }
+        withContext(Threads.commands) {
+            active.enterCaptionsSpoken(text, atMicroseconds, modelId, selectedVoice, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun transcribe(modelId: String, callbacks: EditorTranscriptCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.transcript(modelId, object : TranscriptListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(lines: List<TranscriptLine>) {
+                    callbacks.onCompleted(lines.map { TranscriptLineData(it.startUs, it.endUs, it.text) })
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun removeTranscriptPauses(
+        minimumSilenceMicroseconds: Long,
+        lines: List<TranscriptLineData>,
+    ): List<TranscriptLineData> {
+        val active = legacySession ?: error("No editor session is open.")
+        val result = withContext(Threads.commands) {
+            active.removePauses(
+                minimumSilenceMicroseconds,
+                lines.map { TranscriptLine(it.startUs, it.endUs, it.text) },
+            )
+        }
+        publishLegacyTimeline(result.view)
+        return result.lines.map { TranscriptLineData(it.startUs, it.endUs, it.text) }
+    }
+
+    override suspend fun readSmartStrokes(clipId: String, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.readSmartStrokes(clipId, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
     }
 
     override suspend fun bodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks) {

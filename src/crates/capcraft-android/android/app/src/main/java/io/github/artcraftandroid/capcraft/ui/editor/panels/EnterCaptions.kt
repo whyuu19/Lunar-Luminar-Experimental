@@ -45,6 +45,7 @@ import io.github.artcraftandroid.capcraft.core.SpeechListener
 import io.github.artcraftandroid.capcraft.core.SpeechModel
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.Voice
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.core.cancelSpeech
 import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
 import io.github.artcraftandroid.capcraft.core.voiceModels
@@ -103,10 +104,35 @@ fun EnterCaptionsPage(vm: EditorViewModel) {
             if (voice == null) voice = voiceList.firstOrNull()?.id
         }
     }
-    DisposableEffect(Unit) { onDispose { if (busy != null) runCatching { cancelSpeech() } } }
+    DisposableEffect(Unit) { onDispose { if (busy != null) vm.cancelSpeech() } }
+
+    val processingCallbacks = remember {
+        object : EditorProcessingCallbacks {
+            override fun onProgress(fraction: Float, stage: String) {
+                scope.launch(Dispatchers.Main) {
+                    val label = when (stage) {
+                        "download" -> "Downloading the voice"
+                        "unpack" -> "Unpacking"
+                        "load" -> "Loading the voice"
+                        else -> "Reading aloud"
+                    }
+                    busy = label to fraction
+                }
+            }
+            override fun onCompleted() {
+                scope.launch(Dispatchers.Main) {
+                    busy = null
+                    vm.panel = null
+                    vm.message = "Captions added"
+                }
+            }
+            override fun onFailed(message: String) {
+                scope.launch(Dispatchers.Main) { busy = null; vm.message = message }
+            }
+        }
+    }
 
     fun make() {
-        val s = vm.session ?: return
         val at = vm.playhead
         val m = model
         val v = voice
@@ -117,10 +143,7 @@ fun EnterCaptionsPage(vm: EditorViewModel) {
             return
         }
         busy = "Reading aloud" to 0f
-        scope.launch(Threads.commands) {
-            runCatching { s.enterCaptionsSpoken(words, at, m.id, v, listener(scope, vm, { busy = it }, { refresh++; if (afterDownload) { afterDownload = false } })) }
-                .onFailure { e -> launch(Dispatchers.Main) { busy = null; vm.message = e.userMessage } }
-        }
+        vm.enterCaptionsSpoken(words, at, m.id, v, processingCallbacks)
     }
 
     androidx.compose.ui.window.Dialog(
@@ -238,7 +261,7 @@ fun EnterCaptionsPage(vm: EditorViewModel) {
                     Spacer(Modifier.height(6.dp))
                     LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = Palette.Accent, trackColor = Palette.Disabled)
                     Spacer(Modifier.height(10.dp))
-                    Text("Cancel", style = Type.BodyStrong, modifier = Modifier.clickable { runCatching { cancelSpeech() }; busy = null; afterDownload = false })
+                    Text("Cancel", style = Type.BodyStrong, modifier = Modifier.clickable { vm.cancelSpeech(); busy = null; afterDownload = false })
                 }
                 Spacer(Modifier.height(16.dp))
             }

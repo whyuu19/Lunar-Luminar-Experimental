@@ -23,6 +23,8 @@ import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresent
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
 import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
 import io.github.artcraftandroid.capcraft.LunarLuminarApplication
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
@@ -253,6 +255,47 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     fun cancelSpeech() {
         viewModelScope.launch { runCatching { editorCoordinator.cancelSpeech() }.onFailure { fail(it) } }
+    }
+
+    fun enterCaptionsSpoken(text: String, atMicroseconds: Long, modelId: String, voiceId: Int, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.enterCaptionsSpoken(text, atMicroseconds, modelId, voiceId, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not create voiced captions") }
+        }
+    }
+
+    fun transcribe(modelId: String, callbacks: EditorTranscriptCallbacks) {
+        viewModelScope.launch {
+            runCatching {
+                editorCoordinator.transcribe(modelId, object : EditorTranscriptCallbacks {
+                    override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                    override fun onCompleted(lines: List<TranscriptLineData>) {
+                        transcript = lines
+                        callbacks.onCompleted(lines)
+                    }
+                    override fun onFailed(message: String) = callbacks.onFailed(message)
+                })
+            }.onFailure { callbacks.onFailed(it.message ?: "Could not transcribe the audio") }
+        }
+    }
+
+    fun removeTranscriptPauses(minimumSilenceMicroseconds: Long, lines: List<TranscriptLineData>) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.removeTranscriptPauses(minimumSilenceMicroseconds, lines) }
+                .onSuccess { transcript = it; timeline = editorCoordinator.legacyTimeline; scheduleSave() }
+                .onFailure { fail(it) }
+        }
+    }
+
+    fun readSmartStrokes(clipId: String, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.readSmartStrokes(clipId, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not read the brush stroke") }
+        }
+    }
+
+    fun addCutoutStroke(clipId: String, stroke: JSONObject) {
+        dispatchMutation(EditorMutation.AddCutoutStroke(clipId, stroke.toString()))
     }
 
     fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
@@ -1260,7 +1303,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     var recording by mutableStateOf(false)
 
     /** The transcript heard for this project, kept while it is open; null until one is made. */
-    var transcript: List<io.github.artcraftandroid.capcraft.core.TranscriptLine>? by mutableStateOf(null)
+    var transcript: List<TranscriptLineData>? by mutableStateOf(null)
 
     /** Silences the timeline's sound (while recording a voice-over). */
     fun setMuted(muted: Boolean) {
