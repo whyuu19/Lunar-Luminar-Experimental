@@ -83,7 +83,7 @@ private fun multiTools(vm: EditorViewModel): List<Tool> {
         },
         divider("d-multi"),
         Tool("delete", "Delete", LucideIcons.Trash2, enabled = chosen.isNotEmpty()) {
-            vm.edit { delete(chosen.toList()) }
+            vm.deleteClips(chosen.toList())
             vm.chosen = null
         },
         Tool("deselect", if (chosen.isEmpty()) "Deselect all" else "Deselect all (${chosen.size})", LucideIcons.SquareCheckBig) { vm.chosen = null },
@@ -359,13 +359,13 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
     val inside = vm.playhead > clip.startUs + 30_000 && vm.playhead < clip.startUs + clip.durationUs - 30_000
     // always offered, as the reference does; at a clip's very edge there is nothing to cut
     val split = Tool("split", "Split", LucideIcons.SquareSplitHorizontal) {
-        if (inside) vm.edit { split(listOf(clip.id), vm.playhead) } else vm.message = "Move the playhead inside the clip to split it"
+        if (inside) vm.splitClips(listOf(clip.id), vm.playhead) else vm.message = "Move the playhead inside the clip to split it"
     }
     val delete = Tool("delete", "Delete", LucideIcons.Trash) {
-        vm.edit { delete(listOf(clip.id)) }
+        vm.deleteClips(listOf(clip.id))
         vm.select(null)
     }
-    val duplicate = Tool("duplicate", "Duplicate", LucideIcons.Copy) { vm.edit(select = { it.createdId.ifEmpty { null } }) { duplicate(clip.id) } }
+    val duplicate = Tool("duplicate", "Duplicate", LucideIcons.Copy) { vm.duplicateClip(clip.id) }
     // the curve between keyframes needs two of them
     val graphs = Tool("graphs", "Graphs", LucideIcons.Spline, enabled = clip.keysUs.distinct().size >= 2) { vm.panel = Panel.Graphs }
     val layer = Tool("layer", "Layers", LucideIcons.Layers) { vm.panel = Panel.Layer }

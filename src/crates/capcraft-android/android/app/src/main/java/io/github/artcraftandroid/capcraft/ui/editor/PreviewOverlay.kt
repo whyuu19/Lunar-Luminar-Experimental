@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 
 
 import io.github.artcraftandroid.capcraft.ui.Palette
+import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
 import kotlin.math.abs
@@ -103,21 +104,16 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
         val clip = vm.timelineClip(next.clipId)
         if (clip != null && clip.keysUs.isNotEmpty()) {
             val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-            val batch = org.json.JSONArray()
-            for ((property, value) in listOf(
-                "offsetX" to next.offsetX, "offsetY" to next.offsetY,
-                "scale" to next.scale, "rotation" to normalise(next.rotation),
-            )) {
-                batch.put(
-                    JSONObject().put("op", "setClipKey").put("clipId", next.clipId).put("property", property)
-                        .put("at", at).put("value", value),
-                )
-            }
-            vm.command(JSONObject().put("op", "batch").put("commands", batch), gesture = "preview-transform")
+            vm.setClipKeyframes(listOf(
+                ClipKeyframeUpdate(next.clipId, "offsetX", at, next.offsetX),
+                ClipKeyframeUpdate(next.clipId, "offsetY", at, next.offsetY),
+                ClipKeyframeUpdate(next.clipId, "scale", at, next.scale),
+                ClipKeyframeUpdate(next.clipId, "rotation", at, normalise(next.rotation)),
+            ), gestureId = "preview-transform")
         } else {
-            vm.command(
-                JSONObject().put("op", "setClipTransform").put("clipId", next.clipId)
-                    .put("offsetX", next.offsetX).put("offsetY", next.offsetY)
+            vm.patch(
+                next.clipId,
+                JSONObject().put("offsetX", next.offsetX).put("offsetY", next.offsetY)
                     .put("scale", next.scale).put("rotation", normalise(next.rotation)),
                 gesture = "preview-transform",
             )
@@ -183,11 +179,11 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                             val text = vm.clip(id)?.kind == "text"
                             when (button) {
                                 0 -> {
-                                    vm.edit { delete(listOf(id)) }
+                                    vm.deleteClips(listOf(id))
                                     vm.select(null)
                                 }
                                 1 -> if (text) vm.panel = Panel.Text(id) else if (sticker(vm, id)) vm.panel = Panel.Animation
-                                3 -> vm.edit(select = { it.createdId.ifEmpty { null } }) { duplicate(id) }
+                                3 -> vm.duplicateClip(id)
                             }
                         }
                         return@awaitEachGesture

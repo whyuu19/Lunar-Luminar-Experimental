@@ -561,7 +561,7 @@ private fun PlayBar(vm: EditorViewModel) {
                 val onKey = sel.keysUs.any { kotlin.math.abs(sel.startUs + it - vm.playhead) <= 34_000 }
                 val inside = vm.playhead >= sel.startUs && vm.playhead <= sel.startUs + sel.durationUs
                 Box(
-                    Modifier.size(36.dp).clickable(enabled = inside) { vm.stop(); vm.edit { toggleKeyframe(sel.id, vm.playhead) } },
+                    Modifier.size(36.dp).clickable(enabled = inside) { vm.stop(); vm.toggleClipKeyframe(sel.id, vm.playhead) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Glyph(

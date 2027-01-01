@@ -141,7 +141,13 @@ sealed interface EditorMutation {
         val gestureId: String? = null,
     ) : EditorMutation
     data class UpdateClipPropertiesBatch(val updates: List<ClipPropertiesUpdate>) : EditorMutation
-    data class SetClipKeyframes(val updates: List<ClipKeyframeUpdate>) : EditorMutation
+    data class SetClipKeyframes(val updates: List<ClipKeyframeUpdate>, val gestureId: String? = null) : EditorMutation
+    data class SplitClips(val clipIds: List<String>, val atMicroseconds: Long) : EditorMutation
+    data class DuplicateClip(val clipId: String) : EditorMutation
+    data class TrimClip(val clipId: String, val leadingEdge: Boolean, val deltaMicroseconds: Long) : EditorMutation
+    data class ReorderMainClip(val clipId: String, val targetIndex: Int) : EditorMutation
+    data class MoveClip(val clipId: String, val trackId: String, val startMicroseconds: Long) : EditorMutation
+    data class ToggleClipKeyframe(val clipId: String, val atMicroseconds: Long) : EditorMutation
     data class SetClipSpeed(val clipId: String, val speed: Double, val gestureId: String? = null) : EditorMutation
     data class SetClipSpeedCurve(val clipId: String, val curve: EditorValue) : EditorMutation
     data class ApplyClipAnimation(

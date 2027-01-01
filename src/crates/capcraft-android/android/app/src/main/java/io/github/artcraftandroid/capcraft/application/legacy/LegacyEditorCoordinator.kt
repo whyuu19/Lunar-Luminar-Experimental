@@ -181,6 +181,26 @@ class LegacyEditorCoordinator(
                 }
                 active.applyBatch(batch.toString())
             }
+            is EditorMutation.SplitClips -> withContext(Threads.commands) {
+                require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to split." }
+                active.split(mutation.clipIds, mutation.atMicroseconds)
+            }
+            is EditorMutation.DuplicateClip -> withContext(Threads.commands) {
+                active.duplicate(mutation.clipId)
+            }
+            is EditorMutation.TrimClip -> withContext(Threads.commands) {
+                active.trim(mutation.clipId, mutation.leadingEdge, mutation.deltaMicroseconds)
+            }
+            is EditorMutation.ReorderMainClip -> withContext(Threads.commands) {
+                require(mutation.targetIndex >= 0) { "The target main-track position is invalid." }
+                active.reorderMain(mutation.clipId, mutation.targetIndex.toUInt())
+            }
+            is EditorMutation.MoveClip -> withContext(Threads.commands) {
+                active.moveClip(mutation.clipId, mutation.trackId, mutation.startMicroseconds)
+            }
+            is EditorMutation.ToggleClipKeyframe -> withContext(Threads.commands) {
+                active.toggleKeyframe(mutation.clipId, mutation.atMicroseconds)
+            }
             is EditorMutation.SetClipKeyframes -> withContext(Threads.commands) {
                 require(mutation.updates.isNotEmpty()) { "At least one keyframe update is required." }
                 val batch = JSONArray()
@@ -193,7 +213,7 @@ class LegacyEditorCoordinator(
                     update.ease?.let { command.put("ease", JSONArray(it)) }
                     batch.put(command)
                 }
-                active.applyBatch(batch.toString())
+                active.apply(batch.toString(), mutation.gestureId)
             }
             is EditorMutation.SetClipSpeed -> applyLegacyPayload(
                 active,

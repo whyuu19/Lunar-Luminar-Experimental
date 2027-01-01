@@ -988,8 +988,32 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Applies a group of frame-accurate keyframe updates through the application command boundary. */
-    fun setClipKeyframes(updates: List<ClipKeyframeUpdate>) {
-        if (updates.isNotEmpty()) dispatchMutation(EditorMutation.SetClipKeyframes(updates))
+    fun setClipKeyframes(updates: List<ClipKeyframeUpdate>, gestureId: String? = null) {
+        if (updates.isNotEmpty()) dispatchMutation(EditorMutation.SetClipKeyframes(updates, gestureId))
+    }
+
+    fun splitClips(clipIds: List<String>, atMicroseconds: Long) {
+        if (clipIds.isNotEmpty()) dispatchMutation(EditorMutation.SplitClips(clipIds, atMicroseconds))
+    }
+
+    fun duplicateClip(clipId: String) {
+        dispatchMutation(EditorMutation.DuplicateClip(clipId)) { updated -> selected = updated.createdId.ifEmpty { null } }
+    }
+
+    fun trimClip(clipId: String, leadingEdge: Boolean, deltaMicroseconds: Long) {
+        dispatchMutation(EditorMutation.TrimClip(clipId, leadingEdge, deltaMicroseconds))
+    }
+
+    fun reorderMainClip(clipId: String, targetIndex: Int) {
+        dispatchMutation(EditorMutation.ReorderMainClip(clipId, targetIndex))
+    }
+
+    fun moveClip(clipId: String, trackId: String, startMicroseconds: Long) {
+        dispatchMutation(EditorMutation.MoveClip(clipId, trackId, startMicroseconds)) { selected = clipId }
+    }
+
+    fun toggleClipKeyframe(clipId: String, atMicroseconds: Long) {
+        dispatchMutation(EditorMutation.ToggleClipKeyframe(clipId, atMicroseconds))
     }
 
     /** Keeps the animation preset's key cleanup, generated keys, effect state and metadata atomic. */
