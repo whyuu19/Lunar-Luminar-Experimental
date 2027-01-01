@@ -261,8 +261,8 @@ class LegacyEditorCoordinator(
     /**
      * One application-owned boundary for all typed EditorMutation requests.
      *
-     * The wrapped legacy switch remains the temporary execution backend; it is not moved into the
-     * domain layer and its native history semantics are unchanged.
+     * The wrapped legacy switch remains the temporary command executor. Complete native project
+     * snapshots are committed to ProjectWorkspace, which owns the only user-facing Undo/Redo stack.
      */
     private suspend fun applyMutation(mutation: EditorMutation) {
         val active = legacySession ?: error("No editor session is open.")
