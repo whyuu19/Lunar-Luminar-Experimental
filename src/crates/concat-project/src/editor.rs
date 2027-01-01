@@ -238,6 +238,21 @@ impl Editor {
         &self.project
     }
 
+    /// Replaces the live project from an application-owned full-state history snapshot.
+    ///
+    /// This deliberately resets native undo/redo: after the application takes history ownership,
+    /// the canonical workspace is the only history authority. Re-adopt every identity before the
+    /// next command so generated IDs cannot collide with the restored document.
+    pub fn replace_project(&mut self, project: Project) {
+        let mut mint = IdMint::default();
+        mint.adopt_project(&project);
+        self.project = project;
+        self.mint = mint;
+        self.undo.clear();
+        self.redo.clear();
+        self.recorded = 0;
+    }
+
     /// The project, writable around the undo stack: for tests that need a
     /// state no command makes any more, such as the stacked clips an older
     /// document can hold.
