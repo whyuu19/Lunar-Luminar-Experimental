@@ -226,3 +226,16 @@ The active typed mutation path now records more precise success evidence instead
 - Track mute, audio reattachment, clip rotation, and cutout-stroke mutations now emit applied target-state records through the transaction side-effect callback.
 
 These are observed operation/identity receipts, not complete project snapshots or rollback guarantees. The current `TimelineView` still does not expose every resource mutation, and compound failure paths can retain unknown status where the native backend does not expose enough evidence. Canonical history remains a partially aligned shadow; native Undo/Redo remains authoritative. Phase 2 is still **IN PROGRESS**. No build, test, Gradle, APK, benchmark, device check, or CI run was performed; executable verification remains deferred to Phase 11.
+
+
+## Revalidation — canonical full-project history and serialized async publication (2027-01-02)
+
+This section supersedes the earlier Phase 2 audit statements that native `MobileSession` history remained the user-facing Undo/Redo authority.
+
+- `MobileSession.project_snapshot()` now captures the immutable timeline projection and complete native project document under one native session lock. The opaque document includes project-level name metadata and is retained in the canonical `ProjectSnapshot` properties for lossless restore.
+- The canonical `ProjectWorkspace` is the user-facing Undo/Redo authority. Each typed mutation, direct project/resource mutation, and accepted async completion records a full native project snapshot. Native undo/redo history is cleared after canonical snapshots are committed; Undo/Redo restores the stored native project snapshot and records the history action through the same transaction boundary.
+- Consecutive updates with the same unique pointer/slider gesture ID coalesce into one canonical history frame when revision-contiguous. The UI dispatch queue serializes begin/update/end/cancel order.
+- Async terminal callbacks reserve their registry claim before scheduling reconciliation, then publish under the same mutation mutex as synchronous editor mutations. Undo/Redo is disabled while native async work or terminal reconciliation is pending. Callback completion/failure is delivered after its transaction has been reconciled. Release drains both active and finishing requests and captures available partial state before session destruction.
+- Failed compound mutations capture the latest atomic post-state where available. Transactions preserve observed identity deltas and executor evidence while never claiming rollback that the native backend does not prove. A no-op success is recorded as `SKIPPED`; external file/resource side effects remain `APPLIED` even when the native project document is unchanged.
+
+**Remaining Phase 2 work:** complete the final source audit of every active panel/feature entrypoint and its presentation/port contract; confirm no user-facing mutation bypasses the canonical snapshot transaction boundary; finish coordinator/executor separation where native dispatch details remain; and reconcile the implementation with the full Phase 2 exit criteria. This is still a source-level implementation state, not a compilation or runtime certification. Builds, Gradle, tests, APK, benchmarks, device checks and CI remain deferred until Phase 11.
