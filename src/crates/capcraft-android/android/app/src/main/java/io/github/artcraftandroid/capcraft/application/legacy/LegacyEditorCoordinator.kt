@@ -453,6 +453,9 @@ class LegacyEditorCoordinator(
     override fun readCollage(): CollagePresentation? =
         runCatching { legacySession?.collage()?.let { CollagePresentation(it.ids, it.layout) } }.getOrNull()
 
+    override fun readProjectFonts(): List<ProjectFontPresentation> =
+        runCatching { legacySession?.projectFonts().orEmpty().map { ProjectFontPresentation(it.family, it.path) } }.getOrDefault(emptyList())
+
     override suspend fun readBackground(clipId: String?): String? {
         val active = legacySession ?: return null
         return withContext(Threads.commands) {

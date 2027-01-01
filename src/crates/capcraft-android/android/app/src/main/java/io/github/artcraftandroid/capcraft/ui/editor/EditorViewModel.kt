@@ -164,6 +164,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     fun collagePresentation(): CollagePresentation? = editorCoordinator.readCollage()
 
+    fun projectFonts(): List<ProjectFontPresentation> = editorCoordinator.readProjectFonts()
+
     fun setCanvasSize(width: Int, height: Int, reapplyCollageLayout: Boolean = false) {
         dispatchMutation(EditorMutation.SetCanvasSize(width, height, reapplyCollageLayout))
     }

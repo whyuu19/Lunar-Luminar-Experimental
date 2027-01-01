@@ -28,6 +28,7 @@ interface EditorCoordinator {
     fun readTimelineExtra(key: String): String?
     fun readCaptionCount(): Int
     fun readCollage(): CollagePresentation?
+    fun readProjectFonts(): List<ProjectFontPresentation>
     suspend fun readBackground(clipId: String?): String?
     suspend fun setLinkage(enabled: Boolean)
     suspend fun setMuted(muted: Boolean)
@@ -43,6 +44,7 @@ interface EditorCoordinator {
 
 /** Opaque request data; path interpretation belongs to the application/platform adapter. */
 data class CollagePresentation(val ids: List<String>, val layout: Int)
+data class ProjectFontPresentation(val family: String, val path: String)
 
 data class OpenEditorWorkspace(
     val projectLocation: String,

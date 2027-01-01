@@ -394,3 +394,10 @@ Added `CollagePresentation` as an application-facing read model and `EditorCoord
 `SetCanvasSize` now has an opt-in `reapplyCollageLayout` flag. PanelHost uses this typed mutation when the user changes canvas ratio; the legacy adapter sets the new canvas and reapplies the existing collage layout within the same serialized operation. Photo-frame canvas changes keep the default `false` behavior. UI layout, aspect-ratio choices, collage IDs, layout selection, and existing geometry calculations are preserved.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+### Project font query migration
+
+Added `ProjectFontPresentation(family, path)` and `EditorCoordinator.readProjectFonts()`. The legacy adapter converts its font records into the app-facing read model; TextPanels consumes `EditorViewModel.projectFonts()` and retains the existing Android Typeface loading and font cache behavior. The panel no longer reaches through the compatibility facade for font metadata.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

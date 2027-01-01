@@ -767,3 +767,6 @@ BackgroundPanel now reads either a selected clip background or the project backg
 
 
 Collage now exposes a lightweight `CollagePresentation` query, and layout selection uses a typed coordinator mutation. Canvas ratio changes can explicitly preserve and reapply the selected collage layout within the legacy adapter; the Dock and Collage panels no longer need the transitional session facade for these actions.
+
+
+The Text panel now loads project font metadata through `EditorCoordinator.readProjectFonts()` and `ProjectFontPresentation`; it no longer accesses the transitional facade for font listing. Android Typeface creation remains in the UI/platform layer, as it should.
