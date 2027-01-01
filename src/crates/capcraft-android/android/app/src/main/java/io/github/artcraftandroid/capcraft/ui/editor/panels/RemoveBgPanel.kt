@@ -306,7 +306,10 @@ private fun ChromaSlider(
             }, {
                 held = null
                 vm.endGesture()
-            }, Modifier.weight(1f))
+            }, Modifier.weight(1f), onCancel = {
+                held = null
+                vm.endGesture(cancelled = true)
+            })
         } else {
             Canvas(Modifier.weight(1f).height(32.dp)) {
                 val cy = size.height / 2

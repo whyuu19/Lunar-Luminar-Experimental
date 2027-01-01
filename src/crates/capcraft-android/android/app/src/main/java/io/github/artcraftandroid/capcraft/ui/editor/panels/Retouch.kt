@@ -96,6 +96,10 @@ private fun RetouchSlider(vm: EditorViewModel, clipId: String, label: String, ke
             held = null
             vm.endGesture()
         },
+        onCancel = {
+            held = null
+            vm.endGesture(cancelled = true)
+        },
         title = label,
     )
 }
