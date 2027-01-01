@@ -326,7 +326,8 @@ class LegacyEditorCoordinator(
                         "Only the resulting legacy timeline projection is available. Asset/resource changes, complete clip-property deltas, and native secondary effects are not fully evidenced."
                     },
                 ),
-                identities = acceptedReceipt?.toMutationIdentityDelta() ?: MutationIdentityDelta(),
+                identities = acceptedReceipt?.toMutationIdentityDelta()
+                    ?: after.toObservedMutationIdentityDelta(before),
                 sideEffects = lastCompositionMutationSideEffects.ifEmpty {
                     mutation.legacyUnverifiedSideEffects()
                 },
@@ -425,6 +426,30 @@ class LegacyEditorCoordinator(
                     "legacyEvidence" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(detail),
                 ),
             ),
+        )
+    }
+
+    /**
+     * Records exact clip identity additions/removals from the immutable native snapshots.
+     * This deliberately does not infer lineage, asset identity, or track changes.
+     */
+    private fun TimelineView.toObservedMutationIdentityDelta(before: TimelineView): MutationIdentityDelta {
+        val beforeIds = before.rows.asSequence()
+            .flatMap { it.clips.asSequence() }
+            .map { it.id }
+            .toSet()
+        val afterIds = rows.asSequence()
+            .flatMap { it.clips.asSequence() }
+            .map { it.id }
+            .toSet()
+        return MutationIdentityDelta(
+            createdClips = (afterIds - beforeIds)
+                .map { io.github.artcraftandroid.capcraft.domain.model.ClipId(it) }
+                .toSet(),
+            removedClips = (beforeIds - afterIds)
+                .map { io.github.artcraftandroid.capcraft.domain.model.ClipId(it) }
+                .toSet(),
+            evidenceLevel = MutationIdentityEvidenceLevel.PARTIAL,
         )
     }
 
