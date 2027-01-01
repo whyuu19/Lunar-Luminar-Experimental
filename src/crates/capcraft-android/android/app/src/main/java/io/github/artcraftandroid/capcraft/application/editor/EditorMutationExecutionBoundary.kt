@@ -169,14 +169,14 @@ class EditorMutationExecutionBoundary {
             complete(request, completion, onTransaction)
             return completion.value
         } catch (cancelled: CancellationException) {
-            val knownEffects = (cancelled as? MutationFailureEvidence)?.knownSideEffects.orEmpty()
+            val failureEvidence = cancelled as? MutationFailureEvidence
             onTransaction(
                 request.toUncertainTransaction(
-                    MutationOutcome.Cancelled(
+                    outcome = MutationOutcome.Cancelled(
                         cancelled.message?.takeIf(String::isNotBlank)
                             ?: "Execution was cancelled before a trusted completion receipt was available.",
                     ),
-                    knownSideEffects = knownEffects,
+                    failureEvidence = failureEvidence,
                 ),
             )
             throw cancelled
@@ -184,13 +184,13 @@ class EditorMutationExecutionBoundary {
             val detail = failure.message?.takeIf(String::isNotBlank)
                 ?: failure::class.simpleName
                 ?: "unknown execution failure"
-            val knownEffects = (failure as? MutationFailureEvidence)?.knownSideEffects.orEmpty()
+            val failureEvidence = failure as? MutationFailureEvidence
             onTransaction(
                 request.toUncertainTransaction(
-                    MutationOutcome.PartiallyApplied(
+                    outcome = MutationOutcome.PartiallyApplied(
                         "Execution failed without a verified rollback receipt: $detail",
                     ),
-                    knownSideEffects = knownEffects,
+                    failureEvidence = failureEvidence,
                 ),
             )
             throw failure
@@ -208,27 +208,34 @@ class EditorMutationExecutionBoundary {
 
     private fun EditorMutationExecutionRequest.toUncertainTransaction(
         outcome: MutationOutcome,
-        knownSideEffects: List<MutationSideEffect> = emptyList(),
+        failureEvidence: MutationFailureEvidence? = null,
     ): EditorMutationTransaction = EditorMutationTransaction(
         transactionId = transactionId,
         projectId = projectId,
         intent = intent,
         origin = origin,
         historyGroup = historyGroup,
-        revisions = revisionsBefore,
-        evidence = MutationStateEvidence.Unavailable(
+        revisions = revisionsBefore.copy(
+            nativeAfter = failureEvidence?.nativeRevisionAfter,
+            canonicalAfter = failureEvidence?.canonicalRevisionAfter,
+        ),
+        evidence = failureEvidence?.postStateEvidence ?: MutationStateEvidence.Unavailable(
             "No trusted post-state or rollback receipt was returned by the legacy executor.",
         ),
-        identities = MutationIdentityDelta(
+        identities = failureEvidence?.postIdentityDelta ?: MutationIdentityDelta(
             evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
         ),
-        sideEffects = knownSideEffects + listOf(
+        sideEffects = failureEvidence?.knownSideEffects.orEmpty() + listOf(
             MutationSideEffect(
                 kind = MutationSideEffectKind.OTHER,
                 status = MutationSideEffectStatus.UNKNOWN,
                 details = mapOf(
                     "execution" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
-                        "The backend may have applied changes before the failure or cancellation.",
+                        if (failureEvidence?.postStateEvidence != null) {
+                            "A post-failure project snapshot was captured, but rollback and the full side-effect classification remain unknown."
+                        } else {
+                            "The backend may have applied changes before the failure or cancellation."
+                        },
                     ),
                 ),
             ),
