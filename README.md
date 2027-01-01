@@ -870,3 +870,8 @@ The remaining selected-clip panels in `PanelHost` now use `selectedClipPresentat
 ### Phase 0 progress — ID-based clip commands
 
 EditorViewModel clip-edit commands now accept clip IDs instead of `ClipView` objects. Cleaner, lane movement, audio extraction/recovery, linkage, freeze, mirror, rotate, replace, and reverse operations dispatch through typed mutations using IDs. Beat-time presentation reads use `TimelineClipPresentation`; the Dock uses presentation clip IDs and the presentation playhead lookup. The remaining legacy `ClipView` use is limited to ViewModel-owned playhead/photo metadata helpers pending a richer read model. Phase 0 remains in progress.
+
+
+### Phase 0 follow-up — Dock presentation guard
+
+The Dock's collage entry condition now checks `timelinePresentation` instead of the legacy timeline view. UI-facing Dock and panel consumers in this batch no longer require `EditorViewModel.timeline` for their timeline-presence or dimensions checks.

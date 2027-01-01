@@ -588,3 +588,8 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 The editor ViewModel no longer exposes `clip(id)`, `selectedClip`, `rowOf`, or ClipView-based edit command overloads. Clip editing actions are expressed by stable clip ID and dispatched as typed `EditorMutation` values. Beat-time calculation and aggregation use `TimelineClipPresentation`. Dock call sites now pass IDs and use `mainClipPresentationAtPlayhead`; RatioPanel reads timeline dimensions from `TimelinePresentation`. The remaining legacy `ClipView` dependency is confined to ViewModel playhead/photo metadata helpers and will be removed when the presentation model carries all required media metadata.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+### Phase 0 follow-up — Dock presentation guard
+
+The Dock's collage entry condition now checks `timelinePresentation` instead of the legacy timeline view. UI-facing Dock and panel consumers in this batch no longer require `EditorViewModel.timeline` for their timeline-presence or dimensions checks.
