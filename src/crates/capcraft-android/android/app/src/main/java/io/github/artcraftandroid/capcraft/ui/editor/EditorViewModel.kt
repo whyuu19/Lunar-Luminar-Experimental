@@ -458,50 +458,34 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun importLook(uri: Uri, then: (String) -> Unit) {
         viewModelScope.launch {
             busy = "Importing"
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val app = getApplication<Application>()
-                    val name = Media.displayName(app.contentResolver, uri)
-                    if (!name.endsWith(".cube", ignoreCase = true)) throw IllegalArgumentException("Choose a .cube file")
-                    // copied under its own name, which the look takes; the engine keeps its own copy
-                    val file = java.io.File(java.io.File(app.cacheDir, "looks").apply { mkdirs() }, Media.safeName(name))
-                    app.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
-                        ?: throw IllegalStateException("Could not read the file.")
-                    try {
-                        io.github.artcraftandroid.capcraft.core.importLook(file.absolutePath)
-                    } finally {
-                        file.delete()
-                    }
-                }
-            }
+            val result = runCatching { editorCoordinator.importLookFromUri(uri) }
             busy = null
-            result.onSuccess(then).onFailure { fail(it) }
+            result.onSuccess(then).onFailure(::fail)
         }
     }
 
     /** Removes the imported look [id]; clips that use it draw without it. */
     fun removeLook(id: String, then: () -> Unit) {
         viewModelScope.launch {
-            val result = withContext(Threads.commands) { runCatching { io.github.artcraftandroid.capcraft.core.removeLook(id) } }
-            result.onSuccess { then() }.onFailure { fail(it) }
+            runCatching { editorCoordinator.removeLook(id) }
+                .onSuccess { then() }
+                .onFailure(::fail)
         }
     }
 
     /** Copies a font file into the project and adds the families it carries; [then] gets the first. */
     fun importFont(uri: Uri, then: (String) -> Unit) {
-        val s = session ?: return
         viewModelScope.launch {
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val file = Media.importUri(getApplication(), path, uri)
-                    s.addFont(file.absolutePath).first().family to s.view()
+            val result = runCatching {
+                val file = withContext(Threads.commands) { Media.importUri(getApplication(), path, uri) }
+                val family = editorCoordinator.addFontFromPath(file.absolutePath)
+                session?.let { active ->
+                    withContext(Threads.commands) { active.view() }.also { timeline = it }
+                    scheduleSave()
                 }
+                family
             }
-            result.onSuccess { (family, v) ->
-                timeline = v
-                scheduleSave()
-                then(family)
-            }.onFailure { fail(it) }
+            result.onSuccess(then).onFailure(::fail)
         }
     }
 
@@ -514,23 +498,22 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Copies picked files into the project and puts them on the main track. */
+    /** Copies picked files into the project and adds them through the typed media mutation port. */
     fun addToMain(uris: List<Uri>, atEnd: Boolean = false, after: () -> Unit = {}) {
-        val s = session ?: return
+        if (uris.isEmpty()) return
         viewModelScope.launch {
             busy = "Importing"
             val result = withContext(Threads.commands) {
-                runCatching {
-                    val ids = uris.map { uri ->
-                        val file = Media.importUri(getApplication(), path, uri)
-                        s.import(file.absolutePath).id
-                    }
-                    val at = if (atEnd) (timeline?.durationUs ?: 0L) else playhead
-                    s.addToMain(ids, at)
-                }
+                runCatching { uris.map { uri -> Media.importUri(getApplication(), path, uri).absolutePath } }
             }
-            busy = null
-            result.onSuccess { timeline = it; scheduleSave(); after() }.onFailure { fail(it) }
+            result.onSuccess { sourcePaths ->
+                val at = if (atEnd) (timeline?.durationUs ?: 0L) else playhead
+                dispatchMutation(
+                    EditorMutation.AddMediaToMain(sourcePaths, at),
+                    onApplied = { busy = null; after() },
+                    onFailed = { busy = null },
+                )
+            }.onFailure { busy = null; fail(it) }
         }
     }
 
@@ -568,24 +551,23 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Copies a picked file into the project and adds it as an overlay or as sound (a video's sound alone). */
+    /** Copies a picked file into the project and adds it as an overlay or as sound through a typed mutation. */
     fun addFile(uri: Uri, asAudio: Boolean) {
-        val s = session ?: return
         viewModelScope.launch {
             busy = "Importing"
             val result = withContext(Threads.commands) {
-                runCatching {
-                    val file = Media.importUri(getApplication(), path, uri)
-                    if (asAudio) s.addAudio(s.importSound(file.absolutePath).id, playhead)
-                    else s.addOverlay(s.import(file.absolutePath).id, playhead)
-                }
+                runCatching { Media.importUri(getApplication(), path, uri).absolutePath }
             }
-            busy = null
-            result.onSuccess { v ->
-                timeline = v
-                selected = v.createdId.ifEmpty { null }
-                scheduleSave()
-            }.onFailure { fail(it) }
+            result.onSuccess { sourcePath ->
+                val mutation = if (asAudio) EditorMutation.AddAudioFromPath(sourcePath, playhead)
+                    else EditorMutation.AddOverlayFromPath(sourcePath, playhead)
+                dispatchMutation(
+                    mutation,
+                    selectCreated = { it.createdId.ifEmpty { null } },
+                    onApplied = { busy = null },
+                    onFailed = { busy = null },
+                )
+            }.onFailure { busy = null; fail(it) }
         }
     }
 
