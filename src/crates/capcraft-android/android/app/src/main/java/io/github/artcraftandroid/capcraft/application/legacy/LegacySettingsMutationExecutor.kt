@@ -52,6 +52,7 @@ internal class LegacySettingsMutationExecutor {
                         status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
                         details = mapOf(
                             "timelineExtraKey" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(key),
+                            "timelineExtraValue" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(value.toString()),
                         ),
                     ),
                 ),
@@ -95,6 +96,7 @@ internal class LegacySettingsMutationExecutor {
                         status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
                         details = mapOf(
                             "timelineExtraKey" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(timelineExtraKey),
+                            "timelineExtraValue" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(timelineExtraValue.toString()),
                         ),
                     ),
                 ),
