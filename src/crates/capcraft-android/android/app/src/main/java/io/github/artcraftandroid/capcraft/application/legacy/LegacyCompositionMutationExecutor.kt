@@ -21,8 +21,33 @@ internal class LegacyCompositionMutationExecutor {
         readTimeline: () -> TimelineView?,
     ): TimelineView? = when (mutation) {
             is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
-                val assetIds = mutation.sourcePaths.map { active.import(it).id }
-                active.addToMain(assetIds, mutation.positionUs)
+                val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                try {
+                    val assetIds = mutation.sourcePaths.map { path ->
+                        active.import(path).id.also { assetId ->
+                            knownEffects += compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                                setOf(assetId),
+                                "media asset imported",
+                            )
+                        }
+                    }
+                    val view = active.addToMain(assetIds, mutation.positionUs)
+                    val clipIds = view.rows.firstOrNull { it.kind == RowKind.MAIN }?.clips
+                        ?.filter { it.assetId in assetIds }?.map { it.id }?.toSet().orEmpty()
+                    if (clipIds.isNotEmpty()) {
+                        knownEffects += compoundEffect(
+                            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                            clipIds,
+                            "main-track clips created",
+                        )
+                    }
+                    view
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation("AddMediaToMain", knownEffects, cancelled)
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure("AddMediaToMain", knownEffects, failure)
+                }
             }
             is EditorMutation.AddOverlayFromPath -> withContext(Threads.commands) {
                 active.addOverlay(active.import(mutation.sourcePath).id, mutation.positionUs)
@@ -117,56 +142,96 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.CreateAutoCutFromPaths -> withContext(Threads.commands) {
                 require(mutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
-                val mediaIds = mutation.sourcePaths.take(20).map { active.import(it).id }
-                var view = active.addToMain(mediaIds, 0L)
-                val mainOrder = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
-                mainOrder.forEachIndexed { index, clipId ->
-                    val clip = view.rows.asSequence().flatMap { it.clips.asSequence() }
-                        .firstOrNull { it.id == clipId } ?: return@forEachIndexed
-                    // Photos keep a 1.5 s moment; videos alternate between 2.0 s and 1.6 s.
-                    val wantedDurationUs = if (clip.kind == "image") {
-                        1_500_000L
-                    } else if (index % 2 == 0) {
-                        2_000_000L
-                    } else {
-                        1_600_000L
-                    }
-                    val spareUs = clip.durationUs - wantedDurationUs
-                    if (spareUs > 100_000L) {
-                        if (clip.kind != "image") {
-                            view = active.trim(clipId, true, spareUs / 2)
+                val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                try {
+                    val mediaIds = mutation.sourcePaths.take(20).map { path ->
+                        active.import(path).id.also { assetId ->
+                            knownEffects += compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                                setOf(assetId),
+                                "AutoCut source asset imported",
+                            )
                         }
-                        val current = view.rows.asSequence().flatMap { it.clips.asSequence() }
-                            .firstOrNull { it.id == clipId } ?: return@forEachIndexed
-                        view = active.trim(clipId, false, -(current.durationUs - wantedDurationUs))
                     }
-                }
-                val transitionIds = listOf(
-                    "concat.dissolve",
-                    "concat.zoom-transition",
-                    "capcraft.fade-white",
-                    "concat.slide",
-                    "concat.blur-dissolve",
-                    "concat.push",
-                )
-                val batch = JSONArray()
-                view.rows.first { it.kind == RowKind.MAIN }.clips.drop(1).forEachIndexed { index, clip ->
-                    batch.put(
-                        JSONObject().put("op", "updateClip")
-                            .put("clipId", clip.id)
-                            .put(
-                                "patch",
-                                JSONObject().put(
-                                    "transitionIn",
-                                    JSONObject()
-                                        .put("id", transitionIds[index % transitionIds.size])
-                                        .put("duration", 0.4),
-                                ),
-                            ),
+                    var view = active.addToMain(mediaIds, 0L)
+                    val mainOrder = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
+                    if (mainOrder.isNotEmpty()) {
+                        knownEffects += compoundEffect(
+                            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                            mainOrder.toSet(),
+                            "AutoCut main-track clips created",
+                        )
+                    }
+                    mainOrder.forEachIndexed { index, clipId ->
+                        val clip = view.rows.asSequence().flatMap { it.clips.asSequence() }
+                            .firstOrNull { it.id == clipId } ?: return@forEachIndexed
+                        // Photos keep a 1.5 s moment; videos alternate between 2.0 s and 1.6 s.
+                        val wantedDurationUs = if (clip.kind == "image") {
+                            1_500_000L
+                        } else if (index % 2 == 0) {
+                            2_000_000L
+                        } else {
+                            1_600_000L
+                        }
+                        val spareUs = clip.durationUs - wantedDurationUs
+                        if (spareUs > 100_000L) {
+                            if (clip.kind != "image") {
+                                view = active.trim(clipId, true, spareUs / 2)
+                                knownEffects += compoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                    setOf(clipId),
+                                    "AutoCut head trim applied",
+                                )
+                            }
+                            val current = view.rows.asSequence().flatMap { it.clips.asSequence() }
+                                .firstOrNull { it.id == clipId } ?: return@forEachIndexed
+                            view = active.trim(clipId, false, -(current.durationUs - wantedDurationUs))
+                            knownEffects += compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                setOf(clipId),
+                                "AutoCut tail trim applied",
+                            )
+                        }
+                    }
+                    val transitionIds = listOf(
+                        "concat.dissolve",
+                        "concat.zoom-transition",
+                        "capcraft.fade-white",
+                        "concat.slide",
+                        "concat.blur-dissolve",
+                        "concat.push",
                     )
+                    val batch = JSONArray()
+                    val transitionClipIds = view.rows.first { it.kind == RowKind.MAIN }.clips.drop(1).map { it.id }
+                    transitionClipIds.forEachIndexed { index, clipId ->
+                        batch.put(
+                            JSONObject().put("op", "updateClip")
+                                .put("clipId", clipId)
+                                .put(
+                                    "patch",
+                                    JSONObject().put(
+                                        "transitionIn",
+                                        JSONObject()
+                                            .put("id", transitionIds[index % transitionIds.size])
+                                            .put("duration", 0.4),
+                                    ),
+                                ),
+                        )
+                    }
+                    if (batch.length() > 0) {
+                        view = active.applyBatch(batch.toString())
+                        knownEffects += compoundEffect(
+                            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                            transitionClipIds.toSet(),
+                            "AutoCut transitions applied",
+                        )
+                    }
+                    view
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation("CreateAutoCutFromPaths", knownEffects, cancelled)
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure("CreateAutoCutFromPaths", knownEffects, failure)
                 }
-                if (batch.length() > 0) view = active.applyBatch(batch.toString())
-                view
             }
             is EditorMutation.AddShape -> withContext(Threads.commands) {
                 active.addShape(mutation.positionUs, mutation.styleJson, mutation.name)
@@ -222,3 +287,18 @@ private class LegacyCompoundMutationCancellation(
         initCause(cause)
     }
 }
+
+
+private fun compoundEffect(
+    kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+    affectedIds: Set<String>,
+    step: String,
+): io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect =
+    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+        kind = kind,
+        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+        affectedIds = affectedIds,
+        details = mapOf(
+            "step" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(step),
+        ),
+    )
