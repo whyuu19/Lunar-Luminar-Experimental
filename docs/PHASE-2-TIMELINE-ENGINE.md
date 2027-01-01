@@ -145,7 +145,7 @@ The accepted execution receipt is still only retained as transitional reconcilia
 ### Latest Phase 2 step — canonical receipt reconciliation
 
 Accepted native receipts for Split, Duplicate, Trim, Move, and Delete are now reconciled into the canonical timeline workspace through one revision-checked `ReplaceTimelineState` command. Existing clip and track metadata is retained by stable IDs; newly created clips inherit metadata only from explicit native source-to-result lineage. The coordinator falls back to a fresh native snapshot if reconciliation is rejected, preventing subsequent preflight normalization from using a stale mirror.
-
+The reconciliation command also requires an unchanged track identity set and unchanged track configuration, and rejects clip edits to locked tracks. 
 This creates one canonical **shadow** history entry per accepted receipt, not authoritative editor history. Native `MobileSession` continues to own physical timeline mutations and Undo/Redo. A native history step resynchronizes the mirror and clears the shadow journal, because all legacy mutation paths and gesture/batch boundaries have not yet migrated.
 
 The bridge now checks the complete before-presentation for receipt freshness. UI is unchanged. No build, test, APK, benchmark, or CI has been run; executable verification remains reserved for Phase 11.
