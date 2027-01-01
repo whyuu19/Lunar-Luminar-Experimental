@@ -426,17 +426,24 @@ private fun render(fx: SoundFx): ShortArray {
 
 /** Writes 16-bit mono PCM as a WAV file. */
 private fun writeWav(file: File, pcm: ShortArray) {
-    RandomAccessFile(file, "rw").use { f ->
-        f.setLength(0)
-        val bytes = pcm.size * 2
-        fun intLe(v: Int) = f.write(byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte()))
-        fun shortLe(v: Int) = f.write(byteArrayOf(v.toByte(), (v shr 8).toByte()))
-        f.write("RIFF".toByteArray()); intLe(36 + bytes); f.write("WAVE".toByteArray())
-        f.write("fmt ".toByteArray()); intLe(16); shortLe(1); shortLe(1); intLe(RATE); intLe(RATE * 2); shortLe(2); shortLe(16)
-        f.write("data".toByteArray()); intLe(bytes)
-        val buf = java.nio.ByteBuffer.allocate(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        pcm.forEach { buf.putShort(it) }
-        f.write(buf.array())
+    val directory = file.parentFile ?: error("The sound file has no parent directory.")
+    val temporary = File.createTempFile(".capcraft-sound-", ".part", directory)
+    try {
+        RandomAccessFile(temporary, "rw").use { f ->
+            f.setLength(0)
+            val bytes = pcm.size * 2
+            fun intLe(v: Int) = f.write(byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte()))
+            fun shortLe(v: Int) = f.write(byteArrayOf(v.toByte(), (v shr 8).toByte()))
+            f.write("RIFF".toByteArray()); intLe(36 + bytes); f.write("WAVE".toByteArray())
+            f.write("fmt ".toByteArray()); intLe(16); shortLe(1); shortLe(1); intLe(RATE); intLe(RATE * 2); shortLe(2); shortLe(16)
+            f.write("data".toByteArray()); intLe(bytes)
+            val buffer = java.nio.ByteBuffer.allocate(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            pcm.forEach { buffer.putShort(it) }
+            f.write(buffer.array())
+        }
+        check(temporary.renameTo(file)) { "Could not save the generated sound effect." }
+    } finally {
+        temporary.delete()
     }
 }
 
