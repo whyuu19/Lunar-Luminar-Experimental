@@ -240,3 +240,17 @@ Project-level resource operations now attach their returned identity details to 
 Effect package, font, still-frame analysis, and effect-preview reads were also moved behind application/ViewModel ports. UI code now consumes application presentation types rather than core package types for these surfaces. This reduces the remaining gap between the canonical project transaction and non-timeline resource operations, but it does not yet implement garbage collection or rollback of external files. Imported/generated files must remain available for redo and project reuse; their eventual retention/cleanup policy remains an explicit Phase 2 review item.
 
 No executable checks were run; the Phase 11-only verification gate remains unchanged.
+
+
+## Final Phase 2 history/transaction closeout (2027-01-02)
+
+The final implementation audit confirms the following source-level contract:
+
+1. All 50 typed EditorMutation variants route through the typed dispatcher and specialized executors.
+2. Every successful project mutation is reconciled against a complete native project snapshot and recorded in canonical ProjectWorkspace history. Failure/cancellation paths preserve observed partial state, identity deltas, and explicit UNKNOWN effects where native evidence cannot prove a result.
+3. Canonical ProjectWorkspace history is the user-facing Undo/Redo authority. Native history is cleared after canonical reconciliation and is not used as a second history authority.
+4. Gesture IDs originate at actual UI gesture boundaries, correlate through updates and terminal events, and enter the FIFO mutation queue in callback invocation order. Non-gesture direct and async operations use atomic history boundaries.
+5. Imported/generated file identities and source paths are retained in mutation receipts. External project files are intentionally retained through Undo/Redo and cleaned only with project deletion/trash lifecycle; no unsafe eager deletion is performed.
+6. Editor UI source no longer imports core/native session types or engine dispatchers. Presentation records and application ports provide package, font, media-analysis, preview, and mutation services.
+
+Phase 2 implementation is **COMPLETE at source level**. This is not a claim of successful compilation or runtime validation: builds, tests, Gradle, APK packaging, device checks, and CI remain deferred to Phase 11 by project instruction.
