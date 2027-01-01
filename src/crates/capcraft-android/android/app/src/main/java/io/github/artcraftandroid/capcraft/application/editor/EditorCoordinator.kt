@@ -70,6 +70,16 @@ sealed interface EditorMutation {
     data class ReattachAudio(val clipId: String) : EditorMutation
     data class SetClipRotation(val clipId: String, val rotationDegrees: Double) : EditorMutation
     data class SetTimelineExtra(val key: String, val value: EditorValue?) : EditorMutation
+
+    data class AddMediaToMain(val sourcePaths: List<String>, val positionUs: Long) : EditorMutation
+    data class AddOverlayFromPath(val sourcePath: String, val positionUs: Long) : EditorMutation
+    data class AddAudioFromPath(val sourcePath: String, val positionUs: Long) : EditorMutation
+    data class AddStickerFromPath(val sourcePath: String, val positionUs: Long, val durationUs: Long) : EditorMutation
+    data class ReplaceClipMedia(val clipId: String, val sourcePath: String) : EditorMutation
+    data class ReverseClip(val clipId: String) : EditorMutation
+    data class SetBackgroundImage(val clipId: String?, val sourcePath: String) : EditorMutation
+    data class SetCanvasSize(val width: Int, val height: Int) : EditorMutation
+    data class ImportCaptions(val contents: String) : EditorMutation
 }
 
 /**

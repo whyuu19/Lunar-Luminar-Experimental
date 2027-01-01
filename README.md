@@ -687,14 +687,14 @@ No build/test/CI success may be claimed before the relevant checks have actually
 - **README roadmap:** this document.
 - **Implementation roadmap:** Phase 0 is In Progress; foundational domain/timebase/engine API contracts are committed.
 - **New engine modules:** not yet implemented as a complete replacement.
-- **Legacy UI coupling:** Timeline.kt, PreviewOverlay.kt, HomeScreen.kt, ExportScreen.kt, ExportSheet.kt, EditorScreen preview, CoverEditor, and timeline thumbnails consume Lunar-owned presentation models/ports. `LegacyEditorCoordinator` owns editor lifecycle/playback/history and executes typed mutations for clip-property updates, track mute, audio reattach, clip rotation, and timeline metadata. `EditorViewModel` still borrows the transitional session for import/media/feature operations and retains a marked raw-command bridge for panels not yet migrated. Project-library, export, preview, thumbnail, and editor adapters remain temporary.
+- **Legacy UI coupling:** Timeline.kt, PreviewOverlay.kt, HomeScreen.kt, ExportScreen.kt, ExportSheet.kt, EditorScreen preview, CoverEditor, and timeline thumbnails consume Lunar-owned presentation models/ports. `LegacyEditorCoordinator` owns editor lifecycle/playback/history and executes typed common mutations plus file-backed add-to-main, overlay/audio/sticker insertion, clip replace/reverse, background image, canvas sizing, and caption import. `EditorViewModel` still borrows the transitional session for collage/AutoCut, font and caption export, and remaining panel-specific editing; a marked raw-command bridge also remains.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
 ### Phase tracking
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Architecture foundation and legacy decoupling | In Progress — Timeline, Overlay, project library, export, preview, thumbnail, editor lifecycle, and typed common mutations established; import/media/feature operations and some panel commands still use the temporary session bridge |
+| 0 | Architecture foundation and legacy decoupling | In Progress — Timeline, Overlay, project library, export, preview, thumbnail, editor lifecycle, typed common mutations, and common file-backed media workflows established; collage/AutoCut, font/caption export, and remaining panel-specific commands still use transitional session access |
 | 1 | Project Core | Planned |
 | 2 | Timeline Engine | Planned |
 | 3 | Media Engine | Planned |

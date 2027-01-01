@@ -415,7 +415,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 val k = 1920.0 / maxOf(w, h)
                 val fw = ((w * k).toInt() / 2 * 2).coerceAtLeast(2)
                 val fh = ((h * k).toInt() / 2 * 2).coerceAtLeast(2)
-                edit { setCanvas(fw.toUInt(), fh.toUInt()) }
+                dispatchMutation(EditorMutation.SetCanvasSize(fw, fh))
             }
         }
     }
@@ -548,23 +548,22 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         edit(select = { it.createdId.ifEmpty { null } }) { addShape(playhead, 3_000_000, style.toString(), name) }
     }
 
-    /** Copies picked files into the project and puts them on the main track. */
+    /** Copies picked files into the project and adds the prepared assets to the main track. */
     fun addToMain(uris: List<Uri>, atEnd: Boolean = false, after: () -> Unit = {}) {
-        val s = session ?: return
+        if (!hasSession || uris.isEmpty()) return
         viewModelScope.launch {
             busy = "Importing"
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val ids = uris.map { uri ->
-                        val file = Media.importUri(getApplication(), path, uri)
-                        s.import(file.absolutePath).id
-                    }
-                    val at = if (atEnd) (timeline?.durationUs ?: 0L) else playhead
-                    s.addToMain(ids, at)
-                }
+            val sourcePaths = withContext(Threads.commands) {
+                runCatching { uris.map { Media.importUri(getApplication(), path, it).absolutePath } }
+            }.getOrElse {
+                busy = null
+                fail(it)
+                return@launch
             }
+            val position = if (atEnd) (timeline?.durationUs ?: 0L) else playhead
+            val updated = applyMutationNow(EditorMutation.AddMediaToMain(sourcePaths, position))
             busy = null
-            result.onSuccess { timeline = it; scheduleSave(); after() }.onFailure { fail(it) }
+            if (updated != null) after()
         }
     }
 
@@ -602,24 +601,23 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Copies a picked file into the project and adds it as an overlay or as sound (a video's sound alone). */
+    /** Copies a picked file into the project and adds it as an overlay or audio clip. */
     fun addFile(uri: Uri, asAudio: Boolean) {
-        val s = session ?: return
+        if (!hasSession) return
         viewModelScope.launch {
             busy = "Importing"
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val file = Media.importUri(getApplication(), path, uri)
-                    if (asAudio) s.addAudio(s.importSound(file.absolutePath).id, playhead)
-                    else s.addOverlay(s.import(file.absolutePath).id, playhead)
-                }
+            val file = withContext(Threads.commands) {
+                runCatching { Media.importUri(getApplication(), path, uri) }
+            }.getOrElse {
+                busy = null
+                fail(it)
+                return@launch
             }
+            val mutation = if (asAudio) EditorMutation.AddAudioFromPath(file.absolutePath, playhead)
+            else EditorMutation.AddOverlayFromPath(file.absolutePath, playhead)
+            val updated = applyMutationNow(mutation)
             busy = null
-            result.onSuccess { v ->
-                timeline = v
-                selected = v.createdId.ifEmpty { null }
-                scheduleSave()
-            }.onFailure { fail(it) }
+            selected = updated?.createdId?.ifEmpty { null }
         }
     }
 
@@ -748,15 +746,25 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         )
     }
 
-    private fun dispatchMutation(mutation: EditorMutation) {
-        if (!hasSession) return
+    private suspend fun applyMutationNow(mutation: EditorMutation): TimelineView? {
+        if (!hasSession) return null
+        val result = runCatching {
+            editorCoordinator.dispatch(EditorIntent.ApplyMutation(mutation))
+            editorCoordinator.legacyTimeline
+        }
+        result.onSuccess { updated ->
+            if (updated != null) timeline = updated
+            scheduleSave()
+        }.onFailure { fail(it) }
+        return result.getOrNull()
+    }
+
+    private fun dispatchMutation(
+        mutation: EditorMutation,
+        onApplied: ((TimelineView) -> Unit)? = null,
+    ) {
         viewModelScope.launch {
-            runCatching { editorCoordinator.dispatch(EditorIntent.ApplyMutation(mutation)) }
-                .onSuccess {
-                    timeline = editorCoordinator.legacyTimeline
-                    scheduleSave()
-                }
-                .onFailure { fail(it) }
+            applyMutationNow(mutation)?.let { onApplied?.invoke(it) }
         }
     }
 
@@ -911,27 +919,27 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     fun replace(clip: ClipView, uri: Uri) {
-        val s = session ?: return
+        if (!hasSession) return
         viewModelScope.launch {
             busy = "Importing"
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val file = Media.importUri(getApplication(), path, uri)
-                    s.replaceMedia(clip.id, file.absolutePath)
-                }
+            val file = withContext(Threads.commands) {
+                runCatching { Media.importUri(getApplication(), path, uri) }
+            }.getOrElse {
+                busy = null
+                fail(it)
+                return@launch
             }
+            applyMutationNow(EditorMutation.ReplaceClipMedia(clip.id, file.absolutePath))
             busy = null
-            result.onSuccess { timeline = it; scheduleSave() }.onFailure { fail(it) }
         }
     }
 
     fun reverse(clip: ClipView) {
-        val s = session ?: return
+        if (!hasSession) return
         viewModelScope.launch {
             busy = "Reversing"
-            val result = withContext(Threads.commands) { runCatching { s.reverse(clip.id) } }
+            applyMutationNow(EditorMutation.ReverseClip(clip.id))
             busy = null
-            result.onSuccess { timeline = it; scheduleSave() }.onFailure { fail(it) }
         }
     }
 
@@ -945,42 +953,31 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         edit(select = { it.createdId.ifEmpty { null } }) { addLayer(effectId, name, playhead, durationUs) }
     }
 
-    /** A picked picture copied into the project and used as [clipId]'s background (the whole project's when null). */
+    /** Copies a picked picture and sets it as the canvas or selected clip background. */
     fun setBackgroundImage(uri: Uri, clipId: String?) {
-        val s = session ?: return
+        if (!hasSession) return
         viewModelScope.launch {
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val file = Media.importUri(getApplication(), path, uri)
-                    val json = JSONObject().put("kind", "image").put("path", file.absolutePath).toString()
-                    if (clipId != null) s.setClipBackground(clipId, json) else s.setBackground(json)
-                }
+            val file = withContext(Threads.commands) {
+                runCatching { Media.importUri(getApplication(), path, uri) }
+            }.getOrElse {
+                fail(it)
+                return@launch
             }
-            result.onSuccess { timeline = it; scheduleSave() }.onFailure { fail(it) }
+            applyMutationNow(EditorMutation.SetBackgroundImage(clipId, file.absolutePath))
         }
     }
 
-    /** A sticker picture (already in the project's media folder) placed at the playhead and selected. */
+    /** Adds a sticker picture at the playhead and selects the new clip. */
     fun addSticker(file: java.io.File) {
-        val s = session ?: return
-        viewModelScope.launch {
-            val result = withContext(Threads.commands) {
-                runCatching { s.addSticker(s.import(file.absolutePath).id, playhead, 3_000_000) }
-            }
-            result.onSuccess { v -> timeline = v; selected = v.createdId.ifEmpty { null }; scheduleSave() }
-                .onFailure { message = it.userMessage }
+        dispatchMutation(EditorMutation.AddStickerFromPath(file.absolutePath, playhead, 3_000_000L)) {
+            selected = it.createdId.ifEmpty { null }
         }
     }
 
-    /** A drawing (a frame-sized picture) placed over the video at the playhead, where it was drawn. */
+    /** Adds a frame-sized drawing as an overlay at the playhead. */
     fun addDrawing(file: java.io.File) {
-        val s = session ?: return
-        viewModelScope.launch {
-            val result = withContext(Threads.commands) {
-                runCatching { s.addOverlay(s.import(file.absolutePath).id, playhead) }
-            }
-            result.onSuccess { v -> timeline = v; selected = v.createdId.ifEmpty { null }; scheduleSave() }
-                .onFailure { message = it.userMessage }
+        dispatchMutation(EditorMutation.AddOverlayFromPath(file.absolutePath, playhead)) {
+            selected = it.createdId.ifEmpty { null }
         }
     }
 
@@ -997,16 +994,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * [atUs]; [then] gets the new clip's id once it is on the timeline.
      */
     fun addRecording(file: java.io.File, atUs: Long, then: ((String) -> Unit)? = null) {
-        val s = session ?: return
-        viewModelScope.launch {
-            val result = withContext(Threads.commands) {
-                runCatching { s.addAudio(s.importSound(file.absolutePath).id, atUs) }
-            }
-            result.onSuccess { v ->
-                timeline = v
-                scheduleSave()
-                v.createdId.takeIf { it.isNotEmpty() }?.let { then?.invoke(it) }
-            }.onFailure { fail(it) }
+        dispatchMutation(EditorMutation.AddAudioFromPath(file.absolutePath, atUs)) { updated ->
+            updated.createdId.takeIf { it.isNotEmpty() }?.let { then?.invoke(it) }
         }
     }
 
@@ -1080,23 +1069,24 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Reads a SubRip or WebVTT file and places its captions on a text row. */
+    /** Reads a SubRip or WebVTT file and delegates caption insertion to the editor coordinator. */
     fun importCaptions(uri: Uri) {
-        val s = session ?: return
+        if (!hasSession) return
         viewModelScope.launch {
-            val result = withContext(Threads.commands) {
+            val contents = withContext(Threads.commands) {
                 runCatching {
                     val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("Could not read the file.")
-                    // caption files are small; anything big is not one
                     if (bytes.size > 4 shl 20) error("That file is too big to be captions.")
-                    s.importCaptions(String(bytes, Charsets.UTF_8))
+                    String(bytes, Charsets.UTF_8)
                 }
+            }.getOrElse {
+                fail(it)
+                return@launch
             }
-            result.onSuccess { v ->
-                applyView(v)
+            if (applyMutationNow(EditorMutation.ImportCaptions(contents)) != null) {
                 message = "Captions added"
-            }.onFailure { fail(it) }
+            }
         }
     }
 

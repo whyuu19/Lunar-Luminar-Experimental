@@ -255,3 +255,14 @@ The editor application contract now defines backend-neutral `EditorValue` and `E
 The public `command(JSONObject)` remains an explicitly temporary bridge for panels whose command vocabulary has not yet been migrated. Import/media/feature operations also still use transitional session access. Phase 0 remains In Progress.
 
 Source review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 15. File-backed editor operations behind typed mutations
+
+Extended `EditorMutation` with application-level operations for adding prepared source paths to the main track, overlay/audio/sticker insertion, clip media replacement, reverse, background-image assignment, canvas resizing, and caption import.
+
+The ViewModel remains responsible for Android URI access and copying selected files into the project area. The coordinator owns importing those prepared paths into the editing session and performing the actual timeline mutations. Updated timeline presentation, selected clip IDs, busy feedback, and save scheduling continue through the existing ViewModel state surface.
+
+Remaining direct session access is now concentrated in collage/AutoCut orchestration, font import, caption export/readback, and panel-specific legacy editing blocks. Those flows are left for subsequent migration slices rather than being hidden behind a generic untyped call.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

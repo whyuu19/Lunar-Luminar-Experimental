@@ -98,35 +98,73 @@ class LegacyEditorCoordinator(
         }
     }
 
-    /** Applies typed application mutations through the temporary legacy backend adapter. */
+    /** Executes typed application operations through the temporary legacy backend adapter. */
     private suspend fun applyMutation(mutation: EditorMutation) {
-        val payload = when (mutation) {
-            is EditorMutation.UpdateClipProperties -> JSONObject()
-                .put("op", "updateClip")
-                .put("clipId", mutation.clipId)
-                .put("patch", mutation.properties.toJsonObject())
-            is EditorMutation.SetTrackMuted -> JSONObject()
-                .put("op", "setTrackFlag")
-                .put("trackId", mutation.trackId)
-                .put("flag", "muted")
-                .put("value", mutation.muted)
-            is EditorMutation.ReattachAudio -> JSONObject()
-                .put("op", "reattachAudio")
-                .put("clipId", mutation.clipId)
-            is EditorMutation.SetClipRotation -> JSONObject()
-                .put("op", "setClipTransform")
-                .put("clipId", mutation.clipId)
-                .put("rotation", mutation.rotationDegrees)
-            is EditorMutation.SetTimelineExtra -> JSONObject()
-                .put("op", "setTimelineExtra")
-                .put("key", mutation.key)
-                .put("value", mutation.value?.toJsonValue() ?: JSONObject.NULL)
-        }
-
         val active = legacySession ?: error("No editor session is open.")
-        val gestureId = (mutation as? EditorMutation.UpdateClipProperties)?.gestureId
-        val updated = withContext(Threads.commands) {
-            active.apply(payload.toString(), gestureId)
+        val updated = when (mutation) {
+            is EditorMutation.UpdateClipProperties -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "updateClip")
+                    .put("clipId", mutation.clipId)
+                    .put("patch", mutation.properties.toJsonObject()),
+                mutation.gestureId,
+            )
+            is EditorMutation.SetTrackMuted -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setTrackFlag")
+                    .put("trackId", mutation.trackId)
+                    .put("flag", "muted")
+                    .put("value", mutation.muted),
+            )
+            is EditorMutation.ReattachAudio -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "reattachAudio").put("clipId", mutation.clipId),
+            )
+            is EditorMutation.SetClipRotation -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setClipTransform")
+                    .put("clipId", mutation.clipId)
+                    .put("rotation", mutation.rotationDegrees),
+            )
+            is EditorMutation.SetTimelineExtra -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setTimelineExtra")
+                    .put("key", mutation.key)
+                    .put("value", mutation.value?.toJsonValue() ?: JSONObject.NULL),
+            )
+            is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
+                val assetIds = mutation.sourcePaths.map { active.import(it).id }
+                active.addToMain(assetIds, mutation.positionUs)
+            }
+            is EditorMutation.AddOverlayFromPath -> withContext(Threads.commands) {
+                active.addOverlay(active.import(mutation.sourcePath).id, mutation.positionUs)
+            }
+            is EditorMutation.AddAudioFromPath -> withContext(Threads.commands) {
+                active.addAudio(active.importSound(mutation.sourcePath).id, mutation.positionUs)
+            }
+            is EditorMutation.AddStickerFromPath -> withContext(Threads.commands) {
+                active.addSticker(active.import(mutation.sourcePath).id, mutation.positionUs, mutation.durationUs)
+            }
+            is EditorMutation.ReplaceClipMedia -> withContext(Threads.commands) {
+                active.replaceMedia(mutation.clipId, mutation.sourcePath)
+            }
+            is EditorMutation.ReverseClip -> withContext(Threads.commands) {
+                active.reverse(mutation.clipId)
+            }
+            is EditorMutation.SetBackgroundImage -> withContext(Threads.commands) {
+                val background = JSONObject().put("kind", "image").put("path", mutation.sourcePath).toString()
+                if (mutation.clipId != null) active.setClipBackground(mutation.clipId, background)
+                else active.setBackground(background)
+            }
+            is EditorMutation.SetCanvasSize -> withContext(Threads.commands) {
+                require(mutation.width >= 2 && mutation.height >= 2) {
+                    "Canvas dimensions must be at least 2 × 2."
+                }
+                active.setCanvas(mutation.width.toUInt(), mutation.height.toUInt())
+            }
+            is EditorMutation.ImportCaptions -> withContext(Threads.commands) {
+                active.importCaptions(mutation.contents)
+            }
         }
         legacyTimeline = updated
         mutableState.value = mutableState.value.copy(
@@ -135,6 +173,14 @@ class LegacyEditorCoordinator(
             canRedo = updated.canRedo,
             userMessage = null,
         )
+    }
+
+    private suspend fun applyLegacyPayload(
+        active: MobileSession,
+        payload: JSONObject,
+        gestureId: String? = null,
+    ): TimelineView = withContext(Threads.commands) {
+        active.apply(payload.toString(), gestureId)
     }
 
     private fun EditorValue.ObjectValue.toJsonObject(): JSONObject =
