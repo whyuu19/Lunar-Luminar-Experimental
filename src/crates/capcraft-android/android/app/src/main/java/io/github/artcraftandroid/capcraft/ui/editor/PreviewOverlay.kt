@@ -279,7 +279,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
 
 /** Whether [clipId] is a sticker: a picture on a text row. */
 private fun sticker(vm: EditorViewModel, clipId: String) =
-    vm.clip(clipId)?.kind == "image" && vm.rowOf(clipId)?.kind == io.github.artcraftandroid.capcraft.core.RowKind.TEXT
+    vm.clip(clipId)?.kind == "image" && vm.rowOf(clipId)?.kind == io.github.artcraftandroid.capcraft.ui.editor.RowKind.TEXT
 
 /** A turn within three degrees of a square one (0, 90, 180, -90) set on it, as the reference's twist catches. */
 private fun squared(d: Double): Double {
