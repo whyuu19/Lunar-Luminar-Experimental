@@ -19,6 +19,7 @@ internal class LegacyCompositionMutationExecutor {
         active: MobileSession,
         mutation: EditorMutation,
         readTimeline: () -> TimelineView?,
+        recordSideEffects: (List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>) -> Unit = {},
     ): TimelineView? = when (mutation) {
             is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
@@ -42,6 +43,7 @@ internal class LegacyCompositionMutationExecutor {
                             "main-track clips created",
                         )
                     }
+                    recordSideEffects(knownEffects.toList())
                     view
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation("AddMediaToMain", knownEffects, cancelled)
@@ -64,6 +66,7 @@ internal class LegacyCompositionMutationExecutor {
                             setOf(view.createdId),
                             "overlay clip created",
                         )
+                        recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation("AddOverlayFromPath", knownEffects, cancelled)
@@ -86,6 +89,7 @@ internal class LegacyCompositionMutationExecutor {
                             setOf(view.createdId),
                             "audio clip created",
                         )
+                        recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation("AddAudioFromPath", knownEffects, cancelled)
@@ -108,6 +112,7 @@ internal class LegacyCompositionMutationExecutor {
                             setOf(view.createdId),
                             "sticker clip created",
                         )
+                        recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation("AddStickerFromPath", knownEffects, cancelled)
@@ -117,7 +122,17 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.ReplaceClipMedia -> withContext(Threads.commands) {
                 try {
-                    active.replaceMedia(mutation.clipId, mutation.sourcePath)
+                    active.replaceMedia(mutation.clipId, mutation.sourcePath).also {
+                        recordSideEffects(
+                            listOf(
+                                uncertainCompoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                    setOf(mutation.clipId),
+                                    "native replacement completed but its asset identity and rollback state are unavailable",
+                                ),
+                            ),
+                        )
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation(
                         "ReplaceClipMedia",
@@ -146,7 +161,17 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.ReverseClip -> withContext(Threads.commands) {
                 try {
-                    active.reverse(mutation.clipId)
+                    active.reverse(mutation.clipId).also {
+                        recordSideEffects(
+                            listOf(
+                                uncertainCompoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                    setOf(mutation.clipId),
+                                    "reverse completed but the generated media identity is not exposed",
+                                ),
+                            ),
+                        )
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation(
                         "ReverseClip",
@@ -242,6 +267,7 @@ internal class LegacyCompositionMutationExecutor {
                             affectedIds = clipIds.toSet(),
                             details = mapOf("step" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("collage layout applied")),
                         )
+                        recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation("CreateCollageFromPaths", knownEffects, cancelled)
@@ -337,6 +363,7 @@ internal class LegacyCompositionMutationExecutor {
                             "AutoCut transitions applied",
                         )
                     }
+                    recordSideEffects(knownEffects.toList())
                     view
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation("CreateAutoCutFromPaths", knownEffects, cancelled)
@@ -355,7 +382,18 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
                 try {
-                    active.extractAudio(mutation.clipId)
+                    active.extractAudio(mutation.clipId).also { view ->
+                        val affected = setOf(mutation.clipId) + view.createdId.takeIf(String::isNotBlank).orEmpty()
+                        recordSideEffects(
+                            listOf(
+                                uncertainCompoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                    affected,
+                                    "audio extraction completed with the detached clip identity when available; lane/name follow-up evidence is incomplete",
+                                ),
+                            ),
+                        )
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation(
                         "ExtractAudio",
@@ -384,7 +422,17 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.FreezeClip -> withContext(Threads.commands) {
                 try {
-                    active.freeze(mutation.clipId, mutation.positionUs)
+                    active.freeze(mutation.clipId, mutation.positionUs).also {
+                        recordSideEffects(
+                            listOf(
+                                uncertainCompoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                    setOf(mutation.clipId),
+                                    "freeze completed but generated still identity is not exposed",
+                                ),
+                            ),
+                        )
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation(
                         "FreezeClip",
