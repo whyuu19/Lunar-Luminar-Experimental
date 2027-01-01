@@ -1148,7 +1148,7 @@ The phase remains open for the final source audit and an explicit external-file 
 
 ### Phase 2 — implementation closeout (2027-01-02)
 
-<badge>Complete at source level</badge>
+**Status: Complete at source level**
 
 The Phase 2 architecture and mutation migration are complete in source:
 
