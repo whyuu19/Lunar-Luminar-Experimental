@@ -607,7 +607,12 @@ internal class LegacyCompositionMutationExecutor {
                             )
                         }
                     }
-                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    val snapshotEffects = observeCompoundTimelineDelta(
+                        beforeTimeline,
+                        active,
+                        knownEffects,
+                        mediaKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                    )
                     throw LegacyCompoundMutationCancellation(
                         "ExtractAudio",
                         knownEffects + snapshotEffects,
@@ -632,7 +637,12 @@ internal class LegacyCompositionMutationExecutor {
                             )
                         }
                     }
-                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    val snapshotEffects = observeCompoundTimelineDelta(
+                        beforeTimeline,
+                        active,
+                        knownEffects,
+                        mediaKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                    )
                     throw LegacyCompoundMutationFailure(
                         "ExtractAudio",
                         knownEffects + snapshotEffects,
@@ -708,7 +718,12 @@ internal class LegacyCompositionMutationExecutor {
                             ),
                         )
                     }.orEmpty()
-                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    val snapshotEffects = observeCompoundTimelineDelta(
+                        beforeTimeline,
+                        active,
+                        knownEffects,
+                        mediaKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                    )
                     throw LegacyCompoundMutationCancellation(
                         "FreezeClip",
                         knownEffects + snapshotEffects,
@@ -733,7 +748,12 @@ internal class LegacyCompositionMutationExecutor {
                             ),
                         )
                     }.orEmpty()
-                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    val snapshotEffects = observeCompoundTimelineDelta(
+                        beforeTimeline,
+                        active,
+                        knownEffects,
+                        mediaKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                    )
                     throw LegacyCompoundMutationFailure(
                         "FreezeClip",
                         knownEffects + snapshotEffects,
@@ -849,6 +869,8 @@ private fun observeCompoundTimelineDelta(
     before: TimelineView,
     active: MobileSession,
     recordedEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    mediaKind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind =
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
 ): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
     val after = runCatching { active.view() }.getOrNull() ?: return listOf(
         uncertainCompoundEffect(
@@ -862,7 +884,24 @@ private fun observeCompoundTimelineDelta(
     val afterClipIds = after.rows.flatMap { it.clips }.map { it.id }.toSet()
     val beforeTrackIds = before.rows.map { it.id }.toSet()
     val afterTrackIds = after.rows.map { it.id }.toSet()
+    val beforeMediaIds = before.rows.flatMap { it.clips }.map { it.mediaId }.filter(String::isNotBlank).toSet()
+    val afterMediaIds = after.rows.flatMap { it.clips }.map { it.mediaId }.filter(String::isNotBlank).toSet()
+    val recordedMediaIds = recordedEffects
+        .filter {
+            it.kind == io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED ||
+                it.kind == io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED
+        }
+        .flatMap { it.affectedIds }
+        .toSet()
+    val createdMediaIds = (afterMediaIds - beforeMediaIds) - recordedMediaIds
     val effects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+    if (createdMediaIds.isNotEmpty()) {
+        effects += compoundEffect(
+            mediaKind,
+            createdMediaIds,
+            "new media asset identities were observed on timeline clips after the compound operation failed",
+        )
+    }
     val createdClips = (afterClipIds - beforeClipIds) - alreadyRecorded
     val removedClips = (beforeClipIds - afterClipIds) - alreadyRecorded
     val createdTracks = (afterTrackIds - beforeTrackIds) - alreadyRecorded
