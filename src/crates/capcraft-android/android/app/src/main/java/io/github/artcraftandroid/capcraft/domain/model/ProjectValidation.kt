@@ -98,7 +98,9 @@ object ProjectValidator {
                         val endUs = runCatching {
                             timebase.frameToMicroseconds(FramePosition(sourceEndFrame))
                         }.getOrNull()
-                        if (endUs != null && endUs > assetDuration) {
+                        if (endUs == null) {
+                            error("clip.source.range.overflow", clipPath, "Clip source time exceeds the supported range.")
+                        } else if (endUs > assetDuration) {
                             error("clip.source.range.exceeds_asset", clipPath,
                                 "Clip source range ends after the asset duration.")
                         }

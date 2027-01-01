@@ -381,11 +381,6 @@ object ProjectDocumentCodec {
             else -> throw ProjectDocumentException("'$key' must be a number.")
         }
 
-    private fun ProjectDocumentValue.ObjectValue.toIntExact(key: String): Int =
-        try { Math.toIntExact(this) } catch (error: ArithmeticException) {
-            throw ProjectDocumentException("'$key' is outside the supported integer range.", error)
-        }
-
     private fun Long.toIntExact(key: String): Int =
         try { Math.toIntExact(this) } catch (error: ArithmeticException) {
             throw ProjectDocumentException("'$key' is outside the supported integer range.", error)

@@ -69,7 +69,7 @@ object ProjectCommandProcessor {
                 is ProjectCommand.RemoveTrack -> {
                     val track = project.tracks.firstOrNull { it.id == command.trackId } ?: error("Track does not exist.")
                     require(track.clips.isEmpty()) { "A non-empty track cannot be removed." }
-                    project.copy(tracks = project.tracks.filterNot { it.id != command.trackId })
+                    project.copy(tracks = project.tracks.filterNot { it.id == command.trackId })
                 }
                 is ProjectCommand.PutAsset -> {
                     val exists = project.assets.any { it.id == command.asset.id }
