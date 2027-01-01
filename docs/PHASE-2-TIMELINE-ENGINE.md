@@ -1,6 +1,6 @@
 # Phase 2 — Timeline Engine
 
-**Status:** Core implementation complete at source level; application/UI command binding remains open  
+**Status:** Core implementation and compatibility command bridge integrated at source level; canonical backend/history ownership remains open  
 **Started:** 2027-01-01  
 **Branch:** `main`  
 **Depends on:** Phase 1 Project Core  
@@ -47,7 +47,8 @@ Path: `domain/timeline/TimelineEditor.kt`
 - Deterministic snapping to other clip starts/ends and caller-supplied targets (such as playhead/markers), with configurable frame tolerance and stable tie-breaking.
 - Overlap policies: ALLOW, REJECT (for collisions involving the edited clip), and RIPPLE_FORWARD. Ripple keeps edited anchors fixed and shifts colliding clips forward in stable order; unresolved protected-anchor conflicts are rejected.
 - Locked tracks reject mutation. Missing targets, invalid positions, duplicate IDs, and arithmetic overflow return structured failures.
-- Multi-clip operations submit one atomic `ReplaceTrackClips` command to `ProjectWorkspace`; split/ripple each create one revision and one undo/redo history entry.
+- Same-track edits submit one atomic `ReplaceTrackClips` command to `ProjectWorkspace`; split/ripple each create one revision and one undo/redo history entry.
+- Cross-track moves submit one atomic `TransferClip` command that removes the clip from its source track and inserts it into the destination track in one project revision/history entry.
 - Results include the canonical snapshot, changed clip IDs, and snapping resolution for presentation.
 
 ## 3. Canonical state and undo/redo
@@ -59,9 +60,9 @@ All successful timeline mutations are applied through `ProjectWorkspace.dispatch
 - This phase introduces no Android, Compose, coroutine, media decoder, renderer, or native pointer dependencies into the timeline domain.
 - Source-time mapping currently uses 1× frame correspondence; speed curves, reverse playback, and variable-frame-rate source indexing belong to later feature/media phases.
 - Preserved Move, Trim, Split, Duplicate, and Delete intents now enter `LegacyTimelineCommandBridge`. It reconstructs a temporary canonical frame workspace from the immutable timeline presentation and routes those intents through `TimelineEditor` before the compatibility adapter forwards them to the active legacy session.
-- Move and trim values are normalized back to the selected rational frame grid. Split, duplicate, and delete are checked against the domain timeline model before the existing backend performs the media/session mutation.
+- Move and trim values are normalized back to the selected rational frame grid. Same-track and cross-track moves both pass through `TimelineEditor`; cross-track transfer is now one atomic two-track domain command. Split, duplicate, and delete are checked against the domain timeline model before the existing backend performs the media/session mutation.
 - The existing adapter then publishes the refreshed immutable `TimelinePresentation` to Compose. No UI layout or visible design was changed.
-- **Remaining boundary:** the legacy session still performs the physical/native mutation and owns the UI-facing undo/redo history. The temporary bridge is not yet the persistent canonical workspace. Cross-track moves also remain on the compatibility path because the domain needs an atomic two-track transfer command.
+- **Remaining boundary:** the legacy session still performs the physical/native mutation and owns the UI-facing undo/redo history. The temporary bridge is not yet the persistent canonical workspace. Cross-track move semantics are now canonical and atomic, but the legacy session still applies the physical mutation until backend ownership is migrated.
 - Durable project storage remains Phase 9.
 - Executable verification remains Phase 11.
 
@@ -79,7 +80,7 @@ All successful timeline mutations are applied through `ProjectWorkspace.dispatch
 | UI undo/redo ownership | Legacy adapter pending canonical backend migration |
 | UI intent routing and visible presentation refresh | Implemented through compatibility bridge |
 | Canonical workspace as physical mutation/history owner | Open; legacy backend remains active |
-| Atomic cross-track transfer | Open; two-track domain command required |
+| Atomic cross-track transfer | Implemented at domain/bridge source level; backend still legacy |
 | Build/test/CI/device verification | Deferred to Phase 11 |
 
-No build, test, Gradle task, APK, benchmark, or CI workflow was executed. The compatibility bridge is source-integrated but not a full backend replacement; canonical undo/redo ownership, cross-track atomic transfer, and executable validation remain open.
+No build, test, Gradle task, APK, benchmark, or CI workflow was executed. The compatibility bridge is source-integrated but not a full backend replacement; canonical workspace/backend and undo/redo ownership, and executable validation remain open.
