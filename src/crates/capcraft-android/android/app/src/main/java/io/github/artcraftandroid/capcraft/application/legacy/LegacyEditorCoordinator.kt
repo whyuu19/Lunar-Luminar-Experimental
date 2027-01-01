@@ -758,6 +758,18 @@ class LegacyEditorCoordinator(
         )
     }
 
+    private fun cancelAsyncMutation(
+        request: EditorMutationExecutionRequest,
+        reason: String?,
+    ) {
+        if (activeAsyncMutationRequests.remove(request.transactionId) == null) return
+        mutationExecutionBoundary.cancel(
+            request = request,
+            reason = reason,
+            onTransaction = { lastMutationTransaction = it },
+        )
+    }
+
     /** A successful native cancel call closes matching pending transactions as cancelled. */
     private fun cancelAsyncMutations(vararg operationIds: String) {
         val accepted = operationIds.toSet()
@@ -1037,23 +1049,33 @@ class LegacyEditorCoordinator(
 
     override suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.smoothSlowMotion(clipId, enabled, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) { result?.let(::publishLegacyTimeline); callbacks.onCompleted() }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.smoothSlowMotion", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.smoothSlowMotion(clipId, enabled, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Smooth slow motion failed before completion.")
+            throw failure
         }
     }
 
     override suspend fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.removeFlicker(clipId, enabled, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) { result?.let(::publishLegacyTimeline); callbacks.onCompleted() }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.removeFlicker", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.removeFlicker(clipId, enabled, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Flicker processing failed before completion.")
+            throw failure
         }
     }
 
@@ -1065,24 +1087,36 @@ class LegacyEditorCoordinator(
     ) {
         val active = legacySession ?: error("No editor session is open.")
         require(canvasWidth >= 2 && canvasHeight >= 2)
-        withContext(Threads.commands) {
-            val current = legacyTimeline ?: active.view()
-            val canvasUpdated = if (current.width.toInt() != canvasWidth || current.height.toInt() != canvasHeight) {
-                active.setCanvas(canvasWidth.toUInt(), canvasHeight.toUInt())
-            } else {
-                current
-            }
-            active.autoReframe(clipId, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) =
-                    callbacks.onProgress(fraction, stage)
-
-                override fun onDone(result: TimelineView?) {
-                    publishLegacyTimeline(result ?: canvasUpdated)
-                    callbacks.onCompleted()
+        val request = beginAsyncMutation("editor.async.autoReframe", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                val current = legacyTimeline ?: active.view()
+                val canvasUpdated = if (current.width.toInt() != canvasWidth || current.height.toInt() != canvasHeight) {
+                    active.setCanvas(canvasWidth.toUInt(), canvasHeight.toUInt())
+                } else {
+                    current
                 }
+                active.autoReframe(clipId, object : SpeechListener {
+                    override fun onProgress(fraction: Float, stage: String) =
+                        callbacks.onProgress(fraction, stage)
 
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+                    override fun onDone(result: TimelineView?) {
+                        completeAsyncMutation(request, result ?: canvasUpdated)
+                        callbacks.onCompleted()
+                    }
+
+                    override fun onFailed(message: String) {
+                        failAsyncMutation(request, message)
+                        callbacks.onFailed(message)
+                    }
+                })
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Auto reframe failed before completion.")
+            throw failure
         }
     }
 
@@ -1108,18 +1142,17 @@ class LegacyEditorCoordinator(
     ) {
         val active = legacySession ?: error("No editor session is open.")
         require(level >= 0)
-        withContext(Threads.commands) {
-            active.stabilize(clipId, level.toUInt(), object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) =
-                    callbacks.onProgress(fraction, stage)
-
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.stabilize", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.stabilize(clipId, level.toUInt(), speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Stabilization failed before completion.")
+            throw failure
         }
     }
 
@@ -1129,15 +1162,17 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.removeBackground(clipId, enabled, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.removeBackground", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.removeBackground(clipId, enabled, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Background removal failed before completion.")
+            throw failure
         }
     }
 
@@ -1151,15 +1186,17 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.autoCaptions(modelId, replaceExisting, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.autoCaptions")
+        try {
+            withContext(Threads.commands) {
+                active.autoCaptions(modelId, replaceExisting, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Automatic captions failed before completion.")
+            throw failure
         }
     }
 
@@ -1169,15 +1206,17 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.autoLyrics(modelId, replaceExisting, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.autoLyrics")
+        try {
+            withContext(Threads.commands) {
+                active.autoLyrics(modelId, replaceExisting, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Automatic lyrics failed before completion.")
+            throw failure
         }
     }
 
@@ -1189,15 +1228,17 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.speakText(text, atMicroseconds, modelId, voiceIndex, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.speakText")
+        try {
+            withContext(Threads.commands) {
+                active.speakText(text, atMicroseconds, modelId, voiceIndex, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Speech generation failed before completion.")
+            throw failure
         }
     }
 
@@ -1208,15 +1249,17 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.textToSpeech(clipId, modelId, voiceIndex, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.textToSpeech", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.textToSpeech(clipId, modelId, voiceIndex, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Text-to-speech failed before completion.")
+            throw failure
         }
     }
 
@@ -1275,15 +1318,23 @@ class LegacyEditorCoordinator(
         val selectedVoice = withContext(Threads.thumbnails) {
             voices().firstOrNull { it.id == voiceId } ?: error("The selected voice is unavailable.")
         }
-        withContext(Threads.commands) {
-            active.enterCaptionsSpoken(text, atMicroseconds, modelId, selectedVoice, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.enterCaptionsSpoken")
+        try {
+            withContext(Threads.commands) {
+                active.enterCaptionsSpoken(
+                    text,
+                    atMicroseconds,
+                    modelId,
+                    selectedVoice,
+                    speechMutationListener(request, callbacks),
+                )
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Spoken captions failed before completion.")
+            throw failure
         }
     }
 
@@ -1321,44 +1372,50 @@ class LegacyEditorCoordinator(
 
     override suspend fun readSmartStrokes(clipId: String, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.readSmartStrokes(clipId, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.readSmartStrokes", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.readSmartStrokes(clipId, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Smart-stroke processing failed before completion.")
+            throw failure
         }
     }
 
     override suspend fun bodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.bodyEffect(clipId, kind, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
-            publishLegacyTimeline(active.view())
+        val request = beginAsyncMutation("editor.async.bodyEffect", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.bodyEffect(clipId, kind, speechMutationListener(request, callbacks))
+                publishLegacyTimeline(active.view())
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Body effect failed before completion.")
+            throw failure
         }
     }
 
     override suspend fun isolateVoice(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.isolateVoice(clipId, enabled, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.isolateVoice", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.isolateVoice(clipId, enabled, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Voice isolation failed before completion.")
+            throw failure
         }
     }
 
@@ -1375,15 +1432,20 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.motionBlur(clipId, blur.toUInt(), blend.toUInt(), direction.toUInt(), times.toUInt(), object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.motionBlur", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.motionBlur(
+                    clipId, blur.toUInt(), blend.toUInt(), direction.toUInt(), times.toUInt(),
+                    speechMutationListener(request, callbacks),
+                )
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Motion blur failed before completion.")
+            throw failure
         }
     }
 
@@ -1393,15 +1455,17 @@ class LegacyEditorCoordinator(
 
     override suspend fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.enhance(clipId, enabled, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.enhance", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.enhance(clipId, enabled, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Enhancement failed before completion.")
+            throw failure
         }
     }
 
@@ -1416,18 +1480,17 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.track(clipId, x, y, object : TrackListener {
-                override fun onProgress(fraction: Float) =
-                    callbacks.onProgress(fraction, "tracking")
-
-                override fun onDone(result: TimelineView) {
-                    publishLegacyTimeline(result)
-                    callbacks.onCompleted()
-                }
-
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.track", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.track(clipId, x, y, trackingMutationListener(request, callbacks, "tracking"))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Tracking failed before completion.")
+            throw failure
         }
     }
 
@@ -1439,18 +1502,17 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        withContext(Threads.commands) {
-            active.cameraTrack(clipId, x, y, zoom, object : TrackListener {
-                override fun onProgress(fraction: Float) =
-                    callbacks.onProgress(fraction, "camera-tracking")
-
-                override fun onDone(result: TimelineView) {
-                    publishLegacyTimeline(result)
-                    callbacks.onCompleted()
-                }
-
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        val request = beginAsyncMutation("editor.async.cameraTrack", setOf(clipId))
+        try {
+            withContext(Threads.commands) {
+                active.cameraTrack(clipId, x, y, zoom, trackingMutationListener(request, callbacks, "camera-tracking"))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelAsyncMutation(request, cancelled.message)
+            throw cancelled
+        } catch (failure: Exception) {
+            failAsyncMutation(request, failure.message ?: "Camera tracking failed before completion.")
+            throw failure
         }
     }
 
