@@ -227,6 +227,7 @@ class LegacyEditorCoordinator(
             is EditorMutation.ApplyVideoQualitySettings -> mutation.gestureId
             is EditorMutation.SetClipKeyframes -> mutation.gestureId
             is EditorMutation.SetClipSpeed -> mutation.gestureId
+            is EditorMutation.SetClipSpeedCurve -> mutation.gestureId
             is EditorMutation.SetClipTransform -> mutation.gestureId
             else -> null
         }?.takeIf(String::isNotBlank)
@@ -387,6 +388,7 @@ class LegacyEditorCoordinator(
                 JSONObject().put("op", "setClipSpeedCurve")
                     .put("clipId", normalizedMutation.clipId)
                     .put("curve", normalizedMutation.curve.toJsonValue()),
+                normalizedMutation.gestureId,
             )
             is EditorMutation.ApplyClipAnimation -> withContext(Threads.commands) {
                 val batch = JSONArray()
