@@ -94,3 +94,32 @@ The current `EditorViewModel` exposes `session: MobileSession?` and `timeline: T
 The existing `EditorCoordinator` already models many operations as `EditorMutation` cases and exposes playback, preview, import/resource, processing, and export operations. That is useful groundwork, but it is not yet a one-to-one replacement for the active ViewModel workflows. In particular, URI/file flows for drawings, recordings, sticker import, caption file save/import, beats/cleaner settings, generic compound edits, and many presentation state fields need explicit ownership and mapping before cutover. This list is a port-gap inventory, not a direction to expose the existing raw JSON/native API in the new interface.
 
 The active UI's current gesture labels and `endGesture` locations are listed above. A real transaction group ID must be created at the interaction boundary and correlated with all changes in that one drag; the labels themselves remain native compatibility keys only.
+## Revalidation — direct UI/native access map (2027-01-01)
+
+A focused re-read of the active source files confirms the precise remaining leaks and the existing ports that can replace them. This supplements (and does not contradict) the 56-function inventory above:
+
+| Active source | Current direct dependency/action | Intended application port |
+|---|---|---|
+| `EditorScreen.kt` | Constructs the legacy ViewModel; `rememberFrames` reads `vm.session` and calls native `frame`; `saveCover` reads the session and calls native frame/cover helpers. | `EditorWorkspaceServices.editor` for lifecycle/state and `PreviewCoordinator.renderFrame` / `saveCover` for frame and cover work. |
+| `EditorViewModel.kt` | Imports `MobileSession`; stores `MobileSession?` and `TimelineView?`; opens its own session; exposes `MobileSession.() -> TimelineView`; calls native playback, undo/redo, save, destroy, imports and edits. | `EditorCoordinator` intents, typed mutations, semantic feature/resource methods, and immutable presentation state. The generic lambda must be eliminated, not merely wrapped under another name. |
+| `BasicPanel.kt` | Reads `vm.session`; imports core `ClipBox` and engine `Threads`; performs `clipBoxes(playhead)` directly. | An application-owned clip-transform read model/query, with the legacy adapter as the only owner of `clipBoxes`. |
+| `PanelHost.kt` | Still passes generic session-receiver lambdas for loudness matching, canvas plus collage relayout, and transition batch updates. | Explicit typed mutations or semantic compound-operation intents with one application transaction and one defined history boundary. |
+| `CapCraftApplication.kt` | Exposes `createEditorWorkspace(projectPath)` returning editor, preview, and export ports; it preserves the existing `engine` bootstrap. | This is the configured composition root that the active screen must actually select. |
+
+### Required cutover sequence
+
+1. Create one `EditorWorkspaceServices` instance for the project and give it to one application-facing ViewModel. The coordinator is the only session owner; do not keep a second `MobileSession` in the ViewModel.
+2. Replace `TimelineView`/`ClipView`/`RowView` dependencies with sufficient immutable presentation models. Before changing call sites, compare every field consumed by Timeline, Preview, Dock, Export, and panels; the currently declared `TimelinePresentation` is not assumed to be a drop-in replacement.
+3. Move project open/close, playback, seek, undo/redo, save, and preview/cover rendering behind their existing ports first. Preserve lifecycle and user-visible behavior.
+4. Convert each `MobileSession.() -> TimelineView` use to a named application intent/mutation. Add typed contracts for compound work such as canvas+collage relayout and batch transition application; do not expose a generic native receiver lambda in the port.
+5. Move file/URI operations, beats, cleaner metadata, captions file IO, fonts/looks, recording/sticker/drawing import, and async callbacks behind explicit application APIs with visible UI feedback.
+6. Generate gesture IDs from the real drag/ruler interaction lifecycle. Map pointer begin, updates, end, cancel, disposal, and screen exit; do not reuse the display/native labels as transaction IDs.
+7. Only after every mutation and side effect produces adequate canonical deltas/receipts may canonical history become authoritative. Native packing, linked-clip follow-up, lane creation/removal, derived assets, async late callbacks, and partial failures must all be represented.
+
+### Non-negotiable safety conditions
+
+- Never run old and new project sessions concurrently against the same project directory.
+- Do not drop native Undo/Redo until every project mutation and compound gesture has a canonical history representation.
+- Do not infer a full project/asset receipt from a timeline projection.
+- Preserve the existing Compose layout and interactions during this architecture migration.
+- Do not run build, tests, Gradle, CI, APK, benchmarks, or device checks before Phase 11.
