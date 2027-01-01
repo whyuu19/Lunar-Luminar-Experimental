@@ -384,8 +384,8 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
                     }
                 },
                 onStart = { vm.beginGesture("strength") },
-                onDone = { vm.endGesture() },
-                    onCancel = { vm.endGesture(cancelled = true) },
+                onDone = { vm.endGesture("strength") },
+                    onCancel = { vm.endGesture("strength", cancelled = true) },
             )
         }
         // the clip's filter, or none, on every picture of the main track, as the reference offers
@@ -459,11 +459,11 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
                     onStart = { vm.beginGesture("effect-${knob.key}") },
                     onDone = {
                         held = null
-                        vm.endGesture()
+                        vm.endGesture("effect-${knob.key}")
                     },
                     onCancel = {
                         held = null
-                        vm.endGesture(cancelled = true)
+                        vm.endGesture("effect-${knob.key}", cancelled = true)
                     },
                     title = knob.label,
                 )
@@ -894,8 +894,8 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                     plus,
                     { values, gesture -> setKeys(PLUS, values, gesture) },
                     { vm.beginGesture(it) },
-                    { vm.endGesture() },
-                    { vm.endGesture(cancelled = true) },
+                    { vm.endGesture(it) },
+                    { vm.endGesture(it, cancelled = true) },
                 ) { sheet = null }
                 return@run
             }
@@ -904,8 +904,8 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                     adjust,
                     { values, gesture -> setKeys(ADJUST, values, gesture) },
                     { vm.beginGesture(it) },
-                    { vm.endGesture() },
-                    { vm.endGesture(cancelled = true) },
+                    { vm.endGesture(it) },
+                    { vm.endGesture(it, cancelled = true) },
                 ) { sheet = null }
                 return@run
             }
@@ -914,8 +914,8 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                     adjust,
                     { values, gesture -> setKeys(ADJUST, values, gesture) },
                     { vm.beginGesture(it) },
-                    { vm.endGesture() },
-                    { vm.endGesture(cancelled = true) },
+                    { vm.endGesture(it) },
+                    { vm.endGesture(it, cancelled = true) },
                 ) { sheet = null }
                 return@run
             }
@@ -936,8 +936,8 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                         putFound(base, v, "adjust-smart")
                     },
                     onStart = { vm.beginGesture("adjust-smart") },
-                    onDone = { vm.endGesture() },
-                    onCancel = { vm.endGesture(cancelled = true) },
+                    onDone = { vm.endGesture("adjust-smart") },
+                    onCancel = { vm.endGesture("adjust-smart", cancelled = true) },
                     modifier = narrow,
                     filled = true,
                 )
@@ -952,8 +952,8 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                     setKeys(knob.pkg, mapOf(knob.key to value.toDouble()), "adjust-${knob.key}")
                 },
                 onStart = { vm.beginGesture("adjust-${knob.key}") },
-                onDone = { vm.endGesture() },
-                    onCancel = { vm.endGesture(cancelled = true) },
+                onDone = { vm.endGesture("adjust-${knob.key}") },
+                    onCancel = { vm.endGesture("adjust-${knob.key}", cancelled = true) },
                 modifier = narrow,
                 filled = true,
             )
