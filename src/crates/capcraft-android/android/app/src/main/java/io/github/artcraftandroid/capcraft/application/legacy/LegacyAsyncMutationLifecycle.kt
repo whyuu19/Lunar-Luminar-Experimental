@@ -112,13 +112,22 @@ internal class LegacyAsyncMutationLifecycle(
             listOf(
                 MutationSideEffect(
                     kind = MutationSideEffectKind.OTHER,
-                    status = MutationSideEffectStatus.APPLIED,
+                    status = if (beforeProject == afterProject) {
+                        MutationSideEffectStatus.SKIPPED
+                    } else {
+                        MutationSideEffectStatus.APPLIED
+                    },
                     affectedIds = (
-                        identities.createdClips + identities.removedClips + identities.modifiedClips
+                        identities.createdClips + identities.removedClips + identities.modifiedClips +
+                            identities.createdAssets.map { io.github.artcraftandroid.capcraft.domain.model.ClipId(it.value) }
                     ).map { it.value }.toSet(),
                     details = mapOf(
                         "callback" to ProjectValue.StringValue(
-                            "The callback completed and its full native project state was captured.",
+                            if (beforeProject == afterProject) {
+                                "The callback completed and the full project snapshot was unchanged."
+                            } else {
+                                "The callback completed and its full native project state was captured."
+                            },
                         ),
                     ),
                 ),
