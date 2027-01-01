@@ -132,7 +132,7 @@ fun SpeedCurveEditor(vm: EditorViewModel, clip: ClipView, start: List<Pair<Doubl
                             chosen = dragging
                             if (dragging >= 0) vm.beginGesture("curve-edit")
                         },
-                        onDragEnd = { dragging = -1; vm.endGesture() },
+                        onDragEnd = { dragging = -1; vm.endGesture("curve-edit") },
                         onDragCancel = { dragging = -1; vm.endGesture() },
                     ) { change, _ ->
                         val i = dragging
