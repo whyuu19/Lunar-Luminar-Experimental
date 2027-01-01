@@ -76,6 +76,15 @@ pub struct TimelineView {
     pub created_id: String,
 }
 
+/// A consistent project-document and timeline view captured under one session lock.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MobileProjectSnapshot {
+    /// The active timeline projection from the same native revision as the document JSON.
+    pub timeline: TimelineView,
+    /// The complete native project plus document-level settings needed for exact restoration.
+    pub project_json: String,
+}
+
 /// A source clip and the exact tail ID minted when it was split.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SplitClipLineage {
@@ -522,18 +531,30 @@ impl MobileSession {
         state.names = crate::history::Names::new(&state.session);
     }
 
+    /// Captures the active timeline and complete native document under the same lock.
+    ///
+    /// This prevents a transaction from pairing a stale TimelineView with a newer project JSON
+    /// when async processing and editor mutations reach the session concurrently.
+    pub fn project_snapshot(&self) -> Result<MobileProjectSnapshot, MobileError> {
+        let state = self.lock();
+        let native = NativeProjectSnapshot {
+            project: state.session.project().clone(),
+            project_name: state.session.settings().name,
+        };
+        let project_json = serde_json::to_string(&native)
+            .map_err(|error| MobileError::Failed(format!("could not snapshot project: {error}")))?;
+        Ok(MobileProjectSnapshot {
+            timeline: Self::view_of(&state),
+            project_json,
+        })
+    }
+
     /// The complete native project model, including unplaced assets and empty tracks.
     ///
     /// The app keeps this opaque document alongside its typed ProjectSnapshot so a canonical
     /// history entry can restore every native field without reconstructing it from the timeline UI.
     pub fn project_json(&self) -> Result<String, MobileError> {
-        let state = self.lock();
-        let snapshot = NativeProjectSnapshot {
-            project: state.session.project().clone(),
-            project_name: state.session.settings().name,
-        };
-        serde_json::to_string(&snapshot)
-            .map_err(|error| MobileError::Failed(format!("could not snapshot project: {error}")))
+        self.project_snapshot().map(|snapshot| snapshot.project_json)
     }
 
     /// Restores a complete native project and its document-level name metadata from canonical history.
