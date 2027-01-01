@@ -940,15 +940,28 @@ class LegacyEditorCoordinator(
         onTransaction = ::recordMutationTransaction,
     )
 
-    private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) =
-        asyncMutationLifecycle.fail(request, message)
+    private fun captureAsyncPartialState() {
+        val active = legacySession ?: return
+        runCatching { publishLegacyTimeline(active.view()) }
+    }
 
-    private fun cancelAsyncMutation(request: EditorMutationExecutionRequest, reason: String?) =
+    private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) {
+        // Native processing may have changed clips/assets before reporting failure. Preserve the
+        // observed partial state as a canonical snapshot before closing the transaction.
+        captureAsyncPartialState()
+        asyncMutationLifecycle.fail(request, message)
+    }
+
+    private fun cancelAsyncMutation(request: EditorMutationExecutionRequest, reason: String?) {
+        captureAsyncPartialState()
         asyncMutationLifecycle.cancel(request, reason)
+    }
 
     /** A successful native cancel call closes matching pending transactions as cancelled. */
-    private fun cancelAsyncMutations(vararg operationIds: String) =
+    private fun cancelAsyncMutations(vararg operationIds: String) {
+        captureAsyncPartialState()
         asyncMutationLifecycle.cancelMatching(operationIds.toSet())
+    }
 
     private val asyncMutationListeners = LegacyAsyncMutationListeners(
         complete = ::completeAsyncMutation,
