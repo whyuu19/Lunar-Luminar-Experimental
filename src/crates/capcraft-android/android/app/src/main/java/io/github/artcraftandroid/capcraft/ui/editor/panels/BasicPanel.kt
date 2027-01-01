@@ -20,8 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
-import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
+import io.github.artcraftandroid.capcraft.core.ClipBox
+import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -40,11 +40,12 @@ import org.json.JSONObject
 fun BasicPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     var tab by remember { mutableIntStateOf(0) }
+    val session = vm.session
     val playhead = vm.playhead
     // where the clip is at the playhead, keys and all
-    val box by produceState<PreviewOverlayBoxPresentation?>(null, vm.hasSession, vm.timeline?.revision, playhead, clip.id) {
-        value = runCatching { vm.previewOverlayBoxes() }.getOrDefault(emptyList())
-            .firstOrNull { it.clipId == clip.id }
+    val box by produceState<ClipBox?>(null, session, vm.timeline?.revision, playhead, clip.id) {
+        val s = session ?: return@produceState
+        value = withContext(Threads.commands) { runCatching { s.clipBoxes(playhead) }.getOrDefault(emptyList()) }.firstOrNull { it.clipId == clip.id }
     }
     val json = remember(clip.json) { vm.clipJson(clip.id) ?: JSONObject() }
     val x = box?.offsetX ?: json.optDouble("offsetX", 0.0)
@@ -56,23 +57,28 @@ fun BasicPanel(vm: EditorViewModel) {
     fun set(property: String, value: Double, gesture: String?) {
         if (clip.keysUs.isNotEmpty()) {
             val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-            vm.setClipKeyframes(listOf(ClipKeyframeUpdate(clip.id, property, at, value)))
+            vm.command(
+                JSONObject().put("op", "setClipKey").put("clipId", clip.id).put("property", property).put("at", at).put("value", value),
+                gesture,
+            )
         } else {
-            vm.patch(clip.id, JSONObject().put(property, value), gesture)
+            vm.command(JSONObject().put("op", "setClipTransform").put("clipId", clip.id).put(property, value), gesture)
         }
     }
 
     fun reset() {
         if (clip.keysUs.isNotEmpty()) {
-            val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-            vm.setClipKeyframes(listOf(
-                ClipKeyframeUpdate(clip.id, "offsetX", at, 0.0),
-                ClipKeyframeUpdate(clip.id, "offsetY", at, 0.0),
-                ClipKeyframeUpdate(clip.id, "scale", at, 1.0),
-                ClipKeyframeUpdate(clip.id, "rotation", at, 0.0),
-            ))
+            val batch = JSONArray()
+            listOf("offsetX" to 0.0, "offsetY" to 0.0, "scale" to 1.0, "rotation" to 0.0).forEach { (p, v) ->
+                val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+                batch.put(JSONObject().put("op", "setClipKey").put("clipId", clip.id).put("property", p).put("at", at).put("value", v))
+            }
+            vm.command(JSONObject().put("op", "batch").put("commands", batch))
         } else {
-            vm.patch(clip.id, JSONObject().put("offsetX", 0.0).put("offsetY", 0.0).put("scale", 1.0).put("rotation", 0.0))
+            vm.command(
+                JSONObject().put("op", "setClipTransform").put("clipId", clip.id)
+                    .put("offsetX", 0.0).put("offsetY", 0.0).put("scale", 1.0).put("rotation", 0.0),
+            )
         }
     }
 

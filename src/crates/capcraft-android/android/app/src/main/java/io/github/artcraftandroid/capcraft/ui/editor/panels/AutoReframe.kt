@@ -29,7 +29,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.core.SpeechListener
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
@@ -50,18 +53,19 @@ fun AutoReframePanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val t = vm.timeline ?: return
     val scope = rememberCoroutineScope()
-    val current = SHAPES.indexOfFirst { (_, r) -> r.first * t.height == r.second * t.width }
+    val current = SHAPES.indexOfFirst { (_, r) -> r.first * t.height.toInt() == r.second * t.width.toInt() }
     var chosen by remember { mutableIntStateOf(if (current >= 0) current else 0) }
     var job by remember { mutableStateOf<Pair<String, Float>?>(null) }
     val listener = remember {
-        object : EditorProcessingCallbacks {
+        object : SpeechListener {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { job = (if (stage == "download") "Downloading the model" else "Finding the person") to fraction }
             }
 
-            override fun onCompleted() {
+            override fun onDone(result: TimelineView?) {
                 scope.launch(Dispatchers.Main) {
                     job = null
+                    result?.let { vm.applyView(it) }
                     vm.panel = null
                     vm.message = "Reframed"
                 }
@@ -76,12 +80,18 @@ fun AutoReframePanel(vm: EditorViewModel) {
         }
     }
     fun reframe() {
+        val s = vm.session ?: return
         if (job != null) return
         val (w, h) = SHAPES[chosen].second
         val (fw, fh) = frameFor(w, h)
         job = "Finding the person" to 0f
         vm.stop()
-        vm.autoReframe(clip.id, fw, fh, listener)
+        scope.launch(Threads.commands) {
+            runCatching {
+                if (fw != t.width.toInt() || fh != t.height.toInt()) s.setCanvas(fw.toUInt(), fh.toUInt())
+                s.autoReframe(clip.id, listener)
+            }.onFailure { e -> launch(Dispatchers.Main) { job = null; vm.message = e.userMessage } }
+        }
     }
     PanelFrame("Auto reframe", vm, height = 250.dp, titleOnTop = true) {
         Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {

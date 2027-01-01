@@ -59,8 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -522,11 +521,11 @@ private fun posToSpeed(p: Float) = exp(ln(MIN_SPEED) + p * (ln(MAX_SPEED) - ln(M
 
 @Composable
 private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
-    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val tab = if (curve) 1 else 0
     // the pitch choice sits in the bar, at the left of the title, as the reference has it; a sound's
     // speed has it at the top right instead, with no durations
-    val pitchFollows = remember(clip.id) { vm.clipJson(clip.id)?.optBoolean("preservePitch", true) == false }
+    val pitchFollows = remember(clip.json) { vm.clipJson(clip.id)?.optBoolean("preservePitch", true) == false }
     val sound = clip.kind == "audio"
     val pitch: @Composable () -> Unit = {
         Row(
@@ -565,7 +564,10 @@ private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
                     // stick to 1x and the round marks
                     for (mark in floatArrayOf(1f, 2f, 5f, 10f)) if (abs(s - mark) / mark < 0.04f) s = mark
                     speed = (s * 10).roundToInt() / 10f
-                    vm.setClipSpeed(clip.id, speed.toDouble(), gestureId = "speed")
+                    vm.command(
+                        JSONObject().put("op", "setClipSpeed").put("clipId", clip.id).put("speed", speed.toDouble()),
+                        gesture = "speed",
+                    )
                 },
                 onDone = { vm.endGesture() },
                 label = "%.1fx".format(speed),
@@ -583,8 +585,8 @@ private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
                 }
             }
         } else {
-            val current: List<Pair<Double, Double>>? = remember(clip.id) {
-                runCatching { vm.clipJson(clip.id)?.optJSONArray("speedCurve") }.getOrNull()?.let { a ->
+            val current: List<Pair<Double, Double>>? = remember(clip.json) {
+                runCatching { JSONObject(clip.json).optJSONArray("speedCurve") }.getOrNull()?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it).let { p -> p.optDouble("at") to p.optDouble("speed") } }
                 }
             }
@@ -604,7 +606,7 @@ private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
                             val curve: Any = c.points?.let { pts ->
                                 JSONArray().apply { pts.forEach { (at, s) -> put(JSONObject().put("at", at).put("speed", s)) } }
                             } ?: JSONObject.NULL
-                            vm.setClipSpeedCurve(clip.id, curve)
+                            vm.command(JSONObject().put("op", "setClipSpeedCurve").put("clipId", clip.id).put("curve", curve))
                             if (c.name == "Custom") editing = true
                         }) {
                             CurveGlyph(c.points)
@@ -708,8 +710,8 @@ private fun BlendSample(id: String) {
 /** How an overlay mixes with what is under it: the modes across, and how strongly under them. */
 @Composable
 private fun BlendPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
-    val json = remember(clip.id) { vm.clipJson(clip.id) }
+    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val json = remember(clip.json) { vm.clipJson(clip.id) }
     val current = json?.optString("blend")?.ifEmpty { "normal" } ?: "normal"
     var v by remember(clip.id) { mutableFloatStateOf(((json?.optDouble("opacity", 1.0) ?: 1.0) * 100).toFloat()) }
     PanelFrame("Splice", vm, height = 190.dp) {
@@ -733,10 +735,10 @@ private fun BlendPanel(vm: EditorViewModel) {
 
 @Composable
 private fun VolumePanel(vm: EditorViewModel) {
-    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val clip = vm.selectedClip ?: run { vm.panel = null; return }
     // the slider's middle is 100%: the left half runs to silence, the right half up to 1000%
     var at by remember(clip.id) { mutableFloatStateOf(volumeToSlider((clip.volume * 100).toFloat())) }
-    val chain = remember(clip.id) {
+    val chain = remember(clip.json) {
         vm.clipJson(clip.id)?.optJSONArray("filters")?.let { c -> (0 until c.length()).map { c.getJSONObject(it).optString("id") } }.orEmpty()
     }
 
@@ -793,7 +795,7 @@ private fun VolumePanel(vm: EditorViewModel) {
                     // every clip with sound brought to this one's loudness, or the adjustment off them all
                     SwitchRow("Loudness adjustment", "Brings the other clips' sound to this clip's loudness.", LOUDNESS in chain) {
                         val want = LOUDNESS !in chain
-                        vm.setClipLoudnessMatch(clip.id, want)
+                        vm.edit { matchLoudness(clip.id, want) }
                     }
                 }
             }
@@ -866,7 +868,7 @@ fun CheckChip(label: String, on: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun OpacityPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val start = remember(clip.id) { vm.clipJson(clip.id)?.optDouble("opacity", 1.0) ?: 1.0 }
     var v by remember(clip.id) { mutableFloatStateOf((start * 100).toFloat()) }
     PanelFrame("Opacity", vm, height = 170.dp) {
@@ -886,7 +888,7 @@ private fun OpacityPanel(vm: EditorViewModel) {
 
 @Composable
 private fun FadePanel(vm: EditorViewModel) {
-    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val json = remember(clip.id) { vm.clipJson(clip.id) }
     val max = (clip.durationUs / 2e6).toFloat().coerceAtMost(10f).coerceAtLeast(0.1f)
     var fadeIn by remember(clip.id) { mutableFloatStateOf((json?.optDouble("fadeIn", 0.0) ?: 0.0).toFloat().coerceAtMost(max)) }
@@ -932,7 +934,7 @@ fun frameFor(w: Int, h: Int): Pair<Int, Int> =
 
 @Composable
 private fun RatioPanel(vm: EditorViewModel) {
-    val t = vm.timelinePresentation ?: return
+    val t = vm.timeline ?: return
     PanelFrame("Ratio", vm, height = 180.dp) {
         Row(
             Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
@@ -953,7 +955,10 @@ private fun RatioPanel(vm: EditorViewModel) {
                 Column(
                     Modifier.padding(end = 12.dp, bottom = 14.dp).clickable {
                         // a collage is laid out again in the new frame
-                        vm.setCanvasSize(fw, fh, reapplyCollageLayout = true)
+                        vm.edit {
+                            val view = setCanvas(fw.toUInt(), fh.toUInt())
+                            collage()?.let { layCollage(view, it.ids, it.layout) } ?: view
+                        }
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -981,7 +986,7 @@ private fun RatioPanel(vm: EditorViewModel) {
 
 /** The first main-track picture's frame, or the current one. */
 private fun originalFrame(vm: EditorViewModel): Pair<Int, Int> {
-    val t = vm.timelinePresentation
+    val t = vm.timeline
     return vm.originalSize ?: ((t?.width?.toInt() ?: 1080) to (t?.height?.toInt() ?: 1920))
 }
 
@@ -991,7 +996,7 @@ private fun originalFrame(vm: EditorViewModel): Pair<Int, Int> {
 private val TRANSITION_ORDER = listOf("Basic", "Dissolve", "Slide", "Wipe", "Zoom", "Spin", "Light", "Glitch")
 
 /** A frame of a clip for a transition tile: its last when [end], else its first. */
-internal fun cutFrame(c: TimelineClipPresentation, end: Boolean): android.graphics.Bitmap? = when (c.kind) {
+internal fun cutFrame(c: io.github.artcraftandroid.capcraft.core.ClipView, end: Boolean): android.graphics.Bitmap? = when (c.kind) {
     "video" -> {
         val at = if (end) c.sourceStartUs + (c.durationUs * c.speed).toLong() - 50_000 else c.sourceStartUs
         Thumbs.still(c.path, at.coerceIn(c.sourceStartUs, maxOf(c.sourceStartUs, c.mediaDurationUs - 50_000)), 240)
@@ -1002,10 +1007,10 @@ internal fun cutFrame(c: TimelineClipPresentation, end: Boolean): android.graphi
 
 @Composable
 private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
-    val clip = vm.timelineClip(clipId) ?: run { vm.panel = null; return }
+    val clip = vm.clip(clipId) ?: run { vm.panel = null; return }
     val packages = rememberPackages("transition")
-    val json = remember(clip.id) { vm.clipJson(clip.id)?.optJSONObject("transitionIn") }
-    val main = vm.timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN }
+    val json = remember(clip.json) { vm.clipJson(clip.id)?.optJSONObject("transitionIn") }
+    val main = vm.timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN }
     val at = main?.clips?.indexOfFirst { it.id == clipId } ?: -1
     val before = main?.clips?.getOrNull(at - 1)
     val after = main?.clips?.getOrNull(at)
@@ -1042,7 +1047,9 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
     fun applyTo(id: String?, d: Float, all: Boolean) {
         val value: Any = if (id == null) JSONObject.NULL else JSONObject().put("id", id).put("duration", d.toDouble())
         val targets = if (all) main?.clips?.drop(1)?.map { it.id } ?: return else listOf(clipId)
-        vm.patchMany(targets, JSONObject().put("transitionIn", value))
+        val batch = JSONArray()
+        targets.forEach { batch.put(JSONObject().put("op", "updateClip").put("clipId", it).put("patch", JSONObject().put("transitionIn", value))) }
+        vm.edit { applyBatch(batch.toString()) }
     }
     PanelFrame("Transitions", vm, tall = !browsing, towering = browsing, titleOnTop = true, header = {
         SearchField(query, { query = it }, "Search transitions")

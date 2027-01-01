@@ -25,7 +25,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.core.SpeechListener
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.core.cancelEnhance
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
@@ -44,13 +48,16 @@ fun EnhancePanel(vm: EditorViewModel) {
     val on = remember(clip.json) { vm.clipJson(clip.id)?.optJSONObject("enhanced")?.optBoolean("on") == true }
     var job by remember { mutableStateOf<Pair<String, Float>?>(null) }
     val listener = remember {
-        object : EditorProcessingCallbacks {
+        object : SpeechListener {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { job = (if (stage == "download") "Downloading" else "Enhancing") to fraction }
             }
 
-            override fun onCompleted() {
-                scope.launch(Dispatchers.Main) { job = null }
+            override fun onDone(result: TimelineView?) {
+                scope.launch(Dispatchers.Main) {
+                    job = null
+                    if (result != null) vm.applyView(result)
+                }
             }
 
             override fun onFailed(message: String) {
@@ -62,9 +69,12 @@ fun EnhancePanel(vm: EditorViewModel) {
         }
     }
     fun set(want: Boolean) {
-        if (!vm.hasSession) return
+        val s = vm.session ?: return
         if (want) job = "Starting" to 0f
-        vm.enhance(clip.id, want, listener)
+        scope.launch(Threads.commands) {
+            runCatching { s.enhance(clip.id, want, listener) }
+                .onFailure { e -> launch(Dispatchers.Main) { job = null; vm.message = e.userMessage } }
+        }
     }
     PanelFrame("Super resolution", vm, height = 210.dp, titleOnTop = true) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -91,7 +101,7 @@ fun EnhancePanel(vm: EditorViewModel) {
                 Text(
                     "Stop",
                     style = Type.BodyStrong.copy(color = Palette.DockText),
-                    modifier = Modifier.clickable { vm.cancelEnhance(); job = null }.padding(vertical = 4.dp),
+                    modifier = Modifier.clickable { runCatching { cancelEnhance() }; job = null }.padding(vertical = 4.dp),
                 )
             } else {
                 Text(

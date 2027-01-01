@@ -36,8 +36,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
-import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
-import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.core.ClipBox
+import io.github.artcraftandroid.capcraft.core.SpeechListener
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -77,16 +80,29 @@ private val BRUSHES = listOf(
  * [CutoutBrush.reading], and the picture is drawn again when it has.
  */
 private fun readStrokes(vm: EditorViewModel, clipId: String) {
-    if (!vm.hasSession) return
+    val s = vm.session ?: return
     CutoutBrush.reading = "Reading the stroke" to 0f
-    val callbacks = object : EditorProcessingCallbacks {
+    val listener = object : SpeechListener {
         override fun onProgress(fraction: Float, stage: String) {
             CutoutBrush.reading = (if (stage == "download") "Downloading the brush model" else "Reading the stroke") to fraction
         }
-        override fun onCompleted() { CutoutBrush.reading = null }
-        override fun onFailed(message: String) { CutoutBrush.reading = null; vm.message = message }
+
+        override fun onDone(result: TimelineView?) {
+            CutoutBrush.reading = null
+            result?.let { view -> vm.viewModelScope.launch(Dispatchers.Main) { vm.applyView(view) } }
+        }
+
+        override fun onFailed(message: String) {
+            CutoutBrush.reading = null
+            vm.message = message
+        }
     }
-    vm.readSmartStrokes(clipId, callbacks)
+    vm.viewModelScope.launch(Threads.commands) {
+        runCatching { s.readSmartStrokes(clipId, listener) }.onFailure { e ->
+            CutoutBrush.reading = null
+            vm.message = e.userMessage
+        }
+    }
 }
 
 /**
@@ -99,13 +115,16 @@ fun CustomCutoutPanel(vm: EditorViewModel) {
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<Pair<String, Float>?>(null) }
     val listener = remember {
-        object : EditorProcessingCallbacks {
+        object : SpeechListener {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { progress = (if (stage == "download") "Downloading the model" else "Finding the subject") to fraction }
             }
 
-            override fun onCompleted() {
-                scope.launch(Dispatchers.Main) { progress = null }
+            override fun onDone(result: TimelineView?) {
+                scope.launch(Dispatchers.Main) {
+                    progress = null
+                    result?.let { vm.applyView(it) }
+                }
             }
 
             override fun onFailed(message: String) {
@@ -120,9 +139,12 @@ fun CustomCutoutPanel(vm: EditorViewModel) {
     // the model's cutout first, when the clip has none to put right
     LaunchedEffect(clip.id) {
         if (cutoutOn(vm, clip)) return@LaunchedEffect
-        if (!vm.hasSession) return@LaunchedEffect
+        val s = vm.session ?: return@LaunchedEffect
         progress = "Finding the subject" to 0f
-        vm.removeBackground(clip.id, true, listener)
+        withContext(Threads.commands) {
+            runCatching { s.removeBackground(clip.id, true, listener) }
+                .onFailure { e -> withContext(Dispatchers.Main) { progress = null; vm.message = e.userMessage } }
+        }
     }
     PanelFrame("Custom removal", vm, height = 200.dp) {
         val p = progress ?: CutoutBrush.reading
@@ -172,10 +194,11 @@ fun CustomCutoutPanel(vm: EditorViewModel) {
 @Composable
 fun CutoutSurface(vm: EditorViewModel, modifier: Modifier) {
     val clip = vm.selectedClip ?: return
+    val session = vm.session
     val playhead = vm.playhead
-    val box by produceState<PreviewOverlayBoxPresentation?>(null, vm.hasSession, vm.timeline?.revision, playhead, clip.id) {
-        value = runCatching { vm.previewOverlayBoxes() }.getOrDefault(emptyList())
-            .firstOrNull { it.clipId == clip.id }
+    val box by produceState<ClipBox?>(null, session, vm.timeline?.revision, playhead, clip.id) {
+        val s = session ?: return@produceState
+        value = withContext(Threads.commands) { runCatching { s.clipBoxes(playhead) }.getOrDefault(emptyList()) }.firstOrNull { it.clipId == clip.id }
     }
     val shape = remember(clip.json) { clipShape(vm, clip) }
     val latestBox by rememberUpdatedState(box)
@@ -215,7 +238,7 @@ fun CutoutSurface(vm: EditorViewModel, modifier: Modifier) {
                     .put("size", (CutoutBrush.size * spanU).toDouble().coerceIn(0.005, 0.5))
                     .put("points", JSONArray(mapped.map { JSONArray(listOf(it.x.toDouble(), it.y.toDouble())) }))
                     .put("at", at)
-                vm.addCutoutStroke(clip.id, stroke)
+                vm.command(JSONObject().put("op", "addCutoutStroke").put("clipId", clip.id).put("stroke", stroke), null)
                 // a smart stroke is read by the brush model once the engine has it
                 if (tool.startsWith("smart")) {
                     vm.viewModelScope.launch {

@@ -25,12 +25,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.dp
-
-
+import io.github.artcraftandroid.capcraft.core.ClipBox
+import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.ui.Palette
-import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
-import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -38,7 +35,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** A box's four corners in the preview's pixels, rotated about its centre. */
-private fun corners(b: PreviewOverlayBoxPresentation, w: Float, h: Float): List<Offset> {
+private fun corners(b: ClipBox, w: Float, h: Float): List<Offset> {
     val cx = (b.cx * w).toFloat()
     val cy = (b.cy * h).toFloat()
     val hw = (b.width * w / 2).toFloat()
@@ -50,7 +47,7 @@ private fun corners(b: PreviewOverlayBoxPresentation, w: Float, h: Float): List<
 }
 
 /** Whether [p] lies inside box [b] (on a preview [w] by [h]). */
-private fun inside(b: PreviewOverlayBoxPresentation, p: Offset, w: Float, h: Float): Boolean {
+private fun inside(b: ClipBox, p: Offset, w: Float, h: Float): Boolean {
     val cx = (b.cx * w).toFloat()
     val cy = (b.cy * h).toFloat()
     val r = -Math.toRadians(b.rotation)
@@ -73,22 +70,22 @@ private fun cornerAt(pts: List<Offset>, p: Offset, reach: Float): Int = pts.inde
  */
 @Composable
 fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
-    val sessionKey = vm.path
-    val revision = vm.timelinePresentation?.revision ?: 0L
+    val session = vm.session
+    val revision = vm.timeline?.revision ?: 0L
     val playhead = vm.playhead
     val playing = vm.playing
     val touchSlop = LocalViewConfiguration.current.touchSlop
     /** A transform being dragged, shown before the engine has it. */
-    var live by remember { mutableStateOf<PreviewOverlayBoxPresentation?>(null) }
+    var live by remember { mutableStateOf<ClipBox?>(null) }
     /** The frame's middle lines the dragged picture is caught on, shown as guides: up and down, across. */
     var guides by remember { mutableStateOf(false to false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val boxes by produceState(emptyList<PreviewOverlayBoxPresentation>(), sessionKey, revision, playhead, playing) {
-        if (sessionKey.isBlank() || playing) {
+    val boxes by produceState(emptyList<ClipBox>(), session, revision, playhead, playing) {
+        if (session == null || playing) {
             value = emptyList()
             return@produceState
         }
-        value = vm.previewOverlayBoxes()
+        value = withContext(Threads.commands) { runCatching { session.clipBoxes(playhead) }.getOrDefault(emptyList()) }
     }
     val selected = vm.selected
     // read inside the gesture, which must not restart when an edit brings new boxes
@@ -100,20 +97,25 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
     val copyIcon = androidx.compose.ui.graphics.vector.rememberVectorPainter(io.github.artcraftandroid.capcraft.ui.LucideIcons.Copy)
 
     /** Sends a transform to the engine: a keyed clip by its key at the playhead, added there if missing. */
-    fun push(next: PreviewOverlayBoxPresentation) {
-        val clip = vm.timelineClip(next.clipId)
+    fun push(next: ClipBox) {
+        val clip = vm.clip(next.clipId)
         if (clip != null && clip.keysUs.isNotEmpty()) {
             val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-            vm.setClipKeyframes(listOf(
-                ClipKeyframeUpdate(next.clipId, "offsetX", at, next.offsetX),
-                ClipKeyframeUpdate(next.clipId, "offsetY", at, next.offsetY),
-                ClipKeyframeUpdate(next.clipId, "scale", at, next.scale),
-                ClipKeyframeUpdate(next.clipId, "rotation", at, normalise(next.rotation)),
-            ), gestureId = "preview-transform")
+            val batch = org.json.JSONArray()
+            for ((property, value) in listOf(
+                "offsetX" to next.offsetX, "offsetY" to next.offsetY,
+                "scale" to next.scale, "rotation" to normalise(next.rotation),
+            )) {
+                batch.put(
+                    JSONObject().put("op", "setClipKey").put("clipId", next.clipId).put("property", property)
+                        .put("at", at).put("value", value),
+                )
+            }
+            vm.command(JSONObject().put("op", "batch").put("commands", batch), gesture = "preview-transform")
         } else {
-            vm.patch(
-                next.clipId,
-                JSONObject().put("offsetX", next.offsetX).put("offsetY", next.offsetY)
+            vm.command(
+                JSONObject().put("op", "setClipTransform").put("clipId", next.clipId)
+                    .put("offsetX", next.offsetX).put("offsetY", next.offsetY)
                     .put("scale", next.scale).put("rotation", normalise(next.rotation)),
                 gesture = "preview-transform",
             )
@@ -123,7 +125,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
     Canvas(
         modifier
             .fillMaxSize()
-            .pointerInput(sessionKey) {
+            .pointerInput(session) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val boxes = currentBoxes
@@ -132,7 +134,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                     val h = size.height.toFloat()
                     // the corner buttons of a framed selection come first
                     val framedBox = boxes.firstOrNull { it.clipId == selected }
-                        ?.takeIf { vm.selectedTimelineLane != TimelineLaneKind.MAIN }
+                        ?.takeIf { vm.selectedRow != io.github.artcraftandroid.capcraft.core.RowKind.MAIN }
                     val button = framedBox?.let { cornerAt(corners(it, w, h), down.position, 22.dp.toPx()) } ?: -1
                     if (framedBox != null && button == 2) {
                         // turn and scale about the middle, by where the finger goes
@@ -179,11 +181,11 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                             val text = vm.clip(id)?.kind == "text"
                             when (button) {
                                 0 -> {
-                                    vm.deleteClips(listOf(id))
+                                    vm.edit { delete(listOf(id)) }
                                     vm.select(null)
                                 }
                                 1 -> if (text) vm.panel = Panel.Text(id) else if (sticker(vm, id)) vm.panel = Panel.Animation
-                                3 -> vm.duplicateClip(id)
+                                3 -> vm.edit(select = { it.createdId.ifEmpty { null } }) { duplicate(id) }
                             }
                         }
                         return@awaitEachGesture
@@ -275,7 +277,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
             close()
         }
         // a main-track clip is marked by a quiet border; anything above it gets the white frame and corners
-        if (vm.selectedTimelineLane == TimelineLaneKind.MAIN) {
+        if (vm.selectedRow == io.github.artcraftandroid.capcraft.core.RowKind.MAIN) {
             drawPath(path, Color(0xCC7A8082), style = Stroke(2.dp.toPx()))
         } else {
             drawPath(path, Color.White, style = Stroke(1.5.dp.toPx()))
@@ -300,7 +302,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
 
 /** Whether [clipId] is a sticker: a picture on a text row. */
 private fun sticker(vm: EditorViewModel, clipId: String) =
-    vm.clip(clipId)?.kind == "image" && vm.timelineRowOf(clipId)?.kind == TimelineLaneKind.TEXT
+    vm.clip(clipId)?.kind == "image" && vm.rowOf(clipId)?.kind == io.github.artcraftandroid.capcraft.core.RowKind.TEXT
 
 /** A turn within three degrees of a square one (0, 90, 180, -90) set on it, as the reference's twist catches. */
 private fun squared(d: Double): Double {

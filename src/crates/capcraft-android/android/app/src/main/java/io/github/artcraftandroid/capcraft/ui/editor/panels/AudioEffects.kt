@@ -51,7 +51,7 @@ private val CLEANING = setOf("concat.denoise", "concat.enhance-voice", "concat.l
  */
 @Composable
 fun AudioEffectsPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val clip = vm.selectedClip ?: run { vm.panel = null; return }
     var tab by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -61,7 +61,7 @@ fun AudioEffectsPanel(vm: EditorViewModel) {
         if (query.isNotBlank()) p.name.contains(query.trim(), ignoreCase = true)
         else if (tab == 0) p.category != "Voice" else p.category == "Voice"
     }
-    val chain = remember(clip.id) { vm.clipJson(clip.id)?.optJSONArray("filters") ?: JSONArray() }
+    val chain = remember(clip.json) { vm.clipJson(clip.id)?.optJSONArray("filters") ?: JSONArray() }
     val current = (0 until chain.length()).map { chain.getJSONObject(it).optString("id") }.firstOrNull { it in ids }
 
     fun apply(id: String?) {

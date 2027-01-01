@@ -69,7 +69,6 @@ import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
-import io.github.artcraftandroid.capcraft.LunarLuminarApplication
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -256,13 +255,7 @@ private fun MediaPickerPage(req: MediaRequest, onClose: () -> Unit, onDone: (Lis
     val all by produceState<List<Item>?>(null, reads) { value = withContext(Dispatchers.IO) { runCatching { loadMedia(context) }.getOrDefault(emptyList()) } }
     val chosen = remember { mutableStateListOf<Item>() }
     // what the open project holds already, marked on its tiles
-    val imported by produceState<List<String>>(emptyList(), MediaPick.project) {
-        val projectPath = MediaPick.project ?: return@produceState
-        val app = context.applicationContext as? LunarLuminarApplication ?: return@produceState
-        value = withContext(Dispatchers.IO) {
-            runCatching { app.projectLibrary.importedMediaUris(projectPath) }.getOrDefault(emptyList())
-        }
-    }
+    val imported = remember { MediaPick.project?.let { io.github.artcraftandroid.capcraft.engine.Media.imported(it) }.orEmpty() }
     // a tile opened large, before it is chosen
     var previewing by remember { mutableStateOf<Item?>(null) }
     BackHandler { if (albums) albums = false else onClose() }

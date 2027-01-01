@@ -50,15 +50,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import io.github.artcraftandroid.capcraft.engine.Media
+import io.github.artcraftandroid.capcraft.engine.clock
 import io.github.artcraftandroid.capcraft.ui.Glyph
+import io.github.artcraftandroid.capcraft.core.PackageInfo
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
-import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
-import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineClock
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import java.io.File
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -194,7 +193,7 @@ private val WORD_INS = listOf(
 private val WORD_NAMES = WORD_INS.map { it.name }.toSet()
 
 /** Whether [clipId] is a title or sticker, which loop where a picture has combos. */
-private fun loops(vm: EditorViewModel, clipId: String) = vm.timelineRowOf(clipId)?.kind == TimelineLaneKind.TEXT
+private fun loops(vm: EditorViewModel, clipId: String) = vm.rowOf(clipId)?.kind == io.github.artcraftandroid.capcraft.core.RowKind.TEXT
 
 /** Where the timeline keeps each clip's chosen animations, by clip id. */
 private const val ANIMATIONS = "capcraftAnimations"
@@ -209,7 +208,7 @@ private data class Chosen(val name: String, val seconds: Float)
  */
 @Composable
 fun AnimationPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val clip = vm.selectedClip ?: run { vm.panel = null; return }
     var tab by remember { mutableIntStateOf(0) }
     val third = if (loops(vm, clip.id)) "Loop" else "Combo"
     // a search and the kept ones ahead of the tabs, as the reference's bar has them
@@ -282,13 +281,13 @@ private val SAMPLE_WORDS: androidx.compose.ui.graphics.ImageBitmap by lazy {
 fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null, query: String = "", kept: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val keptSet = remember(Favorites.version.intValue) { Favorites.of(context, "animation") }
-    val clip = vm.timelineClip(clipId) ?: return
+    val clip = vm.clip(clipId) ?: return
     var own by remember { mutableIntStateOf(0) }
     // the Animations panel shows the tabs in its bar; the text panel's tab shows them here
     val tab = fixedTab ?: own
     val maxSeconds = (clip.durationUs / 1e6).toFloat().coerceAtLeast(0.1f)
     val stored = remember(clip.id) {
-        runCatching { vm.readTimelineExtra(ANIMATIONS)?.takeIf { it.isNotBlank() }?.let { JSONObject(it).optJSONObject(clip.id) } }.getOrNull()
+        runCatching { vm.session?.extra(ANIMATIONS)?.takeIf { it.isNotBlank() }?.let { JSONObject(it).optJSONObject(clip.id) } }.getOrNull()
     }
 
     fun read(part: String) = stored?.optJSONObject(part)?.let { Chosen(it.optString("name"), it.optDouble("seconds", 0.5).toFloat()) }
@@ -304,15 +303,17 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
             json.optDouble("scale", 1.0), json.optDouble("offsetX", 0.0), json.optDouble("offsetY", 0.0),
             json.optDouble("rotation", 0.0), json.optDouble("opacity", 1.0),
         )
-        val keyframes = mutableListOf<ClipKeyframeUpdate>()
+        val batch = JSONArray()
+        for (p in listOf("opacity", "scale", "offsetX", "offsetY", "rotation")) {
+            batch.put(JSONObject().put("op", "clearClipKeys").put("clipId", clip.id).put("property", p))
+        }
+
         fun lay(anim: Anim, from: Double, span: Double) {
             anim.keys(base).forEach { (property, at, value) ->
-                keyframes += ClipKeyframeUpdate(
-                    clipId = clip.id,
-                    property = property,
-                    at = (from + at * span).coerceIn(0.0, 1.0),
-                    value = value,
-                    ease = listOf(0.42, 0.0, 0.58, 1.0),
+                batch.put(
+                    JSONObject().put("op", "setClipKey").put("clipId", clip.id).put("property", property)
+                        .put("at", (from + at * span).coerceIn(0.0, 1.0)).put("value", value)
+                        .put("ease", JSONArray(listOf(0.42, 0.0, 0.58, 1.0))),
                 )
             }
         }
@@ -341,7 +342,6 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
         val words = inAnim?.name?.takeIf { it in WORD_NAMES }
         val chain = json.optJSONArray("videoEffects") ?: JSONArray()
         val hadWords = (0 until chain.length()).any { chain.getJSONObject(it).optString("id") == WORDS }
-        var clipProperties: JSONObject? = null
         if (words != null || hadWords) {
             // first on the chain, before the title's glow, shadow and curve
             val next = JSONArray()
@@ -350,10 +350,10 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
                 next.put(JSONObject().put("id", WORDS).put("params", params))
             }
             for (i in 0 until chain.length()) chain.getJSONObject(i).let { if (it.optString("id") != WORDS) next.put(it) }
-            clipProperties = JSONObject().put("videoEffects", next)
+            batch.put(JSONObject().put("op", "updateClip").put("clipId", clip.id).put("patch", JSONObject().put("videoEffects", next)))
         }
 
-        val all = runCatching { vm.readTimelineExtra(ANIMATIONS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
+        val all = runCatching { vm.session?.extra(ANIMATIONS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
         val mine = JSONObject()
         fun keep(part: String, c: Chosen?) = c?.let { mine.put(part, JSONObject().put("name", it.name).put("seconds", it.seconds.toDouble())) }
         keep("in", inAnim)
@@ -361,13 +361,8 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
         keep("combo", comboAnim)
         keep("loop", loopAnim)
         if (mine.length() == 0) all.remove(clip.id) else all.put(clip.id, mine)
-        vm.applyClipAnimation(
-            clipId = clip.id,
-            keyframes = keyframes,
-            clipProperties = clipProperties,
-            timelineExtraKey = ANIMATIONS,
-            timelineExtraValue = all.takeIf { it.length() > 0 },
-        )
+        batch.put(JSONObject().put("op", "setTimelineExtra").put("key", ANIMATIONS).put("value", if (all.length() == 0) JSONObject.NULL else all))
+        vm.edit { applyBatch(batch.toString()) }
     }
 
     val current = when (tab) { 0 -> inAnim; 1 -> outAnim; else -> if (looping) loopAnim else comboAnim }
@@ -555,24 +550,28 @@ private fun AnimGlyph(
 @Composable
 fun BackgroundPanel(vm: EditorViewModel, tab: Int) {
     var current by remember { mutableStateOf<JSONObject?>(null) }
-    val main = vm.timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN }
-    val target = vm.selectedClipPresentation?.takeIf { c -> main?.clips?.any { it.id == c.id } == true }
+    val s = vm.session
+    val main = vm.timeline?.rows?.firstOrNull { it.kind == io.github.artcraftandroid.capcraft.core.RowKind.MAIN }
+    val target = vm.selectedClip?.takeIf { c -> main?.clips?.any { it.id == c.id } == true }
         ?: main?.clips?.firstOrNull { vm.playhead >= it.startUs && vm.playhead < it.startUs + it.durationUs }
         ?: main?.clips?.lastOrNull()
     val targetId = target?.id
-    androidx.compose.runtime.LaunchedEffect(vm.timelinePresentation?.revision, targetId) {
-        current = runCatching {
-            vm.readBackground(targetId)?.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
-        }.getOrNull()
+    androidx.compose.runtime.LaunchedEffect(vm.timeline?.revision, targetId) {
+        current = s?.let { session ->
+            kotlinx.coroutines.withContext(io.github.artcraftandroid.capcraft.engine.Threads.commands) {
+                runCatching {
+                    (if (targetId != null) session.clipBackground(targetId) else session.background()).takeIf { it.isNotBlank() }?.let { JSONObject(it) }
+                }.getOrNull()
+            }
+        }
     }
     // on the clip, none being a choice of its own; the whole project when there is no clip yet
-    fun set(json: JSONObject?) {
-        val value = (json ?: JSONObject().put("kind", "none")).toString()
-        if (targetId != null) vm.setClipBackground(targetId, value) else vm.setProjectBackground(json?.toString() ?: "")
+    fun set(json: JSONObject?) = vm.edit {
+        if (targetId != null) setClipBackground(targetId, (json ?: JSONObject().put("kind", "none")).toString()) else setBackground(json?.toString() ?: "")
     }
     fun applyToAll() {
         val chosen = current
-        vm.setProjectBackground(chosen?.toString() ?: "")
+        vm.edit { setBackground(chosen?.toString() ?: "") }
         vm.message = "Applied to all"
     }
     val kind = current?.optString("kind")
@@ -680,10 +679,10 @@ fun VoiceoverPanel(vm: EditorViewModel) {
     var file by remember { mutableStateOf<File?>(null) }
     var startedAt by remember { mutableLongStateOf(0L) }
     var enhance by remember { mutableStateOf(false) }
-    var voice by remember { mutableStateOf<PackagePresentation?>(null) }
+    var voice by remember { mutableStateOf<PackageInfo?>(null) }
     var choosingVoice by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
-    val voices = rememberPackages(vm, "audio").filter { it.id !in CLEANER_IDS }
+    val voices = rememberPackages("audio").filter { it.id !in CLEANER_IDS }
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
@@ -707,7 +706,7 @@ fun VoiceoverPanel(vm: EditorViewModel) {
 
     fun start() {
         if (!granted) { ask.launch(Manifest.permission.RECORD_AUDIO); return }
-        val out = uniqueMediaFile(File(vm.path, "media"), "voiceover.m4a")
+        val out = Media.uniqueFile(File(vm.path, "media"), "voiceover.m4a")
         val r = (if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()).apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -730,7 +729,7 @@ fun VoiceoverPanel(vm: EditorViewModel) {
     PanelFrame("Record", vm, height = if (choosingVoice) 270.dp else 220.dp, titleOnTop = true) {
         if (choosingVoice) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf<PackagePresentation?>(null) + voices).forEach { p ->
+                (listOf<PackageInfo?>(null) + voices).forEach { p ->
                     val on = voice?.id == p?.id
                     Text(
                         p?.name ?: "None",
@@ -761,7 +760,7 @@ fun VoiceoverPanel(vm: EditorViewModel) {
             RecordTool(LucideIcons.AudioWaveform, voice?.name ?: "Voice changer", on = voice != null, modifier = Modifier.weight(1f)) { choosingVoice = !choosingVoice }
         }
         Text(
-            if (recorder != null) "Recording ${timelineClock(vm.playhead - startedAt)} · tap to stop" else "Tap to record",
+            if (recorder != null) "Recording ${clock(vm.playhead - startedAt)} · tap to stop" else "Tap to record",
             style = Type.Small.copy(color = Palette.TextSecondary),
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
         )
@@ -818,20 +817,4 @@ fun CaptionsPanel(vm: EditorViewModel) {
 @Composable
 private fun CaptionsPanelImpl(vm: EditorViewModel) {
     SpeechPanel(vm, captions = true, clipId = null)
-}
-
-
-/** Returns a collision-free project media destination without relying on engine utilities. */
-private fun uniqueMediaFile(directory: File, preferredName: String): File {
-    directory.mkdirs()
-    val dot = preferredName.lastIndexOf('.')
-    val base = if (dot > 0) preferredName.substring(0, dot) else preferredName
-    val extension = if (dot > 0) preferredName.substring(dot) else ""
-    var candidate = File(directory, preferredName)
-    var suffix = 2
-    while (candidate.exists()) {
-        candidate = File(directory, "$base ($suffix)$extension")
-        suffix++
-    }
-    return candidate
 }

@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.capcraft.ui.editor.panels
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,18 +32,24 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.artcraftandroid.capcraft.core.still
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.MaterialIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
-import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
 import io.github.artcraftandroid.capcraft.ui.editor.Panel
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.roundToInt
 
 private const val ADJUST = "concat.adjust"
 private const val CLEAN = "capcraft.clean-picture"
@@ -71,6 +78,55 @@ private val TOOLS = listOf(
     QualityTool("flicker", "Remove flickers", LucideIcons.Sun),
 )
 
+/**
+ * Adjustments that bring [frame] to an even exposure, contrast and colour, read from its
+ * histogram: the middle tone centred, a flat picture stretched, clipped ends drawn in, a dull one
+ * given colour, and a colour cast taken out by assuming the scene averages to grey.
+ */
+internal fun autoAdjustments(frame: Bitmap): JSONObject {
+    val w = frame.width
+    val h = frame.height
+    val px = IntArray(w * h)
+    frame.getPixels(px, 0, w, 0, 0, w, h)
+    val n = px.size.coerceAtLeast(1)
+    val lum = FloatArray(px.size)
+    var sr = 0.0
+    var sg = 0.0
+    var sb = 0.0
+    var chroma = 0.0
+    for (i in px.indices) {
+        val c = px[i]
+        val r = (c shr 16 and 255) / 255f
+        val g = (c shr 8 and 255) / 255f
+        val b = (c and 255) / 255f
+        lum[i] = 0.2126f * r + 0.7152f * g + 0.0722f * b
+        sr += r
+        sg += g
+        sb += b
+        chroma += (max(r, max(g, b)) - min(r, min(g, b))).toDouble()
+    }
+    lum.sort()
+    val lo = lum[(n * 0.02).toInt().coerceIn(0, n - 1)]
+    val hi = lum[(n * 0.98).toInt().coerceIn(0, n - 1)]
+    val mid = lum[n / 2]
+    val out = JSONObject()
+    val brightness = ((0.47f - mid) * 110).coerceIn(-30f, 30f)
+    if (abs(brightness) >= 3) out.put("brightness", brightness.roundToInt())
+    val contrast = ((0.82f - (hi - lo)) * 80).coerceIn(-15f, 35f)
+    if (abs(contrast) >= 3) out.put("contrast", contrast.roundToInt())
+    if (hi > 0.96f) out.put("highlights", -20)
+    if (lo < 0.04f) out.put("shadows", 20)
+    val saturation = ((0.28 - chroma / n) * 80).coerceIn(0.0, 25.0)
+    if (saturation >= 3) out.put("saturation", saturation.roundToInt())
+    val g = (sg / n).coerceAtLeast(0.02)
+    // a warm cast is cooled by a higher kelvin, a green one pushed towards magenta
+    val warmth = (sr - sb) / n / g
+    if (abs(warmth) > 0.04) out.put("temperature", (6500 + warmth * 5000).coerceIn(5000.0, 8500.0).roundToInt())
+    val green = (sg / n - (sr + sb) / n / 2) / g
+    if (abs(green) > 0.04) out.put("tint", (green * 150).coerceIn(-30.0, 30.0).roundToInt())
+    return out
+}
+
 /** [base] at [strength] per cent: each step from neutral scaled, the temperature from 6500. */
 private fun scaled(base: JSONObject, strength: Double): JSONObject {
     val out = JSONObject()
@@ -94,7 +150,7 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
     val scope = rememberCoroutineScope()
     val revision = vm.timeline?.revision
     val extra = remember(revision) {
-        runCatching { vm.readTimelineExtra(QUALITY)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
+        runCatching { vm.session?.extra(QUALITY)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
     }
     val mine = clip?.let { extra.optJSONObject(it.id) }
     val chain = remember(clip?.json) { clip?.let { vm.clipJson(it.id)?.optJSONArray("videoEffects") } ?: JSONArray() }
@@ -128,29 +184,53 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
     var smoothing by remember { mutableStateOf<Float?>(null) }
     val smoothed = remember(clip?.json, revision) {
         clip != null && runCatching {
-            vm.readTimelineExtra("capcraftSmoothed")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
+            vm.session?.extra("capcraftSmoothed")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
         }.getOrNull() == true
     }
     val smoothListener = remember {
-        object : EditorProcessingCallbacks {
-            override fun onProgress(fraction: Float, stage: String) { scope.launch(kotlinx.coroutines.Dispatchers.Main) { smoothing = fraction } }
-            override fun onCompleted() { scope.launch(kotlinx.coroutines.Dispatchers.Main) { smoothing = null } }
+        object : io.github.artcraftandroid.capcraft.core.SpeechListener {
+            override fun onProgress(fraction: Float, stage: String) {
+                scope.launch(kotlinx.coroutines.Dispatchers.Main) { smoothing = fraction }
+            }
+
+            override fun onDone(result: io.github.artcraftandroid.capcraft.core.TimelineView?) {
+                scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                    smoothing = null
+                    result?.let { vm.applyView(it) }
+                }
+            }
+
             override fun onFailed(message: String) {
-                scope.launch(kotlinx.coroutines.Dispatchers.Main) { smoothing = null; vm.message = message }
+                scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                    smoothing = null
+                    vm.message = message
+                }
             }
         }
     }
     val deflickered = remember(clip?.json, revision) {
         clip != null && runCatching {
-            vm.readTimelineExtra("capcraftDeflickered")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
+            vm.session?.extra("capcraftDeflickered")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
         }.getOrNull() == true
     }
     val evenListener = remember {
-        object : EditorProcessingCallbacks {
-            override fun onProgress(fraction: Float, stage: String) { scope.launch(kotlinx.coroutines.Dispatchers.Main) { evening = fraction } }
-            override fun onCompleted() { scope.launch(kotlinx.coroutines.Dispatchers.Main) { evening = null } }
+        object : io.github.artcraftandroid.capcraft.core.SpeechListener {
+            override fun onProgress(fraction: Float, stage: String) {
+                scope.launch(kotlinx.coroutines.Dispatchers.Main) { evening = fraction }
+            }
+
+            override fun onDone(result: io.github.artcraftandroid.capcraft.core.TimelineView?) {
+                scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                    evening = null
+                    result?.let { vm.applyView(it) }
+                }
+            }
+
             override fun onFailed(message: String) {
-                scope.launch(kotlinx.coroutines.Dispatchers.Main) { evening = null; vm.message = message }
+                scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                    evening = null
+                    vm.message = message
+                }
             }
         }
     }
@@ -193,13 +273,10 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
         val c = clip ?: return
         val all = JSONObject(extra.toString())
         if (note == null) all.remove(c.id) else all.put(c.id, note)
-        vm.applyVideoQualitySettings(
-            clipId = c.id,
-            videoEffects = next,
-            timelineExtraKey = QUALITY,
-            timelineExtraValue = all.takeIf { it.length() > 0 },
-            gestureId = gesture,
-        )
+        val batch = JSONArray()
+            .put(JSONObject().put("op", "updateClip").put("clipId", c.id).put("patch", JSONObject().put("videoEffects", next)))
+            .put(JSONObject().put("op", "setTimelineExtra").put("key", QUALITY).put("value", if (all.length() == 0) JSONObject.NULL else all))
+        vm.command(JSONObject().put("op", "batch").put("commands", batch), gesture)
     }
 
     /** What the one-tap tool now on wrote, taken back out. */
@@ -221,7 +298,9 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             } else {
                 0L
             }
-            val base = vm.photoAdjustments(c.path, at)
+            val base = withContext(Threads.thumbnails) {
+                runCatching { still(c.path, at, 160u).toBitmap()?.let(::autoAdjustments) }.getOrNull()
+            }
             working = false
             if (base == null) {
                 vm.message = "Could not read the picture"
@@ -264,8 +343,9 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             // the frames slow motion lacks, drawn in between; a second tap on the chosen tool undoes it
             "flow" -> {
                 val c = clip
+                val s = vm.session
                 when {
-                    c == null || !vm.hasSession -> {}
+                    c == null || s == null -> {}
                     c.kind != "video" -> vm.message = "Optical flow is for videos"
                     smoothing != null -> {}
                     smoothed && which != "flow" -> {}
@@ -274,7 +354,10 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
                         val on = !smoothed
                         if (on) smoothing = 0f
                         vm.stop()
-                        vm.smoothSlowMotion(c.id, on, smoothListener)
+                        scope.launch(io.github.artcraftandroid.capcraft.engine.Threads.commands) {
+                            runCatching { s.smoothSlowMotion(c.id, on, smoothListener) }
+                                .onFailure { e -> launch(kotlinx.coroutines.Dispatchers.Main) { smoothing = null; vm.message = e.message ?: "Could not smooth the motion" } }
+                        }
                     }
                 }
                 which = "flow"
@@ -282,8 +365,9 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             "stabilize" -> if (clip?.kind == "video") vm.panel = Panel.Stabilize else vm.message = "Stabilize is for videos"
             "flicker" -> {
                 val c = clip
+                val s = vm.session
                 when {
-                    c == null || !vm.hasSession -> {}
+                    c == null || s == null -> {}
                     c.kind != "video" -> vm.message = "Remove flickers is for videos"
                     evening != null -> {}
                     // a second tap on the chosen tool puts the original back
@@ -292,7 +376,10 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
                         val on = !deflickered
                         if (on) evening = 0f
                         vm.stop()
-                        vm.removeFlicker(c.id, on, evenListener)
+                        scope.launch(io.github.artcraftandroid.capcraft.engine.Threads.commands) {
+                            runCatching { s.removeFlicker(c.id, on, evenListener) }
+                                .onFailure { e -> launch(kotlinx.coroutines.Dispatchers.Main) { evening = null; vm.message = e.message ?: "Could not remove flickers" } }
+                        }
                     }
                 }
                 which = "flicker"
@@ -369,7 +456,7 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             Text(
                 "Cancel",
                 style = Type.Small.copy(color = Palette.Text),
-                modifier = Modifier.clickable { runCatching { vm.cancelSmoothSlowMotion() } }.padding(8.dp),
+                modifier = Modifier.clickable { runCatching { io.github.artcraftandroid.capcraft.core.cancelSmoothSlowMotion() } }.padding(8.dp),
             )
         }
         evening != null -> Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -377,7 +464,7 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             Text(
                 "Cancel",
                 style = Type.Small.copy(color = Palette.Text),
-                modifier = Modifier.clickable { runCatching { vm.cancelDeflicker() } }.padding(8.dp),
+                modifier = Modifier.clickable { runCatching { io.github.artcraftandroid.capcraft.core.cancelDeflicker() } }.padding(8.dp),
             )
         }
         working -> Text("Reading the picture…", style = Type.Small.copy(color = Palette.TextSecondary), modifier = Modifier.padding(horizontal = 20.dp))

@@ -40,9 +40,12 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
-import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.core.ClipBox
+import io.github.artcraftandroid.capcraft.core.ClipView
+import io.github.artcraftandroid.capcraft.core.SpeechListener
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -64,7 +67,7 @@ private const val CHROMA = "concat.chroma-key"
 private const val FEATHER = "capcraft.feather-edge"
 
 /** [clip]'s crop (left, top, right, bottom) and straightening in degrees, for [sourcePoint]. */
-internal fun clipShape(vm: EditorViewModel, clip: TimelineClipPresentation): FloatArray {
+internal fun clipShape(vm: EditorViewModel, clip: ClipView): FloatArray {
     val j = vm.clipJson(clip.id)
     val crop = j?.optJSONObject("crop")
     val chain = j?.optJSONArray("videoEffects") ?: JSONArray()
@@ -84,7 +87,7 @@ internal fun clipShape(vm: EditorViewModel, clip: TimelineClipPresentation): Flo
  * its width and height: back through the clip's place on the frame ([b]), its straightening and
  * its crop ([shape], from [clipShape]). Null off the clip.
  */
-internal fun sourcePoint(b: PreviewOverlayBoxPresentation, shape: FloatArray, clip: TimelineClipPresentation, p: Offset, w: Float, h: Float): Offset? {
+internal fun sourcePoint(b: ClipBox, shape: FloatArray, clip: ClipView, p: Offset, w: Float, h: Float): Offset? {
     val cx = (b.cx * w).toFloat()
     val cy = (b.cy * h).toFloat()
     val a = Math.toRadians(-b.rotation).toFloat()
@@ -117,12 +120,8 @@ internal fun sourcePoint(b: PreviewOverlayBoxPresentation, shape: FloatArray, cl
 private fun packed(rgb: Int): Double = ((rgb.toLong() and 0xFFFFFF) shl 8 or 0xFF).toDouble()
 
 /** Whether [clip] has its background taken off by the model. */
-fun cutoutOn(vm: EditorViewModel, clip: TimelineClipPresentation): Boolean {
-    return cutoutOn(vm, clip.id)
-}
-
-fun cutoutOn(vm: EditorViewModel, clipId: String): Boolean {
-    val json = vm.clipJson(clipId) ?: return false
+fun cutoutOn(vm: EditorViewModel, clip: ClipView): Boolean {
+    val json = vm.clipJson(clip.id) ?: return false
     return json.has("cutout") && !json.isNull("cutout")
 }
 
@@ -133,23 +132,22 @@ fun cutoutOn(vm: EditorViewModel, clipId: String): Boolean {
  */
 @Composable
 fun RemoveBgPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<Pair<String, Float>?>("Removing the background" to 0f) }
-    val wasOn = remember(clip.id) { cutoutOn(vm, clip) }
-    val listener = remember(clip.id, wasOn) {
-        object : EditorProcessingCallbacks {
+    val listener = remember {
+        object : SpeechListener {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) {
                     progress = (if (stage == "download") "Downloading the model" else "Removing the background") to fraction
                 }
             }
 
-            override fun onCompleted() {
+            override fun onDone(result: TimelineView?) {
                 scope.launch(Dispatchers.Main) {
                     progress = null
+                    result?.let { vm.applyView(it) }
                     vm.panel = null
-                    if (wasOn) vm.message = "Background restored"
                 }
             }
 
@@ -162,12 +160,17 @@ fun RemoveBgPanel(vm: EditorViewModel) {
             }
         }
     }
+    val wasOn = remember(clip.id) { cutoutOn(vm, clip) }
     LaunchedEffect(clip.id) {
-        if (!vm.hasSession) return@LaunchedEffect
-        vm.removeBackground(clip.id, !wasOn, listener)
+        val s = vm.session ?: return@LaunchedEffect
+        withContext(Threads.commands) {
+            runCatching { s.removeBackground(clip.id, !wasOn, listener) }
+                .onFailure { e -> withContext(Dispatchers.Main) { vm.message = e.userMessage; vm.panel = null } }
+        }
+        if (wasOn) vm.message = "Background restored"
     }
     fun stop() {
-        vm.cancelBackground()
+        vm.session?.let { s -> scope.launch(Threads.commands) { runCatching { s.cancelBackground() } } }
         vm.panel = null
     }
     PanelFrame("Auto removal", vm, height = 150.dp, onDone = ::stop) {
@@ -248,14 +251,14 @@ private fun setFeather(vm: EditorViewModel, clipId: String, amount: Double, gest
  */
 @Composable
 fun ChromaPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
-    val chroma: JSONObject? = remember(vm.timeline?.revision) {
+    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val chroma: JSONObject? = remember(clip.json) {
         vm.clipJson(clip.id)?.optJSONArray("videoEffects")?.let { chain ->
             (0 until chain.length()).map { chain.getJSONObject(it) }.firstOrNull { it.optString("id") == CHROMA }
         }
     }
     val params = chroma?.optJSONObject("params") ?: JSONObject()
-    val feather: Double = remember(vm.timeline?.revision) {
+    val feather: Double = remember(clip.json) {
         vm.clipJson(clip.id)?.optJSONArray("videoEffects")?.let { chain ->
             (0 until chain.length()).map { chain.getJSONObject(it) }.firstOrNull { it.optString("id") == FEATHER }
         }?.optJSONObject("params")?.optDouble("amount", 0.0) ?: 0.0
@@ -329,12 +332,13 @@ private fun ChromaSlider(
  */
 @Composable
 fun ChromaSurface(vm: EditorViewModel, modifier: Modifier) {
-    val clip = vm.selectedClipPresentation ?: return
+    val clip = vm.selectedClip ?: return
     val at = ChromaPick.at ?: return
+    val session = vm.session
     val playhead = vm.playhead
-    val box by produceState<PreviewOverlayBoxPresentation?>(null, vm.hasSession, vm.timeline?.revision, playhead, clip.id) {
-        value = runCatching { vm.previewOverlayBoxes() }.getOrDefault(emptyList())
-            .firstOrNull { it.clipId == clip.id }
+    val box by produceState<ClipBox?>(null, session, vm.timeline?.revision, playhead, clip.id) {
+        val s = session ?: return@produceState
+        value = withContext(Threads.commands) { runCatching { s.clipBoxes(playhead) }.getOrDefault(emptyList()) }.firstOrNull { it.clipId == clip.id }
     }
     val speed = clip.speed.takeIf { it > 0 } ?: 1.0
     val sourceUs = if (clip.kind == "video") {

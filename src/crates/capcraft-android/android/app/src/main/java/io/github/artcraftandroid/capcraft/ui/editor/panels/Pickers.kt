@@ -47,10 +47,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
-import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
-import kotlinx.coroutines.Dispatchers
+import io.github.artcraftandroid.capcraft.core.ClipView
+import io.github.artcraftandroid.capcraft.core.PackageInfo
+import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.core.packages
+import io.github.artcraftandroid.capcraft.core.still
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -67,19 +70,19 @@ import org.json.JSONObject
 
 /** The engine's packages of [kind], loaded once. */
 @Composable
-fun rememberPackages(vm: EditorViewModel, kind: String): List<PackagePresentation> {
+fun rememberPackages(kind: String): List<PackageInfo> {
     val list by produceState(PackageCache.get(kind) ?: emptyList(), kind, PackageCache.version.intValue) {
-        value = PackageCache.get(kind) ?: withContext(Dispatchers.IO) { vm.packages(kind) }.also { PackageCache.put(kind, it) }
+        value = PackageCache.get(kind) ?: withContext(Threads.thumbnails) { packages(kind) }.also { PackageCache.put(kind, it) }
     }
     return list
 }
 
 private object PackageCache {
-    private val map = HashMap<String, List<PackagePresentation>>()
+    private val map = HashMap<String, List<PackageInfo>>()
     /** Bumped when a kind's packages change (a look imported or removed), so its lists read them again. */
     val version = mutableIntStateOf(0)
     @Synchronized fun get(kind: String) = map[kind]
-    @Synchronized fun put(kind: String, list: List<PackagePresentation>) { map[kind] = list }
+    @Synchronized fun put(kind: String, list: List<PackageInfo>) { map[kind] = list }
     fun changed(kind: String) {
         synchronized(this) { map.remove(kind) }
         version.intValue++
@@ -149,7 +152,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     var searching by remember { mutableStateOf(false) }
     val query = if (kind == "filter") ownQuery else outerQuery
     // the colour-correction packages belong to Adjust, not to the filter shelf
-    val all = rememberPackages(vm, kind).filter {
+    val all = rememberPackages(kind).filter {
         when (kind) {
             // the colour-correction packages belong to Adjust, not to the filter shelf
             "filter" -> it.id != "concat.adjust" && it.category != "Adjust"
@@ -168,7 +171,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     val keepable = kind == "effect" || kind == "filter"
     var keptTab by remember { mutableStateOf(false) }
     val kept = remember(Favorites.version.intValue, kind) { if (keepable) Favorites.of(context, kind) else emptySet() }
-    fun keep(p: PackagePresentation) {
+    fun keep(p: PackageInfo) {
         vm.message = if (Favorites.toggle(context, kind, p.id)) "Added to favorites" else "Removed from favorites"
     }
     val shown = when {
@@ -177,7 +180,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
         category == 0 -> all
         else -> all.filter { it.category == categories.getOrNull(category) }
     }
-    val clip = vm.selectedClipPresentationPresentation
+    val clip = vm.selectedClip
     val layerSelected = clip?.kind == "layer"
     val onClip = target == Panel.Target.Clip && clip != null && !layerSelected
     val ids = remember(all) { all.map { it.id }.toSet() }
@@ -197,11 +200,11 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     val importLook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importLook(uri) { id -> PackageCache.changed(kind); importedLook = id }
     }
-    var removing by remember { mutableStateOf<PackagePresentation?>(null) }
+    var removing by remember { mutableStateOf<PackageInfo?>(null) }
     // the chosen effect's own settings, opened by tapping its tile again
     var adjusting by remember(clip?.id) { mutableStateOf(false) }
 
-    fun apply(p: PackagePresentation?) {
+    fun apply(p: PackageInfo?) {
         if (onClip && clip != null) {
             val key = if (kind == "audio") "filters" else "videoEffects"
             val json = vm.clipJson(clip.id)
@@ -215,7 +218,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
             vm.patch(clip.id, JSONObject().put(key, next))
         } else if (layerSelected && clip != null) {
             if (p == null) {
-                vm.deleteClips(listOf(clip.id))
+                vm.edit { delete(listOf(clip.id)) }
                 vm.select(null)
             } else {
                 vm.patch(clip.id, JSONObject().put("name", p.name).put("videoEffects", JSONArray().put(JSONObject().put("id", p.id).put("params", JSONObject()))))
@@ -413,7 +416,7 @@ private fun BoxScope.KeptMark() {
 }
 
 /** The settings of [p] a slider can set: numbers with a range, not colours. */
-internal fun adjustable(p: PackagePresentation) = p.params.filter { it.max > it.min && it.max < 1e6 }.take(4)
+internal fun adjustable(p: PackageInfo) = p.params.filter { it.max > it.min && it.max < 1e6 }.take(4)
 
 /** Sets knob [key] of the [pkg] link on [clipId]'s chain to [value]. */
 internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: String, value: Double, gesture: String) {
@@ -427,7 +430,7 @@ internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: Stri
 
 /** A chosen effect's own settings on a clip, each on its slider, as the reference's Adjust shows them. */
 @Composable
-private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: PackagePresentation, onBack: () -> Unit) {
+private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: PackageInfo, onBack: () -> Unit) {
     val chain = vm.clipJson(clipId)?.optJSONArray("videoEffects")
     val params = (0 until (chain?.length() ?: 0)).map { chain!!.getJSONObject(it) }
         .firstOrNull { it.optString("id") == p.id }?.optJSONObject("params") ?: JSONObject()
@@ -466,18 +469,17 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
 private fun filterToAll(vm: EditorViewModel, clipId: String, ids: Set<String>) {
     val chain = vm.clipJson(clipId)?.optJSONArray("videoEffects") ?: JSONArray()
     val link = (0 until chain.length()).map { chain.getJSONObject(it) }.firstOrNull { it.optString("id") in ids }
-    val main = vm.timeline?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN } ?: return
-    val updates = buildList {
-        main.clips.filter { it.id != clipId && (it.kind == "video" || it.kind == "image") }.forEach { other ->
-            val theirs = vm.clipJson(other.id)?.optJSONArray("videoEffects") ?: JSONArray()
-            val next = JSONArray()
-            for (i in 0 until theirs.length()) theirs.getJSONObject(i).let { if (it.optString("id") !in ids) next.put(it) }
-            if (link != null) next.put(JSONObject(link.toString()))
-            add(other.id to JSONObject().put("videoEffects", next))
-        }
+    val main = vm.timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
+    val batch = JSONArray()
+    main.clips.filter { it.id != clipId && (it.kind == "video" || it.kind == "image") }.forEach { other ->
+        val theirs = vm.clipJson(other.id)?.optJSONArray("videoEffects") ?: JSONArray()
+        val next = JSONArray()
+        for (i in 0 until theirs.length()) theirs.getJSONObject(i).let { if (it.optString("id") !in ids) next.put(it) }
+        if (link != null) next.put(JSONObject(link.toString()))
+        batch.put(JSONObject().put("op", "updateClip").put("clipId", other.id).put("patch", JSONObject().put("videoEffects", next)))
     }
-    if (updates.isNotEmpty()) {
-        vm.patchManyUpdates(updates)
+    if (batch.length() > 0) {
+        vm.edit { applyBatch(batch.toString()) }
         vm.message = "Applied to all"
     }
 }
@@ -630,7 +632,7 @@ private fun withAdjust(chain: JSONArray, adjust: JSONObject, plus: JSONObject, l
  * Whether Adjust works on [clip]: a video, a picture, or an adjustment layer - one made with the
  * engine's Adjust, or one an earlier build left with only CapCraft's.
  */
-private fun takesAdjust(clip: TimelineClipPresentation?): Boolean =
+private fun takesAdjust(clip: ClipView?): Boolean =
     clip != null && (clip.kind == "video" || clip.kind == "image" || (clip.kind == "layer" && (clip.effectId == ADJUST || clip.effectId == PLUS)))
 
 /** The Presets tab: the adjustments kept with Save preset, put on the selected clip by a tap. */
@@ -638,7 +640,7 @@ private fun takesAdjust(clip: TimelineClipPresentation?): Boolean =
 private fun ColumnScope.PresetsContent(vm: EditorViewModel) {
     val context = vm.getApplication<android.app.Application>()
     var items by remember { mutableStateOf(AdjustPresets.all(context)) }
-    val clip = vm.selectedClipPresentationPresentation
+    val clip = vm.selectedClip
     val visual = takesAdjust(clip)
     fun apply(params: JSONObject) {
         val c = clip?.takeIf { visual }
@@ -701,7 +703,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
     // a knob by its place in KNOBS; a smart tool as -1 - its place in SMART
     var which by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf<String?>(null) }
-    val clip = vm.selectedClipPresentation
+    val clip = vm.selectedClip
     val visual = takesAdjust(clip)
     val target = if (visual) clip else null
     val adjust = remember(target?.json) { linkParams(vm, target?.id, ADJUST) }
@@ -773,8 +775,8 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
             } else {
                 0L
             }
-            val all = withContext(Dispatchers.IO) {
-                runCatching { vm.previewCoordinator.renderMediaFrame(at, c.mediaId, 160, 160)?.let(::autoAdjustments) }.getOrNull()
+            val all = withContext(Threads.thumbnails) {
+                runCatching { still(c.path, at, 160u).toBitmap()?.let(::autoAdjustments) }.getOrNull()
             }
             reading = false
             if (all == null) {
@@ -811,15 +813,14 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
         val a = linkParams(vm, c.id, ADJUST)
         val b = linkParams(vm, c.id, PLUS)
         val main = vm.timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
-        val updates = buildList {
-            main.clips.filter { it.id != c.id && (it.kind == "video" || it.kind == "image") }.forEach { other ->
-                val chain = vm.clipJson(other.id)?.optJSONArray("videoEffects") ?: JSONArray()
-                val next = withAdjust(chain, JSONObject(a.toString()), JSONObject(b.toString()))
-                add(other.id to JSONObject().put("videoEffects", next))
-            }
+        val batch = JSONArray()
+        main.clips.filter { it.id != c.id && (it.kind == "video" || it.kind == "image") }.forEach { other ->
+            val chain = vm.clipJson(other.id)?.optJSONArray("videoEffects") ?: JSONArray()
+            val next = withAdjust(chain, JSONObject(a.toString()), JSONObject(b.toString()))
+            batch.put(JSONObject().put("op", "updateClip").put("clipId", other.id).put("patch", JSONObject().put("videoEffects", next)))
         }
-        if (updates.isNotEmpty()) {
-            vm.patchManyUpdates(updates)
+        if (batch.length() > 0) {
+            vm.edit { applyBatch(batch.toString()) }
             vm.message = "Applied to all"
         }
     }
@@ -1064,6 +1065,7 @@ private fun bandColour(b: android.graphics.Bitmap): Color {
 /** The current frame through package [id], made off the main thread and kept. */
 @Composable
 private fun rememberPreview(vm: EditorViewModel, id: String): android.graphics.Bitmap? {
+    val s = vm.session
     val revision = vm.timeline?.revision ?: 0L
     val at = vm.playhead / 500_000 * 500_000
     val t = vm.timeline
@@ -1077,10 +1079,11 @@ private fun rememberPreview(vm: EditorViewModel, id: String): android.graphics.B
     val picture = remember(id) { mutableStateOf(TileCache.get(key)) }
     LaunchedEffect(key) {
         TileCache.get(key)?.let { picture.value = it; return@LaunchedEffect }
-        if (!vm.hasSession) return@LaunchedEffect
-        runCatching {
-            vm.previewCoordinator.renderMediaFrame(at, id, w.coerceAtLeast(2), h.coerceAtLeast(2))
-        }.getOrNull()?.let {
+        if (s == null) return@LaunchedEffect
+        withContext(Threads.thumbnails) {
+            runCatching { s.frameWith(at, id, w.coerceAtLeast(2).toUInt(), h.coerceAtLeast(2).toUInt()) }.getOrNull()
+                ?.toBitmap()
+        }?.let {
             TileCache.put(key, it)
             picture.value = it
         }

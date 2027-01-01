@@ -10,34 +10,30 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
-import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
-import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
-import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceServices
-import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
-import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
-import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
-import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
-import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
-import io.github.artcraftandroid.capcraft.LunarLuminarApplication
-import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
-import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
-import io.github.artcraftandroid.capcraft.application.editor.EditorValue
-import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
-import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
-import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
-import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
-import kotlinx.coroutines.Dispatchers
+import io.github.artcraftandroid.capcraft.core.ClipView
+import io.github.artcraftandroid.capcraft.core.MobileSession
+import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.core.RowView
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.core.clearPlayback
+import io.github.artcraftandroid.capcraft.core.isPlaying
+import io.github.artcraftandroid.capcraft.core.pause
+import io.github.artcraftandroid.capcraft.core.play
+import io.github.artcraftandroid.capcraft.core.positionUs
+import io.github.artcraftandroid.capcraft.core.seek
+import io.github.artcraftandroid.capcraft.core.still
+import io.github.artcraftandroid.capcraft.engine.Media
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.toBitmap
+import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.ui.editor.panels.autoAdjustments
+import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.roundToInt
 
 /** Which tools the bottom bar shows. */
 sealed interface DockLevel {
@@ -122,355 +118,15 @@ private const val LINKAGE_EXTRA = "capcraftLinkage"
 const val PHOTO_MARK = "photo.txt"
 
 class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app) {
-    /** The application composition root supplies only ports to the presentation layer. */
-    private val workspaceServices: EditorWorkspaceServices =
-        (app as LunarLuminarApplication).createEditorWorkspace(path)
-    private val editorCoordinator: EditorCoordinator = workspaceServices.editor
-
-    val exportCoordinator: ExportCoordinator = workspaceServices.export
-    val previewCoordinator: PreviewCoordinator = workspaceServices.preview
-
-    val hasSession: Boolean
-        get() = editorCoordinator.hasActiveSession
-
-    suspend fun saveCover() {
-        val snapshot = timelinePresentation ?: return
-        if (snapshot.durationUs <= 0L || coverAt < 0L) return
-        val width = 240
-        val height = (width * snapshot.height.toFloat() / snapshot.width.toFloat())
-            .roundToInt() / 2 * 2
-        val at = coverAt.coerceIn(0L, (snapshot.durationUs - 1L).coerceAtLeast(0L))
-        previewCoordinator.saveCover(path, at, width, height.coerceAtLeast(2))
-    }
-
-    private val thumbnailCoordinator: ThumbnailCoordinator
-        get() = (getApplication<Application>() as LunarLuminarApplication).thumbnailCoordinator
-
-    fun readTimelineExtra(key: String): String? = editorCoordinator.readTimelineExtra(key)
-
-    fun captionCount(): Int = editorCoordinator.readCaptionCount()
-
-    fun collagePresentation(): CollagePresentation? = editorCoordinator.readCollage()
-
-    fun projectFonts(): List<ProjectFontPresentation> = editorCoordinator.readProjectFonts()
-
-    fun setCanvasSize(width: Int, height: Int, reapplyCollageLayout: Boolean = false) {
-        dispatchMutation(EditorMutation.SetCanvasSize(width, height, reapplyCollageLayout))
-    }
-
-    fun setCollageLayout(layout: Int) {
-        dispatchMutation(EditorMutation.SetCollageLayout(layout))
-    }
-
-    suspend fun readBackground(clipId: String?): String? = editorCoordinator.readBackground(clipId)
-
-    suspend fun photoAdjustments(sourcePath: String, atMicroseconds: Long): JSONObject? {
-        val values = runCatching { thumbnailCoordinator.autoAdjustments(sourcePath, atMicroseconds, 160) }.getOrNull() ?: return null
-        return JSONObject().also { result -> values.forEach { (key, value) -> result.put(key, value) } }
-    }
-
-    private fun bridgeProcessingCallbacks(callbacks: EditorProcessingCallbacks): EditorProcessingCallbacks =
-        object : EditorProcessingCallbacks {
-            override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-            override fun onCompleted() {
-                viewModelScope.launch {
-                    refreshTimeline()
-                    scheduleSave()
-                    callbacks.onCompleted()
-                }
-            }
-            override fun onFailed(message: String) = callbacks.onFailed(message)
-        }
-
-    suspend fun fontFaces(): List<FontFacePresentation> = editorCoordinator.fontFaces()
-
-    suspend fun packages(kind: String): List<PackagePresentation> = editorCoordinator.packages(kind)
-
-    fun cancelSmoothSlowMotion() {
-        viewModelScope.launch { runCatching { editorCoordinator.cancelSmoothSlowMotion() }.onFailure { fail(it) } }
-    }
-
-    fun cancelDeflicker() {
-        viewModelScope.launch { runCatching { editorCoordinator.cancelDeflicker() }.onFailure { fail(it) } }
-    }
-
-    fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.smoothSlowMotion(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not smooth the motion") }
-        }
-    }
-
-    fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.removeFlicker(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not remove flickers") }
-        }
-    }
-
-    fun autoReframe(clipId: String, canvasWidth: Int, canvasHeight: Int, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching {
-                editorCoordinator.autoReframe(clipId, canvasWidth, canvasHeight, bridgeProcessingCallbacks(callbacks))
-            }.onFailure { callbacks.onFailed(it.message ?: "Could not reframe the clip") }
-        }
-    }
-
-    fun stabilize(clipId: String, level: Int, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.stabilize(clipId, level, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not stabilize the clip") }
-        }
-    }
-
-    fun cancelStabilize() {
-        viewModelScope.launch { runCatching { editorCoordinator.cancelStabilize() }.onFailure { fail(it) } }
-    }
-
-    suspend fun detectBeats(clipId: String, dense: Boolean): List<Double> =
-        editorCoordinator.detectBeats(clipId, dense)
-
-    fun autoCaptions(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.autoCaptions(modelId, replaceExisting, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not generate captions") }
-        }
-    }
-
-    fun autoLyrics(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.autoLyrics(modelId, replaceExisting, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not generate lyrics") }
-        }
-    }
-
-    fun speakText(text: String, atMicroseconds: Long, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.speakText(text, atMicroseconds, modelId, voiceIndex, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not generate speech") }
-        }
-    }
-
-    fun textToSpeech(clipId: String, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.textToSpeech(clipId, modelId, voiceIndex, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not generate speech") }
-        }
-    }
-
-    fun cancelSpeech() {
-        viewModelScope.launch { runCatching { editorCoordinator.cancelSpeech() }.onFailure { fail(it) } }
-    }
-
-    suspend fun speechModels(kind: SpeechModelCatalog): List<SpeechModelPresentation> =
-        editorCoordinator.speechModels(kind)
-
-    suspend fun availableVoices(): List<VoicePresentation> =
-        editorCoordinator.availableVoices()
-
-    fun downloadSpeechModel(modelId: String, family: String, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.downloadSpeechModel(modelId, family, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not download the speech model") }
-        }
-    }
-
-    fun enterCaptionsSpoken(text: String, atMicroseconds: Long, modelId: String, voiceId: Int, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.enterCaptionsSpoken(text, atMicroseconds, modelId, voiceId, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not create voiced captions") }
-        }
-    }
-
-    fun transcribe(modelId: String, callbacks: EditorTranscriptCallbacks) {
-        viewModelScope.launch {
-            runCatching {
-                editorCoordinator.transcribe(modelId, object : EditorTranscriptCallbacks {
-                    override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                    override fun onCompleted(lines: List<TranscriptLineData>) {
-                        transcript = lines
-                        callbacks.onCompleted(lines)
-                    }
-                    override fun onFailed(message: String) = callbacks.onFailed(message)
-                })
-            }.onFailure { callbacks.onFailed(it.message ?: "Could not transcribe the audio") }
-        }
-    }
-
-    fun removeTranscriptPauses(minimumSilenceMicroseconds: Long, lines: List<TranscriptLineData>) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.removeTranscriptPauses(minimumSilenceMicroseconds, lines) }
-                .onSuccess { transcript = it; refreshTimeline(); scheduleSave() }
-                .onFailure { fail(it) }
-        }
-    }
-
-    fun readSmartStrokes(clipId: String, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.readSmartStrokes(clipId, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not read the brush stroke") }
-        }
-    }
-
-    fun addCutoutStroke(clipId: String, stroke: JSONObject) {
-        dispatchMutation(EditorMutation.AddCutoutStroke(clipId, stroke.toString()))
-    }
-
-    fun applyVideoQualitySettings(
-        clipId: String,
-        videoEffects: JSONArray,
-        timelineExtraKey: String,
-        timelineExtraValue: JSONObject?,
-        gestureId: String? = null,
-    ) {
-        dispatchMutation(EditorMutation.ApplyVideoQualitySettings(
-            clipId = clipId,
-            videoEffects = videoEffects.toEditorArrayValue(),
-            timelineExtraKey = timelineExtraKey,
-            timelineExtraValue = timelineExtraValue.toEditorValue(),
-            gestureId = gestureId,
-        ))
-    }
-
-    fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.enhance(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not enhance the clip") }
-        }
-    }
-
-    fun cancelEnhance() {
-        viewModelScope.launch { runCatching { editorCoordinator.cancelEnhance() }.onFailure { fail(it) } }
-    }
-
-    fun bodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.bodyEffect(clipId, kind, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not apply the body effect") }
-        }
-    }
-
-    fun isolateVoice(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.isolateVoice(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not isolate the voice") }
-        }
-    }
-
-    fun cancelIsolateVoice() {
-        viewModelScope.launch { runCatching { editorCoordinator.cancelIsolateVoice() }.onFailure { fail(it) } }
-    }
-
-    fun motionBlur(clipId: String, blur: Int, blend: Int, direction: Int, times: Int, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.motionBlur(clipId, blur, blend, direction, times, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not apply motion blur") }
-        }
-    }
-
-    fun cancelMotionBlur() {
-        viewModelScope.launch { runCatching { editorCoordinator.cancelMotionBlur() }.onFailure { fail(it) } }
-    }
-
-    fun removeBackground(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.removeBackground(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not remove the background") }
-        }
-    }
-
-    fun cancelBackground() {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.cancelBackground() }.onFailure { fail(it) }
-        }
-    }
-
-    fun track(clipId: String, x: Double, y: Double, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.track(clipId, x, y, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not track the subject") }
-        }
-    }
-
-    fun cameraTrack(clipId: String, x: Double, y: Double, zoom: Double, callbacks: EditorProcessingCallbacks) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.cameraTrack(clipId, x, y, zoom, bridgeProcessingCallbacks(callbacks)) }
-                .onFailure { callbacks.onFailed(it.message ?: "Could not track the camera") }
-        }
-    }
-
-    fun cancelTracking() {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.cancelTracking() }
-                .onFailure { fail(it) }
-        }
-    }
-
-    private val timelinePresentationState = mutableStateOf<TimelinePresentation?>(null)
-
-    /** Immutable timeline snapshot; legacy engine view objects never cross into the UI. */
-    val timeline: TimelinePresentation?
-        get() = timelinePresentationState.value
-
-    val timelinePresentation: TimelinePresentation?
-        get() = timelinePresentationState.value
-
-    private fun refreshTimeline() {
-        timelinePresentationState.value = editorCoordinator.state.value.timeline
-    }
-
-    fun timelineClip(id: String): TimelineClipPresentation? =
-        timelinePresentation?.rows?.firstNotNullOfOrNull { row -> row.clips.firstOrNull { it.id == id } }
-
-    fun timelineRowOf(id: String): TimelineRowPresentation? =
-        timelinePresentation?.rows?.firstOrNull { row -> row.clips.any { it.id == id } }
-
-    val selectedTimelineLane: TimelineLaneKind?
-        get() = selected?.let(::timelineRowOf)?.kind
-
-    val selectedClipPresentation: TimelineClipPresentation?
-        get() = selected?.let(::timelineClip)
-
-
-    fun timelineBeatTimes(clip: TimelineClipPresentation): List<Long> {
-        val marks = beats[clip.mediaId] ?: return emptyList()
-        val speed = clip.speed.takeIf { it > 0 } ?: 1.0
-        return marks.map { mark ->
-            clip.startUs + ((mark * 1_000_000.0 - clip.sourceStartUs) / speed).toLong()
-        }.filter { it >= clip.startUs && it <= clip.startUs + clip.durationUs }
-    }
-
-    /**
-     * Reads overlay hit-test/transform geometry for the current playhead and maps it into
-     * UI-owned immutable values. Legacy engine box types and scheduling stay inside this adapter.
-     */
-    suspend fun previewOverlayBoxes(): List<PreviewOverlayBoxPresentation> =
-        editorCoordinator.previewOverlayBoxes(playhead)
-
+    var session: MobileSession? by mutableStateOf(null)
+        private set
+    var timeline: TimelineView? by mutableStateOf(null)
+        private set
     /** The time under the playhead, in microseconds. */
-    private val playheadState = mutableLongStateOf(0L)
-    var playhead: Long
-        get() = playheadState.longValue
-        set(value) {
-            playheadState.longValue = value
-            editorCoordinator.publishPlayhead(value)
-        }
-
-    private val playingState = mutableStateOf(false)
-    var playing: Boolean
-        get() = playingState.value
-        private set(value) {
-            playingState.value = value
-            editorCoordinator.publishPlaying(value)
-        }
-
-    private val selectedState = mutableStateOf<String?>(null)
-    var selected: String?
-        get() = selectedState.value
-        set(value) {
-            selectedState.value = value
-            editorCoordinator.publishSelection(value)
-        }
+    var playhead by mutableLongStateOf(0L)
+    var playing by mutableStateOf(false)
+        private set
+    var selected: String? by mutableStateOf(null)
     var dock: List<DockLevel> by mutableStateOf(listOf(DockLevel.Root))
     /** The second level a selected clip's tool opened in the bottom bar ("speed", "transform"), or none. */
     var clipLevel: String? by mutableStateOf(null)
@@ -480,26 +136,16 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * every project and kept on the phone; the engine is told at once.
      */
     var linkageOn by mutableStateOf(
-        app.getSharedPreferences(SETTINGS, android.content.Context.MODE_PRIVATE).getBoolean(LINKAGE_KEY, true),
+        app.getSharedPreferences(SETTINGS, android.content.Context.MODE_PRIVATE).getBoolean(LINKAGE_KEY, true)
+            .also { runCatching { io.github.artcraftandroid.capcraft.core.setLinkage(it) } },
     )
         private set
-
-    init {
-        val initialLinkage = linkageOn
-        viewModelScope.launch {
-            runCatching { editorCoordinator.setLinkage(initialLinkage) }
-                .onFailure { fail(it) }
-        }
-    }
 
     fun toggleLinkage() {
         val on = !linkageOn
         linkageOn = on
         getApplication<Application>().getSharedPreferences(SETTINGS, android.content.Context.MODE_PRIVATE).edit().putBoolean(LINKAGE_KEY, on).apply()
-        viewModelScope.launch {
-            runCatching { editorCoordinator.setLinkage(on) }
-                .onFailure { fail(it) }
-        }
+        runCatching { io.github.artcraftandroid.capcraft.core.setLinkage(on) }
         message = if (on) "Elements follow the main track" else "Elements stay where they are"
     }
     var panel: Panel? by mutableStateOf(null)
@@ -523,21 +169,15 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     @Volatile var lastFrame: android.graphics.Bitmap? = null
 
     private var saveJob: Job? = null
-    private var seekJob: Job? = null
-    private var playbackTickJob: Job? = null
 
     fun open(incoming: List<Uri>, then: String? = null) {
-        if (hasSession) return
+        if (session != null) return
         viewModelScope.launch {
-            runCatching {
-                editorCoordinator.open(OpenEditorWorkspace(projectLocation = path))
-            }.onFailure { fail(it); return@launch }
-
-            refreshTimeline()
-            playhead = 0L
-            playing = false
-            selected = null
-
+            val opened = withContext(Threads.commands) { runCatching { MobileSession.open(path) } }
+            opened.onFailure { fail(it); return@launch }
+            val s = opened.getOrThrow()
+            session = s
+            timeline = withContext(Threads.commands) { s.view() }
             // a photo project opened again exports a picture, as it did when it was made
             if (java.io.File(path, PHOTO_MARK).exists()) {
                 photoTab = true
@@ -559,24 +199,34 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * photos, it exports a photo.
      */
     private fun startCollage(uris: List<Uri>) {
-        if (!hasSession || uris.isEmpty()) return
+        val s = session ?: return
         viewModelScope.launch {
             busy = "Importing"
-            val sourcePaths = runCatching { uris.take(9).map { editorCoordinator.importMedia(it) } }.getOrElse {
-                busy = null
-                fail(it)
-                return@launch
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val media = uris.take(9).map { uri -> s.import(Media.importUri(getApplication(), path, uri).absolutePath) }
+                    var view = s.addToMain(listOf(media.first().id), 0L)
+                    val ids = mutableListOf(view.rows.first { it.kind == RowKind.MAIN }.clips.first().id)
+                    // square once the first is in: an empty project takes its first clip's shape
+                    view = s.setCanvas(1080u, 1080u)
+                    media.drop(1).forEach { m ->
+                        view = s.addOverlay(m.id, 0L)
+                        ids += view.createdId
+                    }
+                    s.layCollage(view, ids, 0)
+                }
             }
-            val updated = applyMutationNow(EditorMutation.CreateCollageFromPaths(sourcePaths))
             busy = null
-            if (updated != null) {
-                if (updated.rows.flatMap { it.clips }.all { it.kind == "image" }) {
+            result.onSuccess { v ->
+                timeline = v
+                scheduleSave()
+                if (v.rows.flatMap { it.clips }.all { it.kind == "image" }) {
                     markPhoto()
                     exportPhoto = true
                     exportGif = false
                 }
                 panel = Panel.Collage
-            }
+            }.onFailure { fail(it) }
         }
     }
 
@@ -592,19 +242,43 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * of a different kind into each.
      */
     private fun startAutoCut(uris: List<Uri>) {
-        if (!hasSession || uris.isEmpty()) return
+        val s = session ?: return
         viewModelScope.launch {
             busy = "Making your video"
-            val sourcePaths = runCatching { uris.take(20).map { editorCoordinator.importMedia(it) } }.getOrElse {
-                busy = null
-                fail(it)
-                return@launch
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val ids = uris.take(20).map { uri -> s.import(Media.importUri(getApplication(), path, uri).absolutePath).id }
+                    var view = s.addToMain(ids, 0L)
+                    val order = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
+                    order.forEachIndexed { i, id ->
+                        val clip = view.rows.flatMap { it.clips }.firstOrNull { it.id == id } ?: return@forEachIndexed
+                        // a photo's moment, or a video's middle, the lengths alternating so the cuts do not tick
+                        val wanted = if (clip.kind == "image") 1_500_000L else if (i % 2 == 0) 2_000_000L else 1_600_000L
+                        val spare = clip.durationUs - wanted
+                        if (spare > 100_000L) {
+                            if (clip.kind != "image") view = s.trim(id, true, spare / 2)
+                            val now = view.rows.flatMap { it.clips }.firstOrNull { it.id == id } ?: return@forEachIndexed
+                            view = s.trim(id, false, -(now.durationUs - wanted))
+                        }
+                    }
+                    val looks = listOf("concat.dissolve", "concat.zoom-transition", "capcraft.fade-white", "concat.slide", "concat.blur-dissolve", "concat.push")
+                    val batch = org.json.JSONArray()
+                    view.rows.first { it.kind == RowKind.MAIN }.clips.drop(1).forEachIndexed { i, c ->
+                        batch.put(
+                            JSONObject().put("op", "updateClip").put("clipId", c.id)
+                                .put("patch", JSONObject().put("transitionIn", JSONObject().put("id", looks[i % looks.size]).put("duration", 0.4))),
+                        )
+                    }
+                    if (batch.length() > 0) view = s.applyBatch(batch.toString())
+                    view
+                }
             }
-            val updated = applyMutationNow(EditorMutation.CreateAutoCutFromPaths(sourcePaths))
             busy = null
-            if (updated != null) {
+            result.onSuccess { v ->
+                timeline = v
+                scheduleSave()
                 message = "Your video is ready - change anything you like"
-            }
+            }.onFailure { fail(it) }
         }
     }
 
@@ -621,7 +295,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 val k = 1920.0 / maxOf(w, h)
                 val fw = ((w * k).toInt() / 2 * 2).coerceAtLeast(2)
                 val fh = ((h * k).toInt() / 2 * 2).coerceAtLeast(2)
-                dispatchMutation(EditorMutation.SetCanvasSize(fw, fh))
+                edit { setCanvas(fw.toUInt(), fh.toUInt()) }
             }
         }
     }
@@ -634,7 +308,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val c = mainClipAtPlayhead() ?: return
         selected = c.id
         viewModelScope.launch {
-            val found = photoAdjustments(c.path, c.sourceStartUs)
+            val found = withContext(Threads.thumbnails) {
+                runCatching { still(c.path, c.sourceStartUs, 160u).toBitmap()?.let(::autoAdjustments) }.getOrNull()
+            }
             if (found == null) {
                 message = "Could not read the photo"
                 return@launch
@@ -664,17 +340,35 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Undoes one step, or redoes one ([back] false), and says which, as the reference does ("Undo: Split"). */
-    fun step(back: Boolean) {
-        if (!hasSession) return
+    /** Runs an edit on the engine's thread and shows the result. */
+    fun edit(select: ((TimelineView) -> String?)? = null, block: MobileSession.() -> TimelineView) {
+        val s = session ?: return
         viewModelScope.launch {
-            runCatching {
-                editorCoordinator.dispatch(if (back) EditorIntent.Undo else EditorIntent.Redo)
-            }.onSuccess {
-                refreshTimeline()
+            val result = withContext(Threads.commands) { runCatching { s.block() } }
+            result.onSuccess { v ->
+                timeline = v
+                if (select != null) selected = select(v)
                 if (selected != null && clip(selected!!) == null) selected = null
                 scheduleSave()
-                message = editorCoordinator.state.value.userMessage
+            }.onFailure { fail(it) }
+        }
+    }
+
+    /** Undoes one step, or redoes one ([back] false), and says which, as the reference does ("Undo: Split"). */
+    fun step(back: Boolean) {
+        val s = session ?: return
+        viewModelScope.launch {
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val name = if (back) s.undoName() else s.redoName()
+                    name to if (back) s.undo() else s.redo()
+                }
+            }
+            result.onSuccess { (name, v) ->
+                timeline = v
+                if (selected != null && clip(selected!!) == null) selected = null
+                scheduleSave()
+                if (name.isNotEmpty()) message = (if (back) "Undo: " else "Redo: ") + name
             }.onFailure { fail(it) }
         }
     }
@@ -683,7 +377,22 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun importLook(uri: Uri, then: (String) -> Unit) {
         viewModelScope.launch {
             busy = "Importing"
-            val result = runCatching { editorCoordinator.importLookFromUri(uri) }
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val app = getApplication<Application>()
+                    val name = Media.displayName(app.contentResolver, uri)
+                    if (!name.endsWith(".cube", ignoreCase = true)) throw IllegalArgumentException("Choose a .cube file")
+                    // copied under its own name, which the look takes; the engine keeps its own copy
+                    val file = java.io.File(java.io.File(app.cacheDir, "looks").apply { mkdirs() }, Media.safeName(name))
+                    app.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+                        ?: throw IllegalStateException("Could not read the file.")
+                    try {
+                        io.github.artcraftandroid.capcraft.core.importLook(file.absolutePath)
+                    } finally {
+                        file.delete()
+                    }
+                }
+            }
             busy = null
             result.onSuccess(then).onFailure { fail(it) }
         }
@@ -692,51 +401,54 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Removes the imported look [id]; clips that use it draw without it. */
     fun removeLook(id: String, then: () -> Unit) {
         viewModelScope.launch {
-            val result = runCatching { editorCoordinator.removeLook(id) }
+            val result = withContext(Threads.commands) { runCatching { io.github.artcraftandroid.capcraft.core.removeLook(id) } }
             result.onSuccess { then() }.onFailure { fail(it) }
         }
     }
 
     /** Copies a font file into the project and adds the families it carries; [then] gets the first. */
     fun importFont(uri: Uri, then: (String) -> Unit) {
-        if (!hasSession) return
+        val s = session ?: return
         viewModelScope.launch {
-            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrElse {
-                fail(it)
-                return@launch
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val file = Media.importUri(getApplication(), path, uri)
+                    s.addFont(file.absolutePath).first().family to s.view()
+                }
             }
-            val family = runCatching { editorCoordinator.addFontFromPath(importedPath) }
-                .onFailure { fail(it) }
-                .getOrNull() ?: return@launch
-            refreshTimeline()
-            scheduleSave()
-            then(family)
+            result.onSuccess { (family, v) ->
+                timeline = v
+                scheduleSave()
+                then(family)
+            }.onFailure { fail(it) }
         }
     }
 
     /** A shape of the engine's own ([kind] as it names them) at the playhead for three seconds, selected. */
     fun addShape(kind: String, name: String) {
-        val style = JSONObject().put("kind", kind).put("size", 0.25).put("fill", "#ffffff")
+        val s = session ?: return
+        val style = org.json.JSONObject().put("kind", kind).put("size", 0.25).put("fill", "#ffffff")
         if (kind == "line" || kind == "arrow") style.put("fill", "").put("stroke", "#ffffff").put("strokeWidth", 0.01)
-        dispatchMutation(EditorMutation.AddShape(playhead, style.toString(), name)) {
-            selected = it.createdId.ifEmpty { null }
-        }
+        edit(select = { it.createdId.ifEmpty { null } }) { addShape(playhead, 3_000_000, style.toString(), name) }
     }
 
-    /** Copies picked files into the project and adds the prepared assets to the main track. */
+    /** Copies picked files into the project and puts them on the main track. */
     fun addToMain(uris: List<Uri>, atEnd: Boolean = false, after: () -> Unit = {}) {
-        if (!hasSession || uris.isEmpty()) return
+        val s = session ?: return
         viewModelScope.launch {
             busy = "Importing"
-            val sourcePaths = runCatching { uris.map { editorCoordinator.importMedia(it) } }.getOrElse {
-                busy = null
-                fail(it)
-                return@launch
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val ids = uris.map { uri ->
+                        val file = Media.importUri(getApplication(), path, uri)
+                        s.import(file.absolutePath).id
+                    }
+                    val at = if (atEnd) (timeline?.durationUs ?: 0L) else playhead
+                    s.addToMain(ids, at)
+                }
             }
-            val position = if (atEnd) (timeline?.durationUs ?: 0L) else playhead
-            val updated = applyMutationNow(EditorMutation.AddMediaToMain(sourcePaths, position))
             busy = null
-            if (updated != null) after()
+            result.onSuccess { timeline = it; scheduleSave(); after() }.onFailure { fail(it) }
         }
     }
 
@@ -749,10 +461,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             "stabilize" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.Stabilize }
             "cover" -> editingCover = true
             "ratio" -> panel = Panel.Ratio
-            "reverse" -> mainClipAtPlayhead()?.let { selected = it.id; reverse(it.id) }
-            "noise" -> mainClipAtPlayhead()?.let { selected = it.id; toggleCleaner(it.id, "concat.denoise", "Noise reduction") }
-            "enhancevoice" -> mainClipAtPlayhead()?.let { selected = it.id; toggleCleaner(it.id, "concat.enhance-voice", "Voice enhancement") }
-            "extract" -> mainClipAtPlayhead()?.let { extractAudio(it.id) }
+            "reverse" -> mainClipAtPlayhead()?.let { selected = it.id; reverse(it) }
+            "noise" -> mainClipAtPlayhead()?.let { selected = it.id; toggleCleaner(it, "concat.denoise", "Noise reduction") }
+            "enhancevoice" -> mainClipAtPlayhead()?.let { selected = it.id; toggleCleaner(it, "concat.enhance-voice", "Voice enhancement") }
+            "extract" -> mainClipAtPlayhead()?.let { extractAudio(it) }
             "enhance" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.Quality }
             "transcript" -> panel = Panel.Transcript
             "soundfx" -> panel = Panel.SoundFx
@@ -774,31 +486,38 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Copies a picked file into the project and adds it as an overlay or audio clip. */
+    /** Copies a picked file into the project and adds it as an overlay or as sound (a video's sound alone). */
     fun addFile(uri: Uri, asAudio: Boolean) {
-        if (!hasSession) return
+        val s = session ?: return
         viewModelScope.launch {
             busy = "Importing"
-            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrElse {
-                busy = null
-                fail(it)
-                return@launch
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val file = Media.importUri(getApplication(), path, uri)
+                    if (asAudio) s.addAudio(s.importSound(file.absolutePath).id, playhead)
+                    else s.addOverlay(s.import(file.absolutePath).id, playhead)
+                }
             }
-            val mutation = if (asAudio) EditorMutation.AddAudioFromPath(importedPath, playhead)
-            else EditorMutation.AddOverlayFromPath(importedPath, playhead)
-            val updated = applyMutationNow(mutation)
             busy = null
-            selected = updated?.createdId?.ifEmpty { null }
+            result.onSuccess { v ->
+                timeline = v
+                selected = v.createdId.ifEmpty { null }
+                scheduleSave()
+            }.onFailure { fail(it) }
         }
     }
 
-    val selectedRow: TimelineLaneKind? get() = selected?.let { timelineRowOf(it)?.kind }
+    fun clip(id: String): ClipView? = timeline?.rows?.firstNotNullOfOrNull { row -> row.clips.firstOrNull { it.id == id } }
+
+    fun rowOf(id: String): RowView? = timeline?.rows?.firstOrNull { row -> row.clips.any { it.id == id } }
+
+    val selectedClip: ClipView? get() = selected?.let { clip(it) }
+
+    val selectedRow: RowKind? get() = selected?.let { rowOf(it)?.kind }
 
     /** The main-track clip under the playhead. */
-    fun mainClipAtPlayhead(): TimelineClipPresentation? = mainClipPresentationAtPlayhead()
-
-    fun mainClipPresentationAtPlayhead(): TimelineClipPresentation? {
-        val main = timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN } ?: return null
+    fun mainClipAtPlayhead(): ClipView? {
+        val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return null
         val t = playhead
         return main.clips.firstOrNull { t >= it.startUs && t < it.startUs + it.durationUs }
             ?: main.clips.lastOrNull { t >= it.startUs + it.durationUs }
@@ -812,7 +531,6 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         selected = id
         panel = null
         if (id == null && dock.lastOrNull() !is DockLevel.Group) dock = listOf(DockLevel.Root)
-        viewModelScope.launch { runCatching { editorCoordinator.dispatch(EditorIntent.SelectClip(id)) } }
     }
 
     fun togglePlay() {
@@ -820,53 +538,49 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     fun start() {
-        if ((timelinePresentation?.durationUs ?: 0L) <= 0L) return
+        val end = timeline?.durationUs ?: 0L
+        if (end <= 0) return
+        val from = if (playhead >= end - 30_000) 0L else playhead
         viewModelScope.launch {
-            runCatching { editorCoordinator.dispatch(EditorIntent.Play) }
-                .onFailure { fail(it) }
-            playhead = editorCoordinator.state.value.playheadUs
-            playing = editorCoordinator.state.value.isPlaying
+            withContext(Threads.commands) { runCatching { play(from) } }
+            playhead = from
+            playing = true
         }
     }
 
     fun stop() {
         playing = false
-        seekJob?.cancel()
-        seekJob = null
-        viewModelScope.launch {
-            runCatching { editorCoordinator.dispatch(EditorIntent.Pause) }
-                .onFailure { fail(it) }
-        }
+        viewModelScope.launch(Threads.commands) { runCatching { pause() } }
     }
 
-    /** Follows the coordinator's playback clock; stops at the end. Called once a frame. */
+    /** Follows the player's clock while playing; stops at the end. Called once a frame. */
     fun tick() {
-        if (!playing || playbackTickJob?.isActive == true) return
-        playbackTickJob = viewModelScope.launch {
-            runCatching { editorCoordinator.dispatch(EditorIntent.PlaybackTick) }
-                .onFailure { fail(it) }
-            val state = editorCoordinator.state.value
-            playhead = state.playheadUs
-            playing = state.isPlaying
+        if (!playing) return
+        val t = positionUs()
+        val end = timeline?.durationUs ?: 0L
+        if (t >= end && end > 0) {
+            playhead = end
+            stop()
+        } else {
+            playhead = t
+        }
+        if (!isPlaying() && playing) {
+            // the player stopped by itself (end of sound, an error)
+            playing = false
         }
     }
 
     /** When the playhead was last scrubbed ([android.os.SystemClock.uptimeMillis]): the monitor reads the light scrub copies until it rests. */
-    var scrubbedAt by mutableLongStateOf(0L)
+    var scrubbedAt = 0L
         private set
 
     /** Moves the playhead (scrubbing): playback stops, the player follows. */
     fun scrub(to: Long) {
         scrubbedAt = android.os.SystemClock.uptimeMillis()
         if (playing) stop()
-        val end = timelinePresentation?.durationUs ?: 0L
-        val target = to.coerceIn(0L, end.coerceAtLeast(0L))
-        playhead = target
-        seekJob?.cancel()
-        seekJob = viewModelScope.launch {
-            runCatching { editorCoordinator.dispatch(EditorIntent.Seek(target)) }
-                .onFailure { fail(it) }
-        }
+        val end = timeline?.durationUs ?: 0L
+        playhead = to.coerceIn(0L, end.coerceAtLeast(0L))
+        viewModelScope.launch(Threads.commands) { runCatching { seek(playhead) } }
     }
 
     /** The export settings (the top bar's chip shows the resolution). */
@@ -889,180 +603,20 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** A GIF's pictures per second. */
     var gifFps by mutableStateOf(10)
 
-    /** Ends a slider drag through the application coordinator. */
+    /** Applies one engine command; with [gesture] named, moves under it fold into one undo step. */
+    fun command(json: JSONObject, gesture: String? = null) {
+        edit { apply(json.toString(), gesture) }
+    }
+
+    /** Ends a slider drag: the next move is a new undo step. */
     fun endGesture() {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.dispatch(EditorIntent.EndGesture) }
-                .onFailure { fail(it) }
-        }
+        val s = session ?: return
+        viewModelScope.launch(Threads.commands) { runCatching { s.endGesture() } }
     }
 
-    /** Routes clip-property changes through the typed application mutation boundary. */
+    /** Changes clip properties: [patch] holds the engine's field names (volume, opacity, flipH...). */
     fun patch(clipId: String, patch: JSONObject, gesture: String? = null) {
-        dispatchMutation(
-            EditorMutation.UpdateClipProperties(
-                clipId = clipId,
-                properties = patch.toEditorObjectValue(),
-                gestureId = gesture,
-            ),
-        )
-    }
-
-    /** Applies one immutable property patch to each targeted clip as a single mutation batch. */
-    fun patchManyUpdates(updates: List<Pair<String, JSONObject>>) {
-        if (updates.isEmpty()) return
-        dispatchMutation(EditorMutation.UpdateClipPropertiesBatch(
-            updates.map { (clipId, patch) -> ClipPropertiesUpdate(clipId, patch.toEditorObjectValue()) },
-        ))
-    }
-
-    fun setClipSpeed(clipId: String, speed: Double, gestureId: String? = null) {
-        dispatchMutation(EditorMutation.SetClipSpeed(clipId, speed, gestureId))
-    }
-
-    fun setClipSpeedCurve(clipId: String, curve: Any) {
-        dispatchMutation(EditorMutation.SetClipSpeedCurve(clipId, curve.toEditorValue()))
-    }
-
-    fun patchMany(clipIds: List<String>, patch: JSONObject) {
-        if (clipIds.isEmpty()) return
-        val properties = patch.toEditorObjectValue()
-        dispatchMutation(EditorMutation.UpdateClipPropertiesBatch(
-            clipIds.map { ClipPropertiesUpdate(it, properties) },
-        ))
-    }
-
-    /** Applies a group of frame-accurate keyframe updates through the application command boundary. */
-    fun setClipKeyframes(updates: List<ClipKeyframeUpdate>, gestureId: String? = null) {
-        if (updates.isNotEmpty()) dispatchMutation(EditorMutation.SetClipKeyframes(updates, gestureId))
-    }
-
-    fun splitClips(clipIds: List<String>, atMicroseconds: Long) {
-        if (clipIds.isNotEmpty()) dispatchMutation(EditorMutation.SplitClips(clipIds, atMicroseconds))
-    }
-
-    fun duplicateClip(clipId: String) {
-        dispatchMutation(EditorMutation.DuplicateClip(clipId)) { updated -> selected = updated.createdId.ifEmpty { null } }
-    }
-
-    fun trimClip(clipId: String, leadingEdge: Boolean, deltaMicroseconds: Long) {
-        dispatchMutation(EditorMutation.TrimClip(clipId, leadingEdge, deltaMicroseconds))
-    }
-
-    fun reorderMainClip(clipId: String, targetIndex: Int) {
-        dispatchMutation(EditorMutation.ReorderMainClip(clipId, targetIndex))
-    }
-
-    fun moveClip(clipId: String, trackId: String, startMicroseconds: Long) {
-        dispatchMutation(EditorMutation.MoveClip(clipId, trackId, startMicroseconds)) { selected = clipId }
-    }
-
-    fun toggleClipKeyframe(clipId: String, atMicroseconds: Long) {
-        dispatchMutation(EditorMutation.ToggleClipKeyframe(clipId, atMicroseconds))
-    }
-
-    fun arrangeClip(clipId: String, targetClipId: String, above: Boolean) {
-        dispatchMutation(EditorMutation.ArrangeClip(clipId, targetClipId, above)) { selected = clipId }
-    }
-
-    fun setLayerReach(clipId: String, everyVideo: Boolean) {
-        dispatchMutation(EditorMutation.SetLayerReach(clipId, everyVideo)) { selected = clipId }
-    }
-
-    fun setLastingText(clipId: String) {
-        dispatchMutation(EditorMutation.SetLastingText(clipId)) { selected = clipId }
-    }
-
-    fun autoSplitText(clipId: String) {
-        dispatchMutation(EditorMutation.AutoSplitText(clipId)) { selected = clipId }
-    }
-
-    /** Keeps the animation preset's key cleanup, generated keys, effect state and metadata atomic. */
-    fun applyClipAnimation(
-        clipId: String,
-        keyframes: List<ClipKeyframeUpdate>,
-        clipProperties: JSONObject?,
-        timelineExtraKey: String,
-        timelineExtraValue: JSONObject?,
-    ) {
-        dispatchMutation(EditorMutation.ApplyClipAnimation(
-            clipId = clipId,
-            clearKeyProperties = listOf("opacity", "scale", "offsetX", "offsetY", "rotation"),
-            keyframes = keyframes,
-            clipProperties = clipProperties?.toEditorObjectValue(),
-            timelineExtraKey = timelineExtraKey,
-            timelineExtraValue = timelineExtraValue?.toEditorValue() ?: EditorValue.NullValue,
-        ))
-    }
-
-    fun enterCaptions(text: String, atMicroseconds: Long) {
-        if (text.isNotBlank()) dispatchMutation(EditorMutation.EnterCaptions(text, atMicroseconds))
-    }
-
-    fun cutRange(startMicroseconds: Long, endMicroseconds: Long) {
-        dispatchMutation(EditorMutation.CutTimelineRange(startMicroseconds, endMicroseconds))
-    }
-
-    /** Common panel actions now dispatch typed application mutations rather than legacy edit lambdas. */
-    fun deleteClips(clipIds: List<String>) {
-        if (clipIds.isEmpty()) return
-        dispatchMutation(EditorMutation.DeleteClips(clipIds)) {
-            if (selected != null && clip(selected!!) == null) selected = null
-        }
-    }
-
-    fun restackClip(clipId: String, amount: Int) {
-        dispatchMutation(EditorMutation.RestackClip(clipId, amount))
-    }
-
-    fun setClipBackground(clipId: String, backgroundJson: String) {
-        dispatchMutation(EditorMutation.SetClipBackground(clipId, backgroundJson))
-    }
-
-    fun setProjectBackground(backgroundJson: String) {
-        dispatchMutation(EditorMutation.SetProjectBackground(backgroundJson))
-    }
-
-    fun setClipLoudnessMatch(clipId: String, enabled: Boolean) {
-        dispatchMutation(EditorMutation.SetClipLoudnessMatch(clipId, enabled))
-    }
-
-    private suspend fun applyMutationNow(mutation: EditorMutation): TimelinePresentation? {
-        if (!hasSession) return null
-        val result = runCatching {
-            editorCoordinator.dispatch(EditorIntent.ApplyMutation(mutation))
-            editorCoordinator.state.value.timeline
-        }
-        result.onSuccess { updated ->
-            if (updated != null) timelinePresentationState.value = updated
-            scheduleSave()
-        }.onFailure { fail(it) }
-        return result.getOrNull()
-    }
-
-    private fun dispatchMutation(
-        mutation: EditorMutation,
-        onApplied: ((TimelinePresentation) -> Unit)? = null,
-    ) {
-        viewModelScope.launch {
-            applyMutationNow(mutation)?.let { onApplied?.invoke(it) }
-        }
-    }
-
-    private fun JSONObject.toEditorObjectValue(): EditorValue.ObjectValue =
-        EditorValue.ObjectValue(keys().asSequence().associateWith { key -> get(key).toEditorValue() })
-
-    private fun JSONArray.toEditorArrayValue(): EditorValue.ArrayValue =
-        EditorValue.ArrayValue((0 until length()).map { get(it).toEditorValue() })
-
-    private fun Any?.toEditorValue(): EditorValue = when (this) {
-        null, JSONObject.NULL -> EditorValue.NullValue
-        is JSONObject -> toEditorObjectValue()
-        is JSONArray -> toEditorArrayValue()
-        is String -> EditorValue.StringValue(this)
-        is Number -> EditorValue.NumberValue(toDouble())
-        is Boolean -> EditorValue.BooleanValue(this)
-        else -> EditorValue.StringValue(toString())
+        command(JSONObject().put("op", "updateClip").put("clipId", clipId).put("patch", patch), gesture)
     }
 
     private var beatsRead: Pair<ULong?, Map<String, List<Double>>> = null to emptyMap()
@@ -1070,10 +624,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Beat marks by media id, as times in the file in seconds; kept on the timeline, so undo covers them. */
     val beats: Map<String, List<Double>>
         get() {
-            val revision = timelinePresentation?.revision
+            val revision = timeline?.revision
             if (beatsRead.first == revision && revision != null) return beatsRead.second
             val read = runCatching {
-                val json = editorCoordinator.readTimelineExtra(BEATS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
+                val json = session?.extra(BEATS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
                 json.keys().asSequence().associateWith { id ->
                     json.optJSONArray(id)?.let { a -> (0 until a.length()).map { a.optDouble(it) } }.orEmpty()
                 }
@@ -1090,7 +644,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val revision = timeline?.revision
             if (captionsRead.first == revision && revision != null) return captionsRead.second
             val read = runCatching {
-                val ids = editorCoordinator.readTimelineExtra("capcraftCaptions")?.takeIf { it.isNotBlank() }?.let { JSONArray(it) } ?: JSONArray()
+                val ids = session?.extra("capcraftCaptions")?.takeIf { it.isNotBlank() }?.let { JSONArray(it) } ?: JSONArray()
                 (0 until ids.length()).map { ids.optString(it) }.toSet()
             }.getOrDefault(emptySet<String>())
             captionsRead = revision to read
@@ -1098,7 +652,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
 
     /** Where [clip]'s beats fall on the timeline, those inside the clip. */
-    fun beatTimes(clip: TimelineClipPresentation): List<Long> {
+    fun beatTimes(clip: ClipView): List<Long> {
         val marks = beats[clip.mediaId] ?: return emptyList()
         val speed = clip.speed.takeIf { it > 0 } ?: 1.0
         return marks.map { clip.startUs + ((it * 1e6 - clip.sourceStartUs) / speed).toLong() }
@@ -1106,19 +660,19 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Every beat on the timeline, for edges to snap to. */
-    fun allBeatTimes(): List<Long> = timelinePresentation?.rows.orEmpty().flatMap { r -> r.clips.flatMap { beatTimes(it) } }
+    fun allBeatTimes(): List<Long> = timeline?.rows.orEmpty().flatMap { r -> r.clips.flatMap { beatTimes(it) } }
 
     /** Sets the beats of the file behind a clip (null or empty takes them off), as one undo step. */
     fun setBeats(mediaId: String, marks: List<Double>?) {
         val all = JSONObject()
         beats.forEach { (id, list) -> if (id != mediaId) all.put(id, org.json.JSONArray(list)) }
         if (!marks.isNullOrEmpty()) all.put(mediaId, org.json.JSONArray(marks.sorted()))
-        dispatchMutation(EditorMutation.SetTimelineExtra(BEATS, if (all.length() == 0) null else all.toEditorObjectValue()))
+        command(JSONObject().put("op", "setTimelineExtra").put("key", BEATS).put("value", if (all.length() == 0) JSONObject.NULL else all))
     }
 
     /** Puts the sound package [id] on [clip]'s sound, or takes it off, saying which. */
-    fun toggleCleaner(clipId: String, id: String, name: String) {
-        val j = clipJson(clipId) ?: return
+    fun toggleCleaner(clip: ClipView, id: String, name: String) {
+        val j = clipJson(clip.id) ?: return
         val old = j.optJSONArray("filters") ?: org.json.JSONArray()
         val next = org.json.JSONArray()
         var had = false
@@ -1129,131 +683,155 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (!had) {
             val all = org.json.JSONArray().put(JSONObject().put("id", id).put("params", JSONObject()))
             for (i in 0 until next.length()) all.put(next.getJSONObject(i))
-            patch(clipId, JSONObject().put("filters", all))
-        } else patch(clipId, JSONObject().put("filters", next))
+            patch(clip.id, JSONObject().put("filters", all))
+        } else {
+            patch(clip.id, JSONObject().put("filters", next))
+        }
         message = if (had) "$name off" else "$name on"
     }
 
-    /** Reads clip metadata through the application boundary; legacy JSON stays inside the adapter. */
-    fun clipJson(id: String): JSONObject? = editorCoordinator.readClipJson(id)
-        ?.let { runCatching { JSONObject(it) }.getOrNull() }
+    /** The clip as the engine holds it. */
+    fun clipJson(id: String): JSONObject? = clip(id)?.json?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     fun toggleMainSound() {
-        val main = timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN } ?: return
-        dispatchMutation(EditorMutation.SetTrackMuted(main.trackId, !main.muted))
+        val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
+        command(
+            JSONObject().put("op", "setTrackFlag").put("trackId", main.trackId).put("flag", "muted").put("value", !main.muted),
+        )
         message = if (main.muted) "Clip audio on" else "Clip audio muted"
     }
 
-    fun switchToOverlay(clipId: String) {
-        dispatchMutation(EditorMutation.MoveClipToOverlay(clipId)) { selected = clipId }
+    fun switchToOverlay(clip: ClipView) = edit(select = { clip.id }) { toOverlay(clip.id) }
+
+    fun switchToMain(clip: ClipView) = edit(select = { clip.id }) { toMain(clip.id) }
+
+    fun extractAudio(clip: ClipView) = edit(select = { it.createdId.ifEmpty { null } }) { extractAudio(clip.id) }
+
+    /** Whether [clip]'s sound was pulled out onto a track of its own and is still there. */
+    fun extracted(clip: ClipView): Boolean {
+        val mark = "\"detachedFrom\":\"${clip.id}\""
+        return timeline?.rows?.any { row -> row.clips.any { it.json.contains(mark) } } == true
     }
-    fun switchToMain(clipId: String) {
-        dispatchMutation(EditorMutation.MoveClipToMain(clipId)) { selected = clipId }
-    }
-    fun extractAudio(clipId: String) {
-        dispatchMutation(EditorMutation.ExtractAudio(clipId)) { selected = it.createdId.ifEmpty { null } }
-    }
-    fun extracted(clipId: String): Boolean =
-        timelinePresentation?.rows.orEmpty().any { row -> row.clips.any { clipJson(it.id)?.optString("detachedFrom") == clipId } }
-    fun recoverAudio(clipId: String) { dispatchMutation(EditorMutation.ReattachAudio(clipId)) }
+
+    /** Takes [clip]'s extracted sound back into it, the sound's track clip gone. */
+    fun recoverAudio(clip: ClipView) = command(JSONObject().put("op", "reattachAudio").put("clipId", clip.id))
+
+    /** The project's linkage note: the main clips whose followers stay put. */
     private fun linkageNote(): JSONObject =
-        runCatching { editorCoordinator.readTimelineExtra(LINKAGE_EXTRA)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
-    fun unlinked(clipId: String): Boolean {
+        runCatching { session?.extra(LINKAGE_EXTRA)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
+
+    /** Whether what sits over main clip [clip] stays put when it moves. */
+    fun unlinked(clip: ClipView): Boolean {
         val ids = linkageNote().optJSONArray("unlinked") ?: return false
-        return (0 until ids.length()).any { ids.optString(it) == clipId }
+        return (0 until ids.length()).any { ids.optString(it) == clip.id }
     }
-    fun toggleUnlinked(clipId: String) {
+
+    /** Frees what sits over main clip [clip] from it, or ties it back, as one undo step. */
+    fun toggleUnlinked(clip: ClipView) {
         val note = linkageNote()
         val ids = note.optJSONArray("unlinked") ?: org.json.JSONArray()
         val next = org.json.JSONArray()
         var had = false
-        for (i in 0 until ids.length()) ids.optString(i).let { if (it == clipId) had = true else next.put(it) }
-        if (!had) next.put(clipId)
+        for (i in 0 until ids.length()) ids.optString(i).let { if (it == clip.id) had = true else next.put(it) }
+        if (!had) next.put(clip.id)
         if (next.length() == 0) note.remove("unlinked") else note.put("unlinked", next)
-        dispatchMutation(EditorMutation.SetTimelineExtra(LINKAGE_EXTRA, if (note.length() == 0) null else note.toEditorObjectValue()))
+        command(JSONObject().put("op", "setTimelineExtra").put("key", LINKAGE_EXTRA).put("value", if (note.length() == 0) JSONObject.NULL else note))
         message = if (had) "Linked to this clip" else "Unlinked from this clip"
     }
-    fun freeze(clipId: String) {
-        dispatchMutation(EditorMutation.FreezeClip(clipId, playhead)) { selected = it.createdId.ifEmpty { clipId } }
+
+    fun freeze(clip: ClipView) = edit(select = { it.createdId.ifEmpty { clip.id } }) { freeze(clip.id, playhead) }
+
+    fun mirror(clip: ClipView) {
+        val flipped = clipJson(clip.id)?.optBoolean("flipH", false) ?: false
+        patch(clip.id, JSONObject().put("flipH", !flipped))
     }
-    fun mirror(clipId: String) {
-        val flipped = clipJson(clipId)?.optBoolean("flipH", false) ?: false
-        patch(clipId, JSONObject().put("flipH", !flipped))
-    }
-    fun rotate(clipId: String) {
-        val now = clipJson(clipId)?.optDouble("rotation", 0.0) ?: 0.0
+
+    fun rotate(clip: ClipView) {
+        val now = clipJson(clip.id)?.optDouble("rotation", 0.0) ?: 0.0
         var next = now + 90.0
         if (next > 180.0) next -= 360.0
-        dispatchMutation(EditorMutation.SetClipRotation(clipId, next))
+        command(JSONObject().put("op", "setClipTransform").put("clipId", clip.id).put("rotation", next))
     }
-    fun replace(clipId: String, uri: Uri) {
-        if (!hasSession) return
+
+    fun replace(clip: ClipView, uri: Uri) {
+        val s = session ?: return
         viewModelScope.launch {
             busy = "Importing"
-            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrElse {
-                busy = null; fail(it); return@launch
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val file = Media.importUri(getApplication(), path, uri)
+                    s.replaceMedia(clip.id, file.absolutePath)
+                }
             }
-            applyMutationNow(EditorMutation.ReplaceClipMedia(clipId, importedPath))
             busy = null
+            result.onSuccess { timeline = it; scheduleSave() }.onFailure { fail(it) }
         }
     }
-    fun reverse(clipId: String) {
-        if (!hasSession) return
+
+    fun reverse(clip: ClipView) {
+        val s = session ?: return
         viewModelScope.launch {
             busy = "Reversing"
-            applyMutationNow(EditorMutation.ReverseClip(clipId))
+            val result = withContext(Threads.commands) { runCatching { s.reverse(clip.id) } }
             busy = null
+            result.onSuccess { timeline = it; scheduleSave() }.onFailure { fail(it) }
         }
     }
 
     /** Adds a title at the playhead, selects it and hands its id to [onCreated]. */
     fun addText(style: JSONObject, durationUs: Long = 3_000_000, onCreated: (String) -> Unit = {}) {
-        dispatchMutation(EditorMutation.AddText(playhead, durationUs, style.toString())) { updated ->
-            updated.createdId.ifEmpty { null }?.also(onCreated)?.let { selected = it }
-        }
+        edit(select = { v -> v.createdId.ifEmpty { null }?.also(onCreated) }) { addText(playhead, durationUs, style.toString()) }
     }
 
     /** Adds a filter or effect layer at the playhead and selects it. */
     fun addLayer(effectId: String, name: String, durationUs: Long = 3_000_000) {
-        dispatchMutation(EditorMutation.AddLayer(effectId, name, playhead, durationUs)) {
-            selected = it.createdId.ifEmpty { null }
-        }
+        edit(select = { it.createdId.ifEmpty { null } }) { addLayer(effectId, name, playhead, durationUs) }
     }
 
-    /** Copies a picked picture and sets it as the canvas or selected clip background. */
+    /** A picked picture copied into the project and used as [clipId]'s background (the whole project's when null). */
     fun setBackgroundImage(uri: Uri, clipId: String?) {
-        if (!hasSession) return
+        val s = session ?: return
         viewModelScope.launch {
-            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrElse {
-                fail(it)
-                return@launch
+            val result = withContext(Threads.commands) {
+                runCatching {
+                    val file = Media.importUri(getApplication(), path, uri)
+                    val json = JSONObject().put("kind", "image").put("path", file.absolutePath).toString()
+                    if (clipId != null) s.setClipBackground(clipId, json) else s.setBackground(json)
+                }
             }
-            applyMutationNow(EditorMutation.SetBackgroundImage(clipId, importedPath))
+            result.onSuccess { timeline = it; scheduleSave() }.onFailure { fail(it) }
         }
     }
 
-    /** Adds a sticker picture at the playhead and selects the new clip. */
+    /** A sticker picture (already in the project's media folder) placed at the playhead and selected. */
     fun addSticker(file: java.io.File) {
-        dispatchMutation(EditorMutation.AddStickerFromPath(file.absolutePath, playhead, 3_000_000L)) {
-            selected = it.createdId.ifEmpty { null }
+        val s = session ?: return
+        viewModelScope.launch {
+            val result = withContext(Threads.commands) {
+                runCatching { s.addSticker(s.import(file.absolutePath).id, playhead, 3_000_000) }
+            }
+            result.onSuccess { v -> timeline = v; selected = v.createdId.ifEmpty { null }; scheduleSave() }
+                .onFailure { message = it.userMessage }
         }
     }
 
-    /** Adds a frame-sized drawing as an overlay at the playhead. */
+    /** A drawing (a frame-sized picture) placed over the video at the playhead, where it was drawn. */
     fun addDrawing(file: java.io.File) {
-        dispatchMutation(EditorMutation.AddOverlayFromPath(file.absolutePath, playhead)) {
-            selected = it.createdId.ifEmpty { null }
+        val s = session ?: return
+        viewModelScope.launch {
+            val result = withContext(Threads.commands) {
+                runCatching { s.addOverlay(s.import(file.absolutePath).id, playhead) }
+            }
+            result.onSuccess { v -> timeline = v; selected = v.createdId.ifEmpty { null }; scheduleSave() }
+                .onFailure { message = it.userMessage }
         }
     }
 
     /** A picture of the user's own, copied into the project and placed as a sticker. */
     fun addStickerFrom(uri: Uri) {
         viewModelScope.launch {
-            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrNull()
-            if (importedPath == null) message = "Could not add that picture"
-            else dispatchMutation(EditorMutation.AddStickerFromPath(importedPath, playhead, 3_000_000L)) {
-                selected = it.createdId.ifEmpty { null }
-            }
+            val file = withContext(Threads.commands) { runCatching { Media.importUri(getApplication(), path, uri) }.getOrNull() }
+            if (file == null) message = "Could not add that picture" else addSticker(file)
         }
     }
 
@@ -1262,8 +840,16 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * [atUs]; [then] gets the new clip's id once it is on the timeline.
      */
     fun addRecording(file: java.io.File, atUs: Long, then: ((String) -> Unit)? = null) {
-        dispatchMutation(EditorMutation.AddAudioFromPath(file.absolutePath, atUs)) { updated ->
-            updated.createdId.takeIf { it.isNotEmpty() }?.let { then?.invoke(it) }
+        val s = session ?: return
+        viewModelScope.launch {
+            val result = withContext(Threads.commands) {
+                runCatching { s.addAudio(s.importSound(file.absolutePath).id, atUs) }
+            }
+            result.onSuccess { v ->
+                timeline = v
+                scheduleSave()
+                v.createdId.takeIf { it.isNotEmpty() }?.let { then?.invoke(it) }
+            }.onFailure { fail(it) }
         }
     }
 
@@ -1277,22 +863,19 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     var recording by mutableStateOf(false)
 
     /** The transcript heard for this project, kept while it is open; null until one is made. */
-    var transcript: List<TranscriptLineData>? by mutableStateOf(null)
+    var transcript: List<io.github.artcraftandroid.capcraft.core.TranscriptLine>? by mutableStateOf(null)
 
     /** Silences the timeline's sound (while recording a voice-over). */
     fun setMuted(muted: Boolean) {
-        viewModelScope.launch {
-            runCatching { editorCoordinator.setMuted(muted) }
-                .onFailure { fail(it) }
-        }
+        viewModelScope.launch(Threads.commands) { runCatching { io.github.artcraftandroid.capcraft.core.setMuted(muted) } }
     }
 
     /** The first main-track picture's frame, 1080 on its short side: the "original" ratio. */
     val originalSize: Pair<Int, Int>?
         get() {
-            val first = timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN }?.clips?.firstOrNull() ?: return null
-            val w = first.mediaWidth
-            val h = first.mediaHeight
+            val first = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN }?.clips?.firstOrNull() ?: return null
+            val w = first.mediaWidth.toInt()
+            val h = first.mediaHeight.toInt()
             if (w <= 0 || h <= 0) return null
             val short = minOf(w, h)
             val scale = if (short > 1080) 1080.0 / short else 1.0
@@ -1301,8 +884,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Every picture on the main track scaled to fill the frame (cropping), or back to fitting it. */
     fun fillAll(fill: Boolean) {
-        if (timelinePresentation?.rows?.none { it.kind == TimelineLaneKind.MAIN } != false) return
-        dispatchMutation(EditorMutation.SetMainClipsFill(fill))
+        val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
+        val batch = org.json.JSONArray()
+        main.clips.forEach { c -> batch.put(JSONObject().put("op", "setClipTransform").put("clipId", c.id).put("scale", if (fill) 1.0 else 1.0)) }
+        edit { applyBatch(batch.toString()) }
     }
 
     // the captions as SubRip, between being written and the user saying where they go
@@ -1313,9 +898,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * export's is. A timeline with no captions says so instead.
      */
     fun exportCaptions(save: (String) -> Unit) {
-        if (!hasSession) return
+        val s = session ?: return
         viewModelScope.launch {
-            val result = runCatching { editorCoordinator.exportCaptionsSrt() }
+            val result = withContext(Threads.commands) { runCatching { s.captionsSrt() } }
             result.onSuccess { text ->
                 captionsOut = text
                 save("CapCraft_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + ".srt")
@@ -1328,7 +913,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val text = captionsOut ?: return
         captionsOut = null
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
+            val result = withContext(Threads.commands) {
                 runCatching {
                     getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                         ?: error("Could not write the file.")
@@ -1338,61 +923,73 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Reads a SubRip or WebVTT file and delegates caption insertion to the editor coordinator. */
+    /** Reads a SubRip or WebVTT file and places its captions on a text row. */
     fun importCaptions(uri: Uri) {
-        if (!hasSession) return
+        val s = session ?: return
         viewModelScope.launch {
-            val contents = withContext(Dispatchers.IO) {
+            val result = withContext(Threads.commands) {
                 runCatching {
                     val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("Could not read the file.")
+                    // caption files are small; anything big is not one
                     if (bytes.size > 4 shl 20) error("That file is too big to be captions.")
-                    String(bytes, Charsets.UTF_8)
+                    s.importCaptions(String(bytes, Charsets.UTF_8))
                 }
-            }.getOrElse {
-                fail(it)
-                return@launch
             }
-            if (applyMutationNow(EditorMutation.ImportCaptions(contents)) != null) {
+            result.onSuccess { v ->
+                applyView(v)
                 message = "Captions added"
-            }
+            }.onFailure { fail(it) }
         }
+    }
+
+    /** Takes a view an engine job (captions, a reading) finished with. */
+    fun applyView(view: TimelineView, select: String? = null) {
+        timeline = view
+        if (select != null) selected = select
+        scheduleSave()
     }
 
     /** Shows a failure and logs it. */
     private fun fail(error: Throwable) {
         android.util.Log.w("CapCraft", "edit failed", error)
-        message = error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Something went wrong."
+        message = error.userMessage
     }
 
     private fun scheduleSave() {
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(800)
-            runCatching { editorCoordinator.dispatch(EditorIntent.Save) }
+            withContext(Threads.commands) { runCatching { session?.save() } }
         }
     }
 
-    /** Writes the project now through the application coordinator. */
+    /** Writes the project now. */
     suspend fun saveNow() {
         saveJob?.cancel()
-        editorCoordinator.dispatch(EditorIntent.Save)
+        withContext(Threads.commands) { runCatching { session?.save() } }
     }
 
-    /** Saves the project, stops playback, and removes an empty draft through the coordinator. */
+    /** Saves now and lets the player go; a project left with nothing on it is deleted. */
     suspend fun close() {
         saveJob?.cancel()
-        seekJob?.cancel()
-        seekJob = null
-        playbackTickJob?.cancel()
-        editorCoordinator.close()
+        val empty = timeline?.rows?.all { it.clips.isEmpty() } ?: false
+        withContext(Threads.commands) {
+            runCatching { pause() }
+            runCatching { clearPlayback() }
+            if (empty) {
+                runCatching { io.github.artcraftandroid.capcraft.core.deleteProject(path) }
+            } else {
+                runCatching { session?.save() }
+            }
+        }
     }
 
     override fun onCleared() {
-        seekJob?.cancel()
-        playbackTickJob?.cancel()
-        editorCoordinator.release()
         super.onCleared()
+        runCatching { session?.save() }
+        runCatching { clearPlayback() }
+        session?.destroy()
     }
 
     class Factory(private val app: Application, private val path: String) : ViewModelProvider.Factory {

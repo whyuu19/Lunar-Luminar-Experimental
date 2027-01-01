@@ -30,7 +30,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.core.SpeechListener
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.core.cancelMotionBlur
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -58,22 +62,26 @@ fun MotionBlurPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     val saved: JSONObject? = remember(clip.json) {
-        runCatching { vm.readTimelineExtra(BLURRED)?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.optJSONObject(clip.path) }.getOrNull()
+        runCatching { vm.session?.extra(BLURRED)?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.optJSONObject(clip.path) }.getOrNull()
     }
     var blur by remember(clip.id) { mutableFloatStateOf(saved?.optDouble("blur", 0.0)?.toFloat() ?: 0f) }
     var blend by remember(clip.id) { mutableFloatStateOf(saved?.optDouble("blend", 0.0)?.toFloat() ?: 0f) }
     var direction by remember(clip.id) { mutableIntStateOf(saved?.optInt("direction", 0) ?: 0) }
     var times by remember(clip.id) { mutableIntStateOf((saved?.optInt("times", 1) ?: 1) - 1) }
     var progress by remember { mutableStateOf<Float?>(null) }
-    DisposableEffect(Unit) { onDispose { if (progress != null) vm.cancelMotionBlur() } }
+    DisposableEffect(Unit) { onDispose { if (progress != null) runCatching { cancelMotionBlur() } } }
     val listener = remember {
-        object : EditorProcessingCallbacks {
+        object : SpeechListener {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { progress = fraction }
             }
 
-            override fun onCompleted() {
-                scope.launch(Dispatchers.Main) { progress = null; vm.panel = null }
+            override fun onDone(result: TimelineView?) {
+                scope.launch(Dispatchers.Main) {
+                    progress = null
+                    result?.let { vm.applyView(it) }
+                    vm.panel = null
+                }
             }
 
             override fun onFailed(message: String) {
@@ -85,10 +93,14 @@ fun MotionBlurPanel(vm: EditorViewModel) {
         }
     }
     fun run(b: Float, m: Float) {
-        if (!vm.hasSession || progress != null) return
+        val s = vm.session ?: return
+        if (progress != null) return
         vm.stop()
         progress = 0f
-        vm.motionBlur(clip.id, b.roundToInt(), m.roundToInt(), direction, times + 1, listener)
+        scope.launch(Threads.commands) {
+            runCatching { s.motionBlur(clip.id, b.roundToInt().toUInt(), m.roundToInt().toUInt(), direction.toUInt(), (times + 1).toUInt(), listener) }
+                .onFailure { e -> launch(Dispatchers.Main) { progress = null; vm.message = e.userMessage } }
+        }
     }
     val changed = saved != null || blur > 0f || blend > 0f
     PanelFrame(
@@ -127,7 +139,7 @@ fun MotionBlurPanel(vm: EditorViewModel) {
                     Text(
                         "Cancel",
                         style = Type.Small.copy(color = Palette.Text),
-                        modifier = Modifier.clickable { vm.cancelMotionBlur() }.padding(8.dp),
+                        modifier = Modifier.clickable { runCatching { cancelMotionBlur() } }.padding(8.dp),
                     )
                 }
             }

@@ -35,7 +35,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineClock
+import io.github.artcraftandroid.capcraft.engine.clock
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -108,7 +108,7 @@ fun BatchEditPanel(vm: EditorViewModel) {
                 BarItem(LucideIcons.X, "Cancel") { picking = false; picked = emptySet() }
                 BarItem(LucideIcons.Trash, if (picked.isEmpty()) "Delete" else "Delete (${picked.size})", enabled = picked.isNotEmpty()) {
                     val gone = picked.toList()
-                    vm.deleteClips(gone)
+                    vm.edit { delete(gone) }
                     picking = false
                     picked = emptySet()
                     if (clip.id in gone) vm.panel = null
@@ -161,7 +161,7 @@ private fun CaptionLine(vm: EditorViewModel, id: String, start: Long, current: B
                 contentAlignment = Alignment.Center,
             ) { Glyph(LucideIcons.Play, if (current) Palette.Text else Palette.TextSecondary, size = 14.dp, description = "Play") }
         }
-        Text(timelineClock(start), style = Type.Small.copy(color = if (current) Palette.Text else Palette.TextSecondary), modifier = Modifier.width(48.dp))
+        Text(clock(start), style = Type.Small.copy(color = if (current) Palette.Text else Palette.TextSecondary), modifier = Modifier.width(48.dp))
         BasicTextField(
             value = words,
             onValueChange = {

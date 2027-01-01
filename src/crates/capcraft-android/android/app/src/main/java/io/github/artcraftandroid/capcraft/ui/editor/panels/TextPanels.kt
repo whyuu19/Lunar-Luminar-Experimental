@@ -65,13 +65,13 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorMetrics
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.FontFacePresentation
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
@@ -105,12 +105,12 @@ private val FONT_KIND = mapOf(
 
 /** The engine's font families, each with a Compose font made from its file (null until loaded). */
 @Composable
-fun rememberFontFaces(vm: EditorViewModel): List<Pair<String, androidx.compose.ui.text.font.FontFamily?>> {
+fun rememberFontFaces(): List<Pair<String, androidx.compose.ui.text.font.FontFamily?>> {
     val faces by androidx.compose.runtime.produceState(FontFaceCache.list) {
         if (FontFaceCache.list.isNotEmpty()) return@produceState
-        value = withContext(kotlinx.coroutines.Dispatchers.IO) {
+        value = withContext(Threads.thumbnails) {
             runCatching {
-                vm.fontFaces().map { face ->
+                io.github.artcraftandroid.capcraft.core.fontFaces().map { face ->
                     face.family to runCatching {
                         androidx.compose.ui.text.font.FontFamily(
                             androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromFile(face.path)),
@@ -131,7 +131,7 @@ private val FONT_TYPES = arrayOf(
 
 /** The fonts added to this project, each with its face for drawing its name. */
 private fun projectFaces(vm: EditorViewModel): List<Pair<String, androidx.compose.ui.text.font.FontFamily?>> =
-    vm.projectFonts().map { face ->
+    runCatching { vm.session?.projectFonts() }.getOrNull().orEmpty().map { face ->
         face.family to runCatching {
             androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromFile(face.path)))
         }.getOrNull()
@@ -218,18 +218,17 @@ fun TextPanel(vm: EditorViewModel, clipId: String?, startTab: Int = 3) {
         when {
             target != null && caption && toAll -> {
                 // each keeps its own words; one step for them all
-                val updates = buildList {
-                    vm.captions.forEach { other ->
-                        val look = if (other == target) {
-                            next
-                        } else {
-                            val theirs = vm.clipJson(other)?.optJSONObject("text") ?: return@forEach
-                            JSONObject(next.toString()).put("content", theirs.optString("content"))
-                        }
-                        add(other to JSONObject().put("text", look))
+                val batch = org.json.JSONArray()
+                vm.captions.forEach { other ->
+                    val look = if (other == target) {
+                        next
+                    } else {
+                        val theirs = vm.clipJson(other)?.optJSONObject("text") ?: return@forEach
+                        JSONObject(next.toString()).put("content", theirs.optString("content"))
                     }
+                    batch.put(JSONObject().put("op", "updateClip").put("clipId", other).put("patch", JSONObject().put("text", look)))
                 }
-                vm.patchManyUpdates(updates)
+                vm.command(JSONObject().put("op", "batch").put("commands", batch), gesture)
             }
             target != null -> vm.patch(target, JSONObject().put("text", next), gesture)
             creating -> pending = next
@@ -380,7 +379,7 @@ fun TextPanel(vm: EditorViewModel, clipId: String?, startTab: Int = 3) {
                     }
                     // four across, each name in its own face, as the reference shows its fonts
                     2 -> Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val bundled = rememberFontFaces(vm)
+                        val bundled = rememberFontFaces()
                         val own = remember(vm.timeline?.revision) { projectFaces(vm) }
                         var fontKind by remember { mutableIntStateOf(0) }
                         var fontQuery by remember { mutableStateOf<String?>(null) }
@@ -762,7 +761,7 @@ private fun WordArtTab(vm: EditorViewModel, clipId: String?, style: JSONObject, 
         return
     }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val faces = rememberFontFaces(vm).toMap()
+    val faces = rememberFontFaces().toMap()
     var kind by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf<String?>(null) }
     var keptTab by remember { mutableStateOf(false) }
@@ -945,7 +944,7 @@ private val TEMPLATES = listOf(
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun TemplatesTab(style: JSONObject, onKept: (Boolean) -> Unit, onPick: (TextTemplate) -> Unit) {
-    val faces = rememberFontFaces(vm).toMap()
+    val faces = rememberFontFaces().toMap()
     var kind by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
