@@ -21,35 +21,35 @@ internal class LegacyCompositionMutationExecutor {
         readTimeline: () -> TimelineView?,
     ): TimelineView? = when (mutation) {
             is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
-                val assetIds = normalizedMutation.sourcePaths.map { active.import(it).id }
-                active.addToMain(assetIds, normalizedMutation.positionUs)
+                val assetIds = mutation.sourcePaths.map { active.import(it).id }
+                active.addToMain(assetIds, mutation.positionUs)
             }
             is EditorMutation.AddOverlayFromPath -> withContext(Threads.commands) {
-                active.addOverlay(active.import(normalizedMutation.sourcePath).id, normalizedMutation.positionUs)
+                active.addOverlay(active.import(mutation.sourcePath).id, mutation.positionUs)
             }
             is EditorMutation.AddAudioFromPath -> withContext(Threads.commands) {
-                active.addAudio(active.importSound(normalizedMutation.sourcePath).id, normalizedMutation.positionUs)
+                active.addAudio(active.importSound(mutation.sourcePath).id, mutation.positionUs)
             }
             is EditorMutation.AddStickerFromPath -> withContext(Threads.commands) {
-                active.addSticker(active.import(normalizedMutation.sourcePath).id, normalizedMutation.positionUs, normalizedMutation.durationUs)
+                active.addSticker(active.import(mutation.sourcePath).id, mutation.positionUs, mutation.durationUs)
             }
             is EditorMutation.ReplaceClipMedia -> withContext(Threads.commands) {
-                active.replaceMedia(normalizedMutation.clipId, normalizedMutation.sourcePath)
+                active.replaceMedia(mutation.clipId, mutation.sourcePath)
             }
             is EditorMutation.ReverseClip -> withContext(Threads.commands) {
-                active.reverse(normalizedMutation.clipId)
+                active.reverse(mutation.clipId)
             }
             is EditorMutation.SetBackgroundImage -> withContext(Threads.commands) {
-                val background = JSONObject().put("kind", "image").put("path", normalizedMutation.sourcePath).toString()
-                if (normalizedMutation.clipId != null) active.setClipBackground(normalizedMutation.clipId, background)
+                val background = JSONObject().put("kind", "image").put("path", mutation.sourcePath).toString()
+                if (mutation.clipId != null) active.setClipBackground(mutation.clipId, background)
                 else active.setBackground(background)
             }
             is EditorMutation.SetCanvasSize -> withContext(Threads.commands) {
-                require(normalizedMutation.width >= 2 && normalizedMutation.height >= 2) {
+                require(mutation.width >= 2 && mutation.height >= 2) {
                     "Canvas dimensions must be at least 2 × 2."
                 }
-                val resized = active.setCanvas(normalizedMutation.width.toUInt(), normalizedMutation.height.toUInt())
-                if (normalizedMutation.reapplyCollageLayout) {
+                val resized = active.setCanvas(mutation.width.toUInt(), mutation.height.toUInt())
+                if (mutation.reapplyCollageLayout) {
                     active.collage()?.let { active.layCollage(resized, it.ids, it.layout) } ?: resized
                 } else {
                     resized
@@ -57,14 +57,14 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.SetCollageLayout -> withContext(Threads.commands) {
                 val collage = active.collage() ?: error("This project has no collage layout.")
-                active.layCollage(active.view(), collage.ids, normalizedMutation.layout)
+                active.layCollage(active.view(), collage.ids, mutation.layout)
             }
             is EditorMutation.ImportCaptions -> withContext(Threads.commands) {
-                active.importCaptions(normalizedMutation.contents)
+                active.importCaptions(mutation.contents)
             }
             is EditorMutation.CreateCollageFromPaths -> withContext(Threads.commands) {
-                require(normalizedMutation.sourcePaths.isNotEmpty()) { "Choose at least one photo for the collage." }
-                val media = normalizedMutation.sourcePaths.take(9).map { active.import(it) }
+                require(mutation.sourcePaths.isNotEmpty()) { "Choose at least one photo for the collage." }
+                val media = mutation.sourcePaths.take(9).map { active.import(it) }
                 var view = active.addToMain(listOf(media.first().id), 0L)
                 val clipIds = mutableListOf(
                     view.rows.first { it.kind == RowKind.MAIN }.clips.first().id,
@@ -78,8 +78,8 @@ internal class LegacyCompositionMutationExecutor {
                 active.layCollage(view, clipIds, 0)
             }
             is EditorMutation.CreateAutoCutFromPaths -> withContext(Threads.commands) {
-                require(normalizedMutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
-                val mediaIds = normalizedMutation.sourcePaths.take(20).map { active.import(it).id }
+                require(mutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
+                val mediaIds = mutation.sourcePaths.take(20).map { active.import(it).id }
                 var view = active.addToMain(mediaIds, 0L)
                 val mainOrder = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
                 mainOrder.forEachIndexed { index, clipId ->
@@ -131,25 +131,25 @@ internal class LegacyCompositionMutationExecutor {
                 view
             }
             is EditorMutation.AddShape -> withContext(Threads.commands) {
-                active.addShape(normalizedMutation.positionUs, normalizedMutation.styleJson, normalizedMutation.name)
+                active.addShape(mutation.positionUs, mutation.styleJson, mutation.name)
             }
             is EditorMutation.AddText -> withContext(Threads.commands) {
-                active.addText(normalizedMutation.positionUs, normalizedMutation.durationUs, normalizedMutation.styleJson)
+                active.addText(mutation.positionUs, mutation.durationUs, mutation.styleJson)
             }
             is EditorMutation.AddLayer -> withContext(Threads.commands) {
-                active.addLayer(normalizedMutation.effectId, normalizedMutation.name, normalizedMutation.positionUs, normalizedMutation.durationUs)
+                active.addLayer(mutation.effectId, mutation.name, mutation.positionUs, mutation.durationUs)
             }
             is EditorMutation.MoveClipToOverlay -> withContext(Threads.commands) {
-                active.toOverlay(normalizedMutation.clipId)
+                active.toOverlay(mutation.clipId)
             }
             is EditorMutation.MoveClipToMain -> withContext(Threads.commands) {
-                active.toMain(normalizedMutation.clipId)
+                active.toMain(mutation.clipId)
             }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
-                active.extractAudio(normalizedMutation.clipId)
+                active.extractAudio(mutation.clipId)
             }
             is EditorMutation.FreezeClip -> withContext(Threads.commands) {
-                active.freeze(normalizedMutation.clipId, normalizedMutation.positionUs)
+                active.freeze(mutation.clipId, mutation.positionUs)
             }
             is EditorMutation.SetMainClipsFill -> withContext(Threads.commands) {
                 val main = readTimeline()?.rows?.firstOrNull { it.kind == RowKind.MAIN }
@@ -158,7 +158,7 @@ internal class LegacyCompositionMutationExecutor {
                 main.clips.forEach { clip ->
                     batch.put(JSONObject().put("op", "setClipTransform")
                         .put("clipId", clip.id)
-                        .put("scale", if (normalizedMutation.fill) 1.0 else 1.0))
+                        .put("scale", if (mutation.fill) 1.0 else 1.0))
                 }
                 if (batch.length() == 0) active.view() else active.applyBatch(batch.toString())
             }
