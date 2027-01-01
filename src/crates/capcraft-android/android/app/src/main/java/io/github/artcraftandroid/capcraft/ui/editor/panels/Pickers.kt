@@ -1065,7 +1065,6 @@ private fun bandColour(b: android.graphics.Bitmap): Color {
 /** The current frame through package [id], made off the main thread and kept. */
 @Composable
 private fun rememberPreview(vm: EditorViewModel, id: String): android.graphics.Bitmap? {
-    val s = vm.session
     val revision = vm.timeline?.revision ?: 0L
     val at = vm.playhead / 500_000 * 500_000
     val t = vm.timeline
@@ -1079,11 +1078,10 @@ private fun rememberPreview(vm: EditorViewModel, id: String): android.graphics.B
     val picture = remember(id) { mutableStateOf(TileCache.get(key)) }
     LaunchedEffect(key) {
         TileCache.get(key)?.let { picture.value = it; return@LaunchedEffect }
-        if (s == null) return@LaunchedEffect
-        withContext(Threads.thumbnails) {
-            runCatching { s.frameWith(at, id, w.coerceAtLeast(2).toUInt(), h.coerceAtLeast(2).toUInt()) }.getOrNull()
-                ?.toBitmap()
-        }?.let {
+        if (!vm.hasSession) return@LaunchedEffect
+        runCatching {
+            vm.previewCoordinator.renderMediaFrame(at, id, w.coerceAtLeast(2), h.coerceAtLeast(2))
+        }.getOrNull()?.let {
             TileCache.put(key, it)
             picture.value = it
         }

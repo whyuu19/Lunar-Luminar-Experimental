@@ -21,5 +21,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CapCraft"
+rootProject.name = "Lunar Luminar"
 include(":app")

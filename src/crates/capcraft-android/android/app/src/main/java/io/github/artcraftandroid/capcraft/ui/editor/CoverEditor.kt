@@ -35,11 +35,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.Motion
-import io.github.artcraftandroid.capcraft.engine.Media
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.clock
-import io.github.artcraftandroid.capcraft.engine.toBitmap
+import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineClock
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -49,6 +46,7 @@ import io.github.artcraftandroid.capcraft.ui.common.MediaPick
 import io.github.artcraftandroid.capcraft.ui.editor.panels.CapSlider
 import io.github.artcraftandroid.capcraft.ui.editor.panels.Tabs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -73,7 +71,7 @@ private fun croppedTo(context: android.content.Context, uri: android.net.Uri, wi
 @Composable
 fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val t = vm.timeline ?: return
+    val t = vm.timelinePresentation ?: return
     val end = t.durationUs.coerceAtLeast(1)
     var at by remember { mutableLongStateOf(vm.coverAt.coerceIn(0, end - 1)) }
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -85,19 +83,17 @@ fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     fun pickAlbum() = MediaPick.open(MediaKinds.IMAGE, multiple = false) { uris ->
         scope.launch {
-            album = withContext(Threads.preview) { runCatching { croppedTo(context, uris.first(), t.width, t.height) }.getOrNull() } ?: album
+            album = withContext(Dispatchers.IO) { runCatching { croppedTo(context, uris.first(), t.width.toUInt(), t.height.toUInt()) }.getOrNull() } ?: album
             tab = 1
         }
     }
     BackHandler(onBack = onClose)
 
-    LaunchedEffect(at) {
-        val s = vm.session ?: return@LaunchedEffect
+    val previewCoordinator = vm.previewCoordinator
+    LaunchedEffect(at, t.revision) {
         val w = 720
         val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
-        picture = withContext(Threads.preview) {
-            runCatching { s.frame(at, w.toUInt(), h.coerceAtLeast(2).toUInt(), Motion.STILL).toBitmap()?.asImageBitmap() }.getOrNull()
-        } ?: picture
+        picture = previewCoordinator.renderFrame(at, w, h.coerceAtLeast(2), PreviewMotion.STILL)?.asImageBitmap() ?: picture
     }
 
     Column(Modifier.fillMaxSize().background(Palette.Black).statusBarsPadding().navigationBarsPadding()) {
@@ -110,11 +106,10 @@ fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
             Box(
                 Modifier.padding(end = 12.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Accent)
                     .clickable {
-                        val s = vm.session ?: return@clickable
                         val chosen = album
                         if (tab == 1 && chosen != null) {
                             scope.launch {
-                                withContext(Threads.preview) { Media.saveCover(vm.path, chosen) }
+                                previewCoordinator.saveCoverBitmap(vm.path, chosen)
                                 vm.coverAt = -1
                                 runCatching { java.io.File(vm.path, "cover-time.txt").writeText("-1") }
                                 vm.message = "Cover saved"
@@ -123,13 +118,10 @@ fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
                             return@clickable
                         }
                         scope.launch {
-                            withContext(Threads.preview) {
-                                runCatching {
-                                    val w = 480
-                                    val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
-                                    s.frame(at, w.toUInt(), h.coerceAtLeast(2).toUInt(), Motion.STILL).toBitmap()?.let { Media.saveCover(vm.path, it) }
-                                }
-                            }
+                            val w = 480
+                            val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
+                            val frame = previewCoordinator.renderFrame(at, w, h.coerceAtLeast(2), PreviewMotion.STILL)
+                            if (frame != null) previewCoordinator.saveCoverBitmap(vm.path, frame)
                             vm.coverAt = at
                             runCatching { java.io.File(vm.path, "cover-time.txt").writeText(at.toString()) }
                             vm.message = "Cover saved"
@@ -155,7 +147,7 @@ fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
             if (i == 1 && album == null) pickAlbum() else tab = i
         }
         if (tab == 0) {
-            Text(clock(at), style = Type.Small, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            Text(timelineClock(at), style = Type.Small, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             CapSlider(
                 value = at.toFloat() / end,
                 range = 0f..1f,

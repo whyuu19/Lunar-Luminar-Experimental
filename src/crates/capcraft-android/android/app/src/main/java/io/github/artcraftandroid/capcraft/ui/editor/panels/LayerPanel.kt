@@ -38,7 +38,7 @@ fun LayerPanel(vm: EditorViewModel) {
     val place = peers.indexOfFirst { it.trackId == row.trackId }.coerceAtLeast(0)
     val count = peers.size.coerceAtLeast(1)
 
-    fun move(step: Int) = vm.edit { restack(clip.id, step) }
+    fun move(step: Int) = vm.restackClip(clip.id, step)
 
     PanelFrame("Layer", vm) {
         Spacer(Modifier.height(20.dp))
