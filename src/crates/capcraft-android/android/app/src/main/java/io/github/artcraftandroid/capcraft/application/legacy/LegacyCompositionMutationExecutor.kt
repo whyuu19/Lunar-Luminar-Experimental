@@ -56,7 +56,6 @@ internal class LegacyCompositionMutationExecutor {
             is EditorMutation.AddOverlayFromPath -> withContext(Threads.commands) {
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
                 val beforeTimeline = active.view()
-                val beforeClipIds = beforeTimeline.rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     val assetId = active.import(mutation.sourcePath).id
                     knownEffects += compoundEffect(
@@ -83,7 +82,6 @@ internal class LegacyCompositionMutationExecutor {
             is EditorMutation.AddAudioFromPath -> withContext(Threads.commands) {
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
                 val beforeTimeline = active.view()
-                val beforeClipIds = beforeTimeline.rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     val assetId = active.importSound(mutation.sourcePath).id
                     knownEffects += compoundEffect(
@@ -110,7 +108,6 @@ internal class LegacyCompositionMutationExecutor {
             is EditorMutation.AddStickerFromPath -> withContext(Threads.commands) {
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
                 val beforeTimeline = active.view()
-                val beforeClipIds = beforeTimeline.rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     val assetId = active.import(mutation.sourcePath).id
                     knownEffects += compoundEffect(
@@ -560,7 +557,6 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
                 val beforeTimeline = active.view()
-                val beforeClipIds = beforeTimeline.rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     active.extractAudio(mutation.clipId).also { view ->
                         val detachedClipId = view.createdId.takeIf(String::isNotBlank)
