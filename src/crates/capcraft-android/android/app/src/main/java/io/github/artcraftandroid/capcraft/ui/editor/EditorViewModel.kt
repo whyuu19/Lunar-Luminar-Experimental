@@ -983,6 +983,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.ArrangeClip(movingClipId, targetClipId, above))
     }
 
+    fun setLayerReach(clipId: String, everyVideo: Boolean) {
+        dispatchMutation(EditorMutation.SetLayerReach(clipId, everyVideo))
+    }
+
+    fun addCutoutStroke(clipId: String, strokeJson: String) {
+        dispatchMutation(EditorMutation.AddCutoutStroke(clipId, strokeJson))
+    }
+
     /** Applies prepared clip updates through the shared typed-batch translator where supported. */
     fun applyTimelineBatch(batch: JSONArray) {
         if (batch.length() == 0) return
