@@ -1575,13 +1575,7 @@ class LegacyEditorCoordinator(
                     ?: error("The selected file did not contain a usable font.")
                 importedFamily to active.view()
             }
-            legacyTimeline = updated
-            mutableState.value = mutableState.value.copy(
-                timeline = updated.toPresentation(),
-                canUndo = updated.canUndo,
-                canRedo = updated.canRedo,
-                userMessage = null,
-            )
+            publishLegacyTimeline(updated)
             family
         }
 
@@ -1610,6 +1604,17 @@ class LegacyEditorCoordinator(
     override fun release() {
         runCatching { ownedExportCoordinator?.cancel() }
         ownedExportCoordinator = null
+        // Releasing the coordinator is not proof that native work was cancelled or rolled back.
+        activeAsyncMutationRequests.values.toList().forEach { request ->
+            if (activeAsyncMutationRequests.remove(request.transactionId) != null) {
+                mutationExecutionBoundary.fail(
+                    request = request,
+                    reason = "The editor coordinator was released before a terminal native callback; final side effects are unknown.",
+                    onTransaction = { lastMutationTransaction = it },
+                )
+            }
+        }
+        cancelledAsyncMutationRequests.clear()
         runCatching { legacySession?.save() }
         runCatching { clearPlayback() }
         runCatching { legacySession?.destroy() }
@@ -1617,7 +1622,6 @@ class LegacyEditorCoordinator(
         legacyTimeline = null
         canonicalTimelineBridge = null
         activeAsyncMutationRequests.clear()
-        cancelledAsyncMutationRequests.clear()
         mutableState.value = EditorWorkspaceState()
     }
 
