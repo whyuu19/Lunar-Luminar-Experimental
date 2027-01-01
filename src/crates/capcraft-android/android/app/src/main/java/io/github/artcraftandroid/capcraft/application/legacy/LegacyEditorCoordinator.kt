@@ -486,6 +486,8 @@ class LegacyEditorCoordinator(
         mutation: EditorMutation,
     ): TimelineView {
         val before = legacyTimeline ?: withContext(Threads.commands) { active.view() }
+        // Never let a failed operation leave an older receipt looking like the latest execution.
+        lastTimelineExecutionResult = null
         val result = timelineExecutionAdapter.execute(active, before, mutation)
         lastTimelineExecutionResult = result
         return result.timeline
