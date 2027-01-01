@@ -1102,3 +1102,14 @@ The existing UI-facing names are aliases in `ui/editor/EditorPresentationAliases
 This increment also routes all editor URI imports through `EditorCoordinator.importMedia`, removes direct `Media.importUri` and `Threads` usage from `EditorViewModel`, and changes `Thumbs` to use the application-configured `ThumbnailCoordinator` for filmstrips, stills, and waveforms. Smart Lighting auto-adjustment now uses `ThumbnailCoordinator.autoAdjustments`. `Thumbs.configure` is implemented to match the existing `CapCraftApplication.onCreate()` composition-root call.
 
 The remaining Phase 2 blockers are narrower but significant: native-backed `LegacyEditorCoordinator` is still the transitional execution adapter; transaction evidence for all project/resource/asset/async side effects is not complete; gesture labels are not unique begin/update/end/cancel transaction IDs; and the canonical history journal is not yet the user-facing Undo/Redo authority. Some platform file operations remain in the UI/ViewModel by design (for example, user-selected caption input/output and MediaStore publishing). No build, tests, Gradle, APK, benchmarks, device checks, or CI were run; verification remains reserved for Phase 11.
+
+## Phase 2 implementation status — 2027-01-02
+
+Phase 2 is **IN PROGRESS**. Recent work has strengthened typed mutation executor boundaries, partial clip/track identity evidence, compound-operation failure propagation, and UI gesture begin/end/cancel correlation. Native Undo/Redo remains authoritative; the canonical journal is not yet complete enough to replace it. Full asset/resource receipts and complete rollback evidence remain open.
+
+See:
+- [Mutation evidence catalog](docs/PHASE-2-MUTATION-CATALOG.md)
+- [Mutation history audit](docs/PHASE-2-MUTATION-HISTORY-AUDIT.md)
+- [Active entrypoint audit](docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md)
+
+Builds, tests, APK generation, and CI are intentionally deferred until Phase 11.
