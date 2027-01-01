@@ -355,6 +355,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun currentCollage(): io.github.artcraftandroid.capcraft.application.editor.CollagePresentation? =
         editorCoordinator.readCollage()
 
+    fun currentProjectFonts(): List<io.github.artcraftandroid.capcraft.application.editor.ProjectFontPresentation> =
+        editorCoordinator.readProjectFonts()
+
     fun setCollageLayout(layout: Int) {
         dispatchMutation(EditorMutation.SetCollageLayout(layout))
     }
