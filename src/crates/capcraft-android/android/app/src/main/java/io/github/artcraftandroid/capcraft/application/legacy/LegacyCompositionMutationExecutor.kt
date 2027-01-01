@@ -50,19 +50,128 @@ internal class LegacyCompositionMutationExecutor {
                 }
             }
             is EditorMutation.AddOverlayFromPath -> withContext(Threads.commands) {
-                active.addOverlay(active.import(mutation.sourcePath).id, mutation.positionUs)
+                val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                try {
+                    val assetId = active.import(mutation.sourcePath).id
+                    knownEffects += compoundEffect(
+                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                        setOf(assetId),
+                        "overlay source asset imported",
+                    )
+                    active.addOverlay(assetId, mutation.positionUs).also { view ->
+                        knownEffects += compoundEffect(
+                            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                            setOf(view.createdId),
+                            "overlay clip created",
+                        )
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation("AddOverlayFromPath", knownEffects, cancelled)
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure("AddOverlayFromPath", knownEffects, failure)
+                }
             }
             is EditorMutation.AddAudioFromPath -> withContext(Threads.commands) {
-                active.addAudio(active.importSound(mutation.sourcePath).id, mutation.positionUs)
+                val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                try {
+                    val assetId = active.importSound(mutation.sourcePath).id
+                    knownEffects += compoundEffect(
+                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                        setOf(assetId),
+                        "audio source asset imported",
+                    )
+                    active.addAudio(assetId, mutation.positionUs).also { view ->
+                        knownEffects += compoundEffect(
+                            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                            setOf(view.createdId),
+                            "audio clip created",
+                        )
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation("AddAudioFromPath", knownEffects, cancelled)
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure("AddAudioFromPath", knownEffects, failure)
+                }
             }
             is EditorMutation.AddStickerFromPath -> withContext(Threads.commands) {
-                active.addSticker(active.import(mutation.sourcePath).id, mutation.positionUs, mutation.durationUs)
+                val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                try {
+                    val assetId = active.import(mutation.sourcePath).id
+                    knownEffects += compoundEffect(
+                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                        setOf(assetId),
+                        "sticker source asset imported",
+                    )
+                    active.addSticker(assetId, mutation.positionUs, mutation.durationUs).also { view ->
+                        knownEffects += compoundEffect(
+                            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                            setOf(view.createdId),
+                            "sticker clip created",
+                        )
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation("AddStickerFromPath", knownEffects, cancelled)
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure("AddStickerFromPath", knownEffects, failure)
+                }
             }
             is EditorMutation.ReplaceClipMedia -> withContext(Threads.commands) {
-                active.replaceMedia(mutation.clipId, mutation.sourcePath)
+                try {
+                    active.replaceMedia(mutation.clipId, mutation.sourcePath)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation(
+                        "ReplaceClipMedia",
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                setOf(mutation.clipId),
+                                "replacement media state is unknown after cancellation",
+                            ),
+                        ),
+                        cancelled,
+                    )
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure(
+                        "ReplaceClipMedia",
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                setOf(mutation.clipId),
+                                "replacement media state is unknown after failure",
+                            ),
+                        ),
+                        failure,
+                    )
+                }
             }
             is EditorMutation.ReverseClip -> withContext(Threads.commands) {
-                active.reverse(mutation.clipId)
+                try {
+                    active.reverse(mutation.clipId)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation(
+                        "ReverseClip",
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                setOf(mutation.clipId),
+                                "reverse media generation or clip replacement may have partially completed",
+                            ),
+                        ),
+                        cancelled,
+                    )
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure(
+                        "ReverseClip",
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                setOf(mutation.clipId),
+                                "reverse media generation or clip replacement may have partially completed",
+                            ),
+                        ),
+                        failure,
+                    )
+                }
             }
             is EditorMutation.SetBackgroundImage -> withContext(Threads.commands) {
                 val background = JSONObject().put("kind", "image").put("path", mutation.sourcePath).toString()
@@ -245,10 +354,62 @@ internal class LegacyCompositionMutationExecutor {
                 active.addLayer(mutation.effectId, mutation.name, mutation.positionUs, mutation.durationUs)
             }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
-                active.extractAudio(mutation.clipId)
+                try {
+                    active.extractAudio(mutation.clipId)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation(
+                        "ExtractAudio",
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                setOf(mutation.clipId),
+                                "audio detachment may have applied before cancellation",
+                            ),
+                        ),
+                        cancelled,
+                    )
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure(
+                        "ExtractAudio",
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                setOf(mutation.clipId),
+                                "audio detachment may have applied before failure",
+                            ),
+                        ),
+                        failure,
+                    )
+                }
             }
             is EditorMutation.FreezeClip -> withContext(Threads.commands) {
-                active.freeze(mutation.clipId, mutation.positionUs)
+                try {
+                    active.freeze(mutation.clipId, mutation.positionUs)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation(
+                        "FreezeClip",
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                setOf(mutation.clipId),
+                                "freeze-frame asset or timeline split may have partially completed",
+                            ),
+                        ),
+                        cancelled,
+                    )
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure(
+                        "FreezeClip",
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                setOf(mutation.clipId),
+                                "freeze-frame asset or timeline split may have partially completed",
+                            ),
+                        ),
+                        failure,
+                    )
+                }
             }
             is EditorMutation.SetMainClipsFill -> withContext(Threads.commands) {
                 val main = readTimeline()?.rows?.firstOrNull { it.kind == RowKind.MAIN }
@@ -290,6 +451,21 @@ private class LegacyCompoundMutationCancellation(
     }
 }
 
+
+
+private fun uncertainCompoundEffect(
+    kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+    affectedIds: Set<String>,
+    description: String,
+): io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect =
+    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+        kind = kind,
+        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+        affectedIds = affectedIds,
+        details = mapOf(
+            "uncertainty" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(description),
+        ),
+    )
 
 private fun compoundEffect(
     kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
