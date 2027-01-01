@@ -121,6 +121,10 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                 result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE_TO_MAIN &&
                     result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty() &&
                     result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds
+            is EditorMutation.MoveClipToOverlay ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE_TO_OVERLAY &&
+                    result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty() &&
+                    result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds
             else -> false
         }
     }
