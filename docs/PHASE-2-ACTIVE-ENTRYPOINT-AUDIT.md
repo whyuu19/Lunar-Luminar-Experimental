@@ -195,3 +195,15 @@ This section supersedes earlier statements in this document that described `Edit
 - Export, preview, and timeline read paths use their respective application ports. Platform file IO for user-selected caption files and MediaStore publishing remains at the Android boundary.
 
 **Remaining Phase 2 gates:** (1) complete transaction evidence/reconciliation for every project, track, asset, resource, compound, and asynchronous side effect; (2) unique gesture transaction IDs generated at real pointer begin and correlated through update/end/cancel; (3) canonical history must become the user-facing Undo/Redo authority without reconstructing/resetting its journal from native snapshots. `LegacyEditorCoordinator` still uses `MobileSession` internally as the transitional backend, so this is not a backend replacement. The 50/50 mutation-branch comparison is source-level only. No build/test/CI or device verification was performed; all executable verification remains deferred to Phase 11.
+
+## Update — active entrypoint and executor boundaries (2027-01-02)
+
+Phase 2 remains **IN PROGRESS**.
+
+The application coordinator owns the native `MobileSession` lifecycle and routes typed editor mutations through domain-specific executor boundaries. UI presentation uses immutable timeline presentation records rather than native timeline view objects. Transaction publication now flows through a single recording callback for mutation, system, and async execution paths. Failure evidence is forwarded through the transaction boundary and distinguishes observed identity changes from uncertain native property/resource effects.
+
+The coordinator is slimmer than the original single-switch implementation, but it remains the orchestration boundary and still contains transitional native-session dispatch and legacy payload handling. The executors have improved partial-failure evidence, but they do not yet provide complete asset/resource receipts or a canonical reversible command for every mutation.
+
+**Still open:** finish auditing every active entrypoint and payload shape, remove remaining native-session execution details from the coordinator where a clear port boundary exists, complete canonical mutation/receipt coverage, and preserve explicit user-visible errors for unsupported payloads.
+
+Builds, tests, APK generation, and CI remain deferred until Phase 11.
