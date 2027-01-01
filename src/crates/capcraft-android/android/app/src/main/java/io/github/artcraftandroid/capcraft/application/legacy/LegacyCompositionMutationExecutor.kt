@@ -559,7 +559,8 @@ internal class LegacyCompositionMutationExecutor {
                 }
             }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
-                val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
+                val beforeTimeline = active.view()
+                val beforeClipIds = beforeTimeline.rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     active.extractAudio(mutation.clipId).also { view ->
                         val detachedClipId = view.createdId.takeIf(String::isNotBlank)
@@ -592,9 +593,6 @@ internal class LegacyCompositionMutationExecutor {
                         recordSideEffects(effects)
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    val partialClipIds = runCatching {
-                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
-                    }.getOrDefault(emptySet())
                     val knownEffects = buildList {
                         add(
                             uncertainCompoundEffect(
@@ -613,11 +611,13 @@ internal class LegacyCompositionMutationExecutor {
                             )
                         }
                     }
-                    throw LegacyCompoundMutationCancellation("ExtractAudio", knownEffects, cancelled)
+                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    throw LegacyCompoundMutationCancellation(
+                        "ExtractAudio",
+                        knownEffects + snapshotEffects,
+                        cancelled,
+                    )
                 } catch (failure: Exception) {
-                    val partialClipIds = runCatching {
-                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
-                    }.getOrDefault(emptySet())
                     val knownEffects = buildList {
                         add(
                             uncertainCompoundEffect(
@@ -636,11 +636,17 @@ internal class LegacyCompositionMutationExecutor {
                             )
                         }
                     }
-                    throw LegacyCompoundMutationFailure("ExtractAudio", knownEffects, failure)
+                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    throw LegacyCompoundMutationFailure(
+                        "ExtractAudio",
+                        knownEffects + snapshotEffects,
+                        failure,
+                    )
                 }
             }
             is EditorMutation.FreezeClip -> withContext(Threads.commands) {
-                val beforeClips = active.view().rows.flatMap { it.clips }
+                val beforeTimeline = active.view()
+                val beforeClips = beforeTimeline.rows.flatMap { it.clips }
                 val beforeClipIds = beforeClips.map { it.id }.toSet()
                 val beforeMediaIds = beforeClips.map { it.mediaId }.filter(String::isNotBlank).toSet()
                 try {
@@ -706,7 +712,12 @@ internal class LegacyCompositionMutationExecutor {
                             ),
                         )
                     }.orEmpty()
-                    throw LegacyCompoundMutationCancellation("FreezeClip", knownEffects, cancelled)
+                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    throw LegacyCompoundMutationCancellation(
+                        "FreezeClip",
+                        knownEffects + snapshotEffects,
+                        cancelled,
+                    )
                 } catch (failure: Exception) {
                     val partialClipIds = runCatching {
                         active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
@@ -726,7 +737,12 @@ internal class LegacyCompositionMutationExecutor {
                             ),
                         )
                     }.orEmpty()
-                    throw LegacyCompoundMutationFailure("FreezeClip", knownEffects, failure)
+                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    throw LegacyCompoundMutationFailure(
+                        "FreezeClip",
+                        knownEffects + snapshotEffects,
+                        failure,
+                    )
                 }
             }
             is EditorMutation.SetMainClipsFill -> withContext(Threads.commands) {
