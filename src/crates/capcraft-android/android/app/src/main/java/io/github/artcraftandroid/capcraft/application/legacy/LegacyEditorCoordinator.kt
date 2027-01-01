@@ -1100,8 +1100,10 @@ class LegacyEditorCoordinator(
         val terminalClaim = asyncMutationRegistry.claimTerminal(request.transactionId)
         if (terminalClaim is LegacyAsyncMutationRegistry.TerminalClaim.Missing) return
         callbackScope.launch {
+            if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@launch
             try {
                 mutationDispatchMutex.withLock {
+                    if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@withLock
                     asyncMutationLifecycle.complete(
                         request = request,
                         result = result,
@@ -1207,8 +1209,10 @@ class LegacyEditorCoordinator(
         // mutations and Undo/Redo cannot overtake the callback.
         if (!asyncMutationRegistry.claimFailure(request.transactionId)) return
         callbackScope.launch {
+            if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@launch
             try {
                 mutationDispatchMutex.withLock {
+                    if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@withLock
                     asyncMutationLifecycle.failClaimed(
                         request,
                         message,
@@ -1229,8 +1233,10 @@ class LegacyEditorCoordinator(
     private fun cancelAsyncMutation(request: EditorMutationExecutionRequest, reason: String?) {
         if (!asyncMutationRegistry.claimCancellation(request)) return
         callbackScope.launch {
+            if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@launch
             try {
                 mutationDispatchMutex.withLock {
+                    if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@withLock
                     asyncMutationLifecycle.cancelClaimed(
                         request,
                         reason ?: "Asynchronous processing was cancelled.",
@@ -1249,8 +1255,10 @@ class LegacyEditorCoordinator(
     }
 
     /** A successful native cancel call closes matching pending transactions as cancelled. */
-    private fun cancelAsyncMutations(vararg operationIds: String) {
-        asyncMutationLifecycle.cancelMatching(operationIds.toSet(), ::captureAsyncPartialState)
+    private suspend fun cancelAsyncMutations(vararg operationIds: String) {
+        mutationDispatchMutex.withLock {
+            asyncMutationLifecycle.cancelMatching(operationIds.toSet(), ::captureAsyncPartialState)
+        }
     }
 
     private val asyncMutationListeners = LegacyAsyncMutationListeners(
