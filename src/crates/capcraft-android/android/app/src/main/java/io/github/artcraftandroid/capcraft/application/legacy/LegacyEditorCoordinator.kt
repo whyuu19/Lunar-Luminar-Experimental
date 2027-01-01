@@ -880,12 +880,12 @@ class LegacyEditorCoordinator(
         sideEffectKind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind =
             io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
         action: suspend () -> T,
-    ): T {
-        val request = newCoordinatorMutationRequest(operationId, origin, targetIds) ?: return action()
-        val active = legacySession ?: return action()
+    ): T = mutationDispatchMutex.withLock {
+        val request = newCoordinatorMutationRequest(operationId, origin, targetIds) ?: return@withLock action()
+        val active = legacySession ?: return@withLock action()
         val bridge = canonicalTimelineBridge ?: error("The active project has no canonical history workspace.")
         val beforeSnapshot = bridge.snapshot
-        return mutationExecutionBoundary.execute(
+        mutationExecutionBoundary.execute(
             request = request,
             onTransaction = ::recordMutationTransaction,
         ) {
@@ -920,8 +920,18 @@ class LegacyEditorCoordinator(
                         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
                             kind = sideEffectKind,
                             status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                            affectedIds = (
+                                targetIds +
+                                    (afterSnapshot.toMutationIdentityDelta(beforeSnapshot).createdAssets.map { it.value }) +
+                                    beforeSnapshot.toMutationIdentityDelta(afterSnapshot).createdClips.map { it.value } +
+                                    beforeSnapshot.toMutationIdentityDelta(afterSnapshot).removedClips.map { it.value } +
+                                    beforeSnapshot.toMutationIdentityDelta(afterSnapshot).modifiedClips.map { it.value }
+                                ).toSet(),
                             details = mapOf(
                                 "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(operationId),
+                                "snapshot" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                    "The complete native project snapshot was captured after the operation.",
+                                ),
                             ),
                         ),
                     ),
