@@ -145,7 +145,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                                 change.consume()
                             }
                         } finally {
-                            if (turned) vm.endGesture()
+                            if (turned) vm.endGesture("preview-transform")
                             live = null
                         }
                         return@awaitEachGesture
