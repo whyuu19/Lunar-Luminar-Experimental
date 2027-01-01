@@ -124,7 +124,7 @@ internal class LegacyTimelineCommandBridge(
         historyGroupId: String?,
     ): ProjectSnapshot? {
         val currentNativeProjectJson =
-            (snapshot.properties["legacy.nativeProjectJson"] as? ProjectValue.StringValue)?.value
+            (snapshot.properties["legacy.nativeProjectJson"] as? io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue)?.value
         if (currentNativeProjectJson == nativeProjectJson) return snapshot
 
         val nextTimebase = TimelineTimebase(
