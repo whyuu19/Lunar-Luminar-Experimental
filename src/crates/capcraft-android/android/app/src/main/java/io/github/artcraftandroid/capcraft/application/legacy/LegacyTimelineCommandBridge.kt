@@ -377,6 +377,7 @@ internal class LegacyTimelineCommandBridge(
      */
     private fun previewEditor(): TimelineEditor = TimelineEditor(ProjectWorkspace(workspace.snapshot))
 
+    @Synchronized
     fun normalize(mutation: EditorMutation): EditorMutation = when (mutation) {
         is EditorMutation.MoveClip -> normalizeMove(mutation)
         is EditorMutation.TrimClip -> normalizeTrim(mutation)
