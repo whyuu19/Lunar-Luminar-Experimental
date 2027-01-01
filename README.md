@@ -975,4 +975,8 @@ A separate import hazard was fixed: the upstream snapshot workflow used `rsync -
 
 ## Current Phase 2 integration note
 
-The pinned native source is now materialized successfully (workflow run `53125092638`). The Rust command outcome now carries exact per-source Split lineage, and `MobileSession.split_with_lineage` exposes the batch result while preserving the existing `split` API. Kotlin consumer/bridge wiring remains pending; generated UniFFI bindings are produced by the Android build. No build, test, APK run, benchmark, or CI has been run. See [the implementation plan](docs/PHASE-2-NATIVE-SPLIT-LINEAGE-PLAN.md).
+The native multi-source Split lineage contract is implemented end-to-end at source level: Rust records exact source-to-tail mappings for a batch Split, UniFFI exposes `MobileSession.splitWithLineage`, the Kotlin execution adapter consumes those mappings, and the bridge validates every created tail exactly once against the requested source IDs. The legacy `createdId` is retained only as a selection hint.
+
+The upstream import workflow initially removed 24 Lunar-owned Kotlin application/domain files through an overly broad `rsync --delete`. Those files were restored from pre-import commit `fc763686f965d5a8d63f94a14a7207884add22c2`. Workflow exclusions now protect Lunar-owned application/domain/infrastructure overlays and all native source files carrying the lineage patch.
+
+Canonical ProjectWorkspace history is still not authoritative: native MobileSession continues to own physical edits and Undo/Redo, while accepted execution receipts are retained as transitional evidence. UI is unchanged. No build, test, APK run, benchmark, or CI has been run; executable verification remains reserved for Phase 11. See [the implementation plan](docs/PHASE-2-NATIVE-SPLIT-LINEAGE-PLAN.md).
