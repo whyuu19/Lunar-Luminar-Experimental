@@ -1167,8 +1167,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         )
     }
 
+    /** Ends all active gestures at a normal pointer release. */
+    fun endGesture() = endGesture(cancelled = false)
+
     /** Ends/cancels all active gestures owned by this editor interaction surface. */
-    fun endGesture(cancelled: Boolean = false) {
+    fun endGesture(cancelled: Boolean) {
         val gestureIds = activeGestureIds.values.toList()
         activeGestureIds.clear()
         if (gestureIds.isEmpty()) {

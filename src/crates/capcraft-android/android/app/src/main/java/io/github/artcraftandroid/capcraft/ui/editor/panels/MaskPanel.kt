@@ -353,14 +353,14 @@ private fun MaskAdjust(vm: EditorViewModel, clipId: String, shape: Int, params: 
         Column(Modifier.fillMaxWidth().height(110.dp), verticalArrangement = Arrangement.Center) {
             when (name) {
                 "Position" -> {
-                    RulerRow("X axis", num("x", 50.0) - 50, -50f..50f, { send("mask-x", "x", it + 50.0) }, vm::endGesture, onStart = { vm.beginGesture("mask-x") })
-                    RulerRow("Y axis", 50 - num("y", 50.0), -50f..50f, { send("mask-y", "y", 50.0 - it) }, vm::endGesture, onStart = { vm.beginGesture("mask-y") })
+                    RulerRow("X axis", num("x", 50.0) - 50, -50f..50f, { send("mask-x", "x", it + 50.0) }, vm::endGesture, onStart = { vm.beginGesture("mask-x") }, onCancel = { vm.endGesture(cancelled = true) })
+                    RulerRow("Y axis", 50 - num("y", 50.0), -50f..50f, { send("mask-y", "y", 50.0 - it) }, vm::endGesture, onStart = { vm.beginGesture("mask-y") }, onCancel = { vm.endGesture(cancelled = true) })
                 }
                 "Size" -> {
-                    if (shape != 1) RulerRow("X axis", num("width", 60.0), 1f..200f, { send("mask-width", "width", it.toDouble()) }, vm::endGesture, onStart = { vm.beginGesture("mask-width") })
-                    RulerRow("Y axis", num("height", 60.0), 1f..200f, { send("mask-height", "height", it.toDouble()) }, vm::endGesture, onStart = { vm.beginGesture("mask-height") })
+                    if (shape != 1) RulerRow("X axis", num("width", 60.0), 1f..200f, { send("mask-width", "width", it.toDouble()) }, vm::endGesture, onStart = { vm.beginGesture("mask-width") }, onCancel = { vm.endGesture(cancelled = true) })
+                    RulerRow("Y axis", num("height", 60.0), 1f..200f, { send("mask-height", "height", it.toDouble()) }, vm::endGesture, onStart = { vm.beginGesture("mask-height") }, onCancel = { vm.endGesture(cancelled = true) })
                 }
-                "Rotate" -> RulerRow(null, num("rotation", 0.0), -180f..180f, { send("mask-rotation", "rotation", it.toDouble()) }, vm::endGesture, unit = "°", onStart = { vm.beginGesture("mask-rotation") })
+                "Rotate" -> RulerRow(null, num("rotation", 0.0), -180f..180f, { send("mask-rotation", "rotation", it.toDouble()) }, vm::endGesture, unit = "°", onStart = { vm.beginGesture("mask-rotation") }, onCancel = { vm.endGesture(cancelled = true) })
                 else -> {
                     // Feather, or the rectangle's corners
                     val key = if (name == "Round") "round" else "feather"
@@ -373,7 +373,10 @@ private fun MaskAdjust(vm: EditorViewModel, clipId: String, shape: Int, params: 
                         }, {
                             held = null
                             vm.endGesture()
-                        }, Modifier.weight(1f))
+                        }, Modifier.weight(1f), onCancel = {
+                            held = null
+                            vm.endGesture(cancelled = true)
+                        })
                         Text(
                             "${feather.roundToInt()}",
                             style = Type.Small.copy(color = Palette.Text),
@@ -410,6 +413,7 @@ internal fun RulerRow(
     onDone: () -> Unit,
     unit: String = "",
     onStart: () -> Unit = {},
+    onCancel: () -> Unit = onDone,
 ) {
     var held by remember { mutableStateOf<Float?>(null) }
     val shown = held ?: value
@@ -421,7 +425,10 @@ internal fun RulerRow(
         }, {
             held = null
             onDone()
-        }, Modifier.weight(1f), onStart = onStart)
+        }, Modifier.weight(1f), onStart = onStart, onCancel = {
+            held = null
+            onCancel()
+        })
         Text(
             "${shown.roundToInt()}$unit",
             style = Type.Small.copy(color = Palette.Text, fontSize = 13.sp),
@@ -443,6 +450,7 @@ fun TickRuler(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
     onStart: () -> Unit = {},
+    onCancel: () -> Unit = onDone,
 ) {
     val latest by rememberUpdatedState(value)
     Canvas(
@@ -452,14 +460,18 @@ fun TickRuler(
                 val gap = 7.dp.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    onStart()
+                    var completed = false
                     try {
+                        onStart()
                         val start = latest
                         var sent = start
                         while (true) {
                             val e = awaitPointerEvent()
                             val c = e.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!c.pressed) break
+                            if (!c.pressed) {
+                                completed = true
+                                break
+                            }
                             val v = (start - (c.position.x - down.position.x) / gap).roundToInt().toFloat().coerceIn(range)
                             if (v != sent) {
                                 sent = v
@@ -468,7 +480,7 @@ fun TickRuler(
                             c.consume()
                         }
                     } finally {
-                        onDone()
+                        if (completed) onDone() else onCancel()
                     }
                 }
             },
@@ -609,9 +621,14 @@ fun MaskSurface(vm: EditorViewModel, modifier: Modifier) {
                     .minByOrNull { it.second }?.first?.kind
                 down.consume()
                 val current = JSONObject(start.toString())
-                while (true) {
-                    val e = awaitPointerEvent()
-                    if (e.changes.none { it.pressed }) break
+                var completed = false
+                try {
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        if (e.changes.none { it.pressed }) {
+                            completed = true
+                            break
+                        }
                     val place = MaskPlace(b, w, h, current)
                     if (grab == null) {
                         val pan = rot(e.calculatePan(), -place.turn)
@@ -654,9 +671,11 @@ fun MaskSurface(vm: EditorViewModel, modifier: Modifier) {
                     live = next
                     setMask(vm, clip.id, "mask-" + (grab ?: "move")) { next.keys().forEach { k -> put(k, next.get(k)) } }
                     e.changes.forEach { it.consume() }
+                    }
+                } finally {
+                    live = null
+                    vm.endGesture(cancelled = !completed)
                 }
-                live = null
-                vm.endGesture()
             }
         },
     ) {
