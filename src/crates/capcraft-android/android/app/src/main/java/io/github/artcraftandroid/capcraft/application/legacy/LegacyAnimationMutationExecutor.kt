@@ -42,7 +42,9 @@ internal class LegacyAnimationMutationExecutor {
     suspend fun execute(
         active: MobileSession,
         mutation: EditorMutation,
-    ): TimelineView? = when (mutation) {
+        recordSideEffects: (List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>) -> Unit = {},
+    ): TimelineView? {
+        val result = when (mutation) {
         is EditorMutation.SetClipKeyframes -> executeWithFailureEvidence(
             operation = "SetClipKeyframes",
             affectedClipIds = mutation.updates.map { it.clipId }.toSet(),
@@ -136,6 +138,9 @@ internal class LegacyAnimationMutationExecutor {
             active.applyBatch(batch.toString())
         }
         else -> null
+        }
+        if (result != null) recordSideEffects(animationAppliedSideEffects(mutation))
+        return result
     }
 
     private fun EditorValue.ObjectValue.toJsonObject(): JSONObject = JSONObject().also { result ->
@@ -218,4 +223,72 @@ private class LegacyAnimationMutationCancellation(
     "$operation was cancelled; ${knownSideEffects.size} possible partial side effect(s) recorded",
 ), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
     init { initCause(cause) }
+}
+
+
+private fun animationAppliedSideEffects(
+    mutation: EditorMutation,
+): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
+    fun applied(
+        kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+        ids: Set<String>,
+        operation: String,
+    ) = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+        kind = kind,
+        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+        affectedIds = ids,
+        details = mapOf(
+            "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(operation),
+        ),
+    )
+    return when (mutation) {
+        is EditorMutation.SetClipKeyframes -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                mutation.updates.map { it.clipId }.toSet(),
+                "keyframe updates applied",
+            ),
+        )
+        is EditorMutation.SetClipSpeed -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "clip speed applied",
+            ),
+        )
+        is EditorMutation.SetClipSpeedCurve -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "clip speed curve applied",
+            ),
+        )
+        is EditorMutation.ToggleClipKeyframe -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "clip keyframe toggled",
+            ),
+        )
+        is EditorMutation.SetClipTransform -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "clip transform applied",
+            ),
+        )
+        is EditorMutation.ApplyClipAnimation -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "clip animation and property batch applied",
+            ),
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                emptySet(),
+                "animation timeline extra applied: ${mutation.timelineExtraKey}",
+            ),
+        )
+        else -> emptyList()
+    }
 }
