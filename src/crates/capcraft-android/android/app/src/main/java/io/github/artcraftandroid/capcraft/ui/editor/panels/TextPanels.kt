@@ -131,7 +131,7 @@ private val FONT_TYPES = arrayOf(
 
 /** The fonts added to this project, each with its face for drawing its name. */
 private fun projectFaces(vm: EditorViewModel): List<Pair<String, androidx.compose.ui.text.font.FontFamily?>> =
-    runCatching { vm.session?.projectFonts() }.getOrNull().orEmpty().map { face ->
+    vm.currentProjectFonts().map { face ->
         face.family to runCatching {
             androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromFile(face.path)))
         }.getOrNull()
