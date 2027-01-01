@@ -690,133 +690,24 @@ class LegacyEditorCoordinator(
      * Runs timeline-native work behind a result-bearing adapter. The receipt preserves actual
      * native-created/removed clip IDs for reconciliation; the legacy session still owns history.
      */
+    /**
+     * Delegates native timeline execution and failure observation to its focused adapter.
+     * Canonical full-project reconciliation remains owned by applyMutation.
+     */
     private suspend fun executeTimelineMutation(
         active: MobileSession,
         mutation: EditorMutation,
     ): TimelineView {
-        val before = legacyTimeline ?: withContext(Threads.commands) { active.view() }
         // Never let a failed operation leave an older receipt looking like the latest execution.
         lastTimelineExecutionResult = null
-        return try {
-            val execution = timelineMutationCoordinator.execute(
-                session = active,
-                before = before,
-                mutation = mutation,
-                canonicalBridge = canonicalTimelineBridge,
-            )
-            lastTimelineExecutionResult = execution.acceptedReceipt
-            execution.timeline
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw LegacyTimelineMutationCancellation(
-                operation = mutation::class.simpleName ?: "TimelineMutation",
-                knownSideEffects = snapshotTimelineFailureSideEffects(before, active, mutation),
-                cause = cancelled,
-            )
-        } catch (failure: Exception) {
-            throw LegacyTimelineMutationFailure(
-                operation = mutation::class.simpleName ?: "TimelineMutation",
-                knownSideEffects = snapshotTimelineFailureSideEffects(before, active, mutation),
-                cause = failure,
-            )
-        }
-    }
-
-    private suspend fun snapshotTimelineFailureSideEffects(
-        before: TimelineView,
-        active: MobileSession,
-        mutation: EditorMutation,
-    ): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
-        val after = withContext(kotlinx.coroutines.NonCancellable + Threads.commands) {
-            runCatching { active.view() }.getOrNull()
-        }
-        val effects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
-        fun record(
-            kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
-            status: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus,
-            ids: Set<String>,
-            detail: String,
-        ) {
-            effects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
-                kind = kind,
-                status = status,
-                affectedIds = ids,
-                details = mapOf(
-                    "nativeSnapshotEvidence" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(detail),
-                ),
-            )
-        }
-        if (after != null) {
-            val beforeTrackIds = before.rows.map { it.id }.toSet()
-            val afterTrackIds = after.rows.map { it.id }.toSet()
-            val createdTracks = afterTrackIds - beforeTrackIds
-            val removedTracks = beforeTrackIds - afterTrackIds
-            if (createdTracks.isNotEmpty()) {
-                record(
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
-                    createdTracks,
-                    "Track identities were created before the timeline mutation failed.",
-                )
-            }
-            if (removedTracks.isNotEmpty()) {
-                record(
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_REMOVED,
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
-                    removedTracks,
-                    "Track identities were removed before the timeline mutation failed.",
-                )
-            }
-            val beforeClipIds = before.rows.flatMap { it.clips }.map { it.id }.toSet()
-            val afterClipIds = after.rows.flatMap { it.clips }.map { it.id }.toSet()
-            val createdClips = afterClipIds - beforeClipIds
-            val removedClips = beforeClipIds - afterClipIds
-            if (createdClips.isNotEmpty()) {
-                record(
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
-                    createdClips,
-                    "Clip identities were created before the timeline mutation failed.",
-                )
-            }
-            if (removedClips.isNotEmpty()) {
-                record(
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
-                    removedClips,
-                    "Clip identities were removed before the timeline mutation failed.",
-                )
-            }
-        }
-        val affectedClipIds = when (mutation) {
-            is EditorMutation.DuplicateClip -> setOf(mutation.clipId)
-            is EditorMutation.TrimClip -> setOf(mutation.clipId)
-            is EditorMutation.MoveClip -> setOf(mutation.clipId)
-            is EditorMutation.ReorderMainClip -> setOf(mutation.clipId)
-            is EditorMutation.MoveClipToMain -> setOf(mutation.clipId)
-            is EditorMutation.MoveClipToOverlay -> setOf(mutation.clipId)
-            else -> emptySet()
-        }
-        if (affectedClipIds.isNotEmpty()) {
-            record(
-                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
-                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
-                affectedClipIds,
-                "The operation failed; final clip timing, lane, or property state is not completely described by identity differences.",
-            )
-        }
-        if (effects.isEmpty()) {
-            record(
-                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
-                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
-                emptySet(),
-                if (after == null) {
-                    "The native timeline could not be read after the failed operation."
-                } else {
-                    "No partial track or clip identity difference was observed."
-                },
-            )
-        }
-        effects
+        val execution = timelineMutationCoordinator.executeWithFailureEvidence(
+            session = active,
+            before = legacyTimeline,
+            mutation = mutation,
+            canonicalBridge = canonicalTimelineBridge,
+        )
+        lastTimelineExecutionResult = execution.acceptedReceipt
+        return execution.timeline
     }
 
     /**
@@ -2219,28 +2110,6 @@ class LegacyEditorCoordinator(
     }
 
 
-}
-
-
-private class LegacyTimelineMutationFailure(
-    operation: String,
-    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
-    cause: Exception,
-) : Exception(
-    "$operation failed after ${knownSideEffects.size} observed side effect(s): ${cause.message ?: cause::class.simpleName}",
-    cause,
-), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence
-
-private class LegacyTimelineMutationCancellation(
-    operation: String,
-    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
-    cause: kotlinx.coroutines.CancellationException,
-) : kotlinx.coroutines.CancellationException(
-    "$operation was cancelled after ${knownSideEffects.size} observed side effect(s): ${cause.message ?: "cancelled"}",
-), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
-    init {
-        initCause(cause)
-    }
 }
 
 
