@@ -377,7 +377,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 val k = 1920.0 / maxOf(w, h)
                 val fw = ((w * k).toInt() / 2 * 2).coerceAtLeast(2)
                 val fh = ((h * k).toInt() / 2 * 2).coerceAtLeast(2)
-                edit { setCanvas(fw.toUInt(), fh.toUInt()) }
+                dispatchMutation(EditorMutation.SetCanvasSize(fw, fh))
             }
         }
     }
@@ -507,10 +507,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** A shape of the engine's own ([kind] as it names them) at the playhead for three seconds, selected. */
     fun addShape(kind: String, name: String) {
-        val s = session ?: return
-        val style = org.json.JSONObject().put("kind", kind).put("size", 0.25).put("fill", "#ffffff")
+        val style = JSONObject().put("kind", kind).put("size", 0.25).put("fill", "#ffffff")
         if (kind == "line" || kind == "arrow") style.put("fill", "").put("stroke", "#ffffff").put("strokeWidth", 0.01)
-        edit(select = { it.createdId.ifEmpty { null } }) { addShape(playhead, 3_000_000, style.toString(), name) }
+        dispatchMutation(EditorMutation.AddShape(playhead, style.toString(), name)) {
+            it.createdId.ifEmpty { null }
+        }
     }
 
     /** Copies picked files into the project and puts them on the main track. */
@@ -830,6 +831,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     private fun dispatchMutation(
         mutation: EditorMutation,
         selectCreated: ((TimelineView) -> String?)? = null,
+        onApplied: ((TimelineView) -> Unit)? = null,
+        onFailed: ((Throwable) -> Unit)? = null,
     ) {
         val active = session ?: return
         viewModelScope.launch {
@@ -843,7 +846,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 if (selectCreated != null) selected = selectCreated(view)
                 if (selected != null && clip(selected!!) == null) selected = null
                 scheduleSave()
-            }.onFailure(::fail)
+                onApplied?.invoke(view)
+            }.onFailure { error ->
+                onFailed?.invoke(error)
+                fail(error)
+            }
         }
     }
 
@@ -1118,28 +1125,35 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Adds a title at the playhead, selects it and hands its id to [onCreated]. */
     fun addText(style: JSONObject, durationUs: Long = 3_000_000, onCreated: (String) -> Unit = {}) {
-        edit(select = { v -> v.createdId.ifEmpty { null }?.also(onCreated) }) { addText(playhead, durationUs, style.toString()) }
+        dispatchMutation(EditorMutation.AddText(playhead, durationUs, style.toString())) { view ->
+            view.createdId.ifEmpty { null }?.also(onCreated)
+        }
     }
 
     /** Adds a filter or effect layer at the playhead and selects it. */
     fun addLayer(effectId: String, name: String, durationUs: Long = 3_000_000) {
-        edit(select = { it.createdId.ifEmpty { null } }) { addLayer(effectId, name, playhead, durationUs) }
+        dispatchMutation(EditorMutation.AddLayer(effectId, name, playhead, durationUs)) {
+            it.createdId.ifEmpty { null }
+        }
     }
 
     /** Applies a serialized background to the selected clip or to the project canvas. */
     fun setBackgroundJson(clipId: String?, json: String?) {
-        edit {
-            if (!clipId.isNullOrBlank()) {
-                setClipBackground(clipId, json ?: JSONObject().put("kind", "none").toString())
-            } else {
-                setBackground(json ?: "")
-            }
+        if (!clipId.isNullOrBlank()) {
+            dispatchMutation(
+                EditorMutation.SetClipBackground(
+                    clipId,
+                    json ?: JSONObject().put("kind", "none").toString(),
+                ),
+            )
+        } else {
+            dispatchMutation(EditorMutation.SetProjectBackground(json ?: ""))
         }
     }
 
     /** Applies the selected background to the project canvas for all clips. */
     fun setProjectBackgroundJson(json: String?) {
-        edit { setBackground(json ?: "") }
+        dispatchMutation(EditorMutation.SetProjectBackground(json ?: ""))
     }
 
     /** A picked picture copied into the project and used as [clipId]'s background (the whole project's when null). */
