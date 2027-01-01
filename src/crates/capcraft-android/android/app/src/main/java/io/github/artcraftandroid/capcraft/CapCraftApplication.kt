@@ -15,7 +15,6 @@ import io.github.artcraftandroid.capcraft.application.legacy.LegacyThumbnailCoor
 import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
 import io.github.artcraftandroid.capcraft.application.projects.ProjectLibraryPort
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
-import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.init
 import io.github.artcraftandroid.capcraft.core.trimMemory
 import io.github.artcraftandroid.capcraft.ui.editor.Thumbs
@@ -56,19 +55,9 @@ open class CapCraftApplication : Application() {
     @Volatile
     private var engineLoaded = false
 
-    /**
-     * Selects transitional adapters in one place while preserving the active application class.
-     *
-     * [borrowedSessionProvider] is used only by the still-active legacy ViewModel during migration:
-     * it lets typed coordinator mutations share that exact session instead of opening a second
-     * session for the same project. The ViewModel remains responsible for destroying a borrowed
-     * session until the full application-owned lifecycle cutover is complete.
-     */
-    fun createEditorWorkspace(
-        projectPath: String,
-        borrowedSessionProvider: (() -> MobileSession?)? = null,
-    ): EditorWorkspaceServices {
-        val legacy = LegacyEditorCoordinator(projectPath, this, borrowedSessionProvider)
+    /** Creates the editor workspace; its coordinator owns the project's single native session. */
+    fun createEditorWorkspace(projectPath: String): EditorWorkspaceServices {
+        val legacy = LegacyEditorCoordinator(projectPath, this)
         return EditorWorkspaceServices(
             editor = legacy,
             preview = legacy.createPreviewCoordinator(this),

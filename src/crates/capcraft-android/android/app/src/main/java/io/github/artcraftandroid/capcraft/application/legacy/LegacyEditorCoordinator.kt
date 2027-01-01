@@ -88,16 +88,12 @@ import org.json.JSONObject
  * Transitional application adapter for the previous editor session.
  *
  * This class is the transitional anti-corruption adapter for the previous editor session.
- * In the normal coordinator route it owns MobileSession, legacy timeline records, playback,
- * command dispatch, and native resource release. During the staged active-UI migration it may
- * borrow the exact session already opened by the legacy ViewModel; that mode never opens or destroys
- * a second session. The ViewModel still receives the EditorCoordinator contract for typed actions.
+ * It owns the single MobileSession, legacy timeline records, playback, command dispatch,
+ * and native resource release. UI and ViewModels interact only through EditorCoordinator.
  */
 class LegacyEditorCoordinator(
     private val projectPath: String,
     private val applicationContext: Context,
-    /** Optional provider for the one session still opened by the legacy ViewModel during migration. */
-    private val borrowedSessionProvider: (() -> MobileSession?)? = null,
 ) : EditorCoordinator {
     private val mutableState = MutableStateFlow(EditorWorkspaceState())
     override val state: StateFlow<EditorWorkspaceState> = mutableState.asStateFlow()
@@ -105,9 +101,9 @@ class LegacyEditorCoordinator(
     private var ownedLegacySession: MobileSession? = null
     private var released = false
 
-    /** The one active session: coordinator-owned normally, or borrowed during the staged UI cutover. */
+    /** The coordinator's sole native session; unavailable after release. */
     val legacySession: MobileSession?
-        get() = if (released) null else ownedLegacySession ?: borrowedSessionProvider?.invoke()
+        get() = if (released) null else ownedLegacySession
 
     override val hasActiveSession: Boolean
         get() = legacySession != null
@@ -148,11 +144,10 @@ class LegacyEditorCoordinator(
     override suspend fun open(request: OpenEditorWorkspace) {
         check(legacyTimeline == null) { "An editor workspace is already open." }
         released = false
-        val borrowed = borrowedSessionProvider?.invoke()
-        val opened = borrowed ?: withContext(Threads.commands) {
+        val opened = withContext(Threads.commands) {
             MobileSession.open(request.projectLocation)
         }
-        if (borrowed == null) ownedLegacySession = opened
+        ownedLegacySession = opened
         val initialTimeline = withContext(Threads.commands) { opened.view() }
         legacyTimeline = initialTimeline
         canonicalTimelineBridge = LegacyTimelineCommandBridge(initialTimeline.toPresentation())
