@@ -31,6 +31,7 @@ internal class LegacyCompositionMutationExecutor {
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
                                 setOf(assetId),
                                 "media asset imported",
+                                details = mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(path)),
                             )
                         }
                     }
@@ -62,6 +63,7 @@ internal class LegacyCompositionMutationExecutor {
                         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
                         setOf(assetId),
                         "overlay source asset imported",
+                        details = mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.sourcePath)),
                     )
                     active.addOverlay(assetId, mutation.positionUs).also { view ->
                         knownEffects += compoundEffect(
@@ -96,6 +98,7 @@ internal class LegacyCompositionMutationExecutor {
                         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
                         setOf(assetId),
                         "audio source asset imported",
+                        details = mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.sourcePath)),
                     )
                     active.addAudio(assetId, mutation.positionUs).also { view ->
                         knownEffects += compoundEffect(
@@ -130,6 +133,7 @@ internal class LegacyCompositionMutationExecutor {
                         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
                         setOf(assetId),
                         "sticker source asset imported",
+                        details = mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.sourcePath)),
                     )
                     active.addSticker(assetId, mutation.positionUs, mutation.durationUs).also { view ->
                         knownEffects += compoundEffect(
@@ -180,6 +184,7 @@ internal class LegacyCompositionMutationExecutor {
                                         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
                                         setOf(afterMediaId),
                                         "new replacement media asset identity observed on the clip",
+                                        details = mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.sourcePath)),
                                     ),
                                 )
                             } else {
@@ -188,6 +193,7 @@ internal class LegacyCompositionMutationExecutor {
                                         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
                                         setOf(mutation.clipId),
                                         "replacement completed but the imported media identity could not be distinguished",
+                                        details = mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.sourcePath)),
                                     ),
                                 )
                             }
