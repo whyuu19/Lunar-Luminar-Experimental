@@ -59,6 +59,7 @@ internal class LegacyAsyncMutationLifecycle(
         val wasActive = claim is LegacyAsyncMutationRegistry.TerminalClaim.Active
         val cancelled = (claim as? LegacyAsyncMutationRegistry.TerminalClaim.Cancelled)?.request
         try {
+            if (!registry.isFinishing(request.transactionId)) return
             if (currentProjectId != request.projectId || !hasActiveSession) {
                 if (wasActive) {
                     boundary.fail(
@@ -164,6 +165,7 @@ internal class LegacyAsyncMutationLifecycle(
                 sideEffects = sideEffects,
             )
 
+            if (!registry.isFinishing(request.transactionId)) return
             if (wasActive) {
                 boundary.complete(request, completion, onTransaction)
             } else {
@@ -176,12 +178,15 @@ internal class LegacyAsyncMutationLifecycle(
             }
         } catch (failure: Throwable) {
             // Do not leave a terminal callback stuck as InProgress if snapshot reconciliation or
-            // canonical history publication itself fails.
-            boundary.fail(
-                request = cancelled ?: request,
-                reason = "Asynchronous terminal reconciliation failed: ${failure.message ?: failure::class.simpleName}",
-                onTransaction = onTransaction,
-            )
+            // canonical history publication itself fails. A release may already have drained and
+            // closed this claim, in which case it owns the final failure transaction.
+            if (registry.isFinishing(request.transactionId)) {
+                boundary.fail(
+                    request = cancelled ?: request,
+                    reason = "Asynchronous terminal reconciliation failed: ${failure.message ?: failure::class.simpleName}",
+                    onTransaction = onTransaction,
+                )
+            }
         } finally {
             registry.finishTerminal(request.transactionId)
         }
