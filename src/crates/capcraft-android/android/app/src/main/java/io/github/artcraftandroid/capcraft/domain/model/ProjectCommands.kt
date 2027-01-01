@@ -147,6 +147,28 @@ object ProjectCommandProcessor {
                         require(added.kind == TrackKind.OVERLAY && added.clips.size == 1) {
                             "Only one populated overlay track may be created by this reconciliation."
                         }
+                        val transferredClip = added.clips.single()
+                        val sourceTracks = project.tracks.filter { track ->
+                            track.clips.any { it.id == transferredClip.id }
+                        }
+                        require(sourceTracks.size == 1) {
+                            "A newly-created overlay lane must receive one existing clip."
+                        }
+                        val sourceClip = sourceTracks.single().clips.single { it.id == transferredClip.id }
+                        require(
+                            transferredClip == sourceClip.copy(
+                                timelineStart = transferredClip.timelineStart,
+                                duration = transferredClip.duration,
+                                sourceStart = transferredClip.sourceStart,
+                            )
+                        ) {
+                            "Overlay lane creation cannot alter the transferred clip's media or edit metadata."
+                        }
+                        require(command.tracks.filterNot { it.id == added.id }.none { track ->
+                            track.clips.any { it.id == transferredClip.id }
+                        }) {
+                            "The transferred clip must be removed from its previous track."
+                        }
                     }
                     val proposedById = command.tracks.associateBy { it.id }
                     project.tracks.forEach { existing ->
