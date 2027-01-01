@@ -1044,9 +1044,7 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
     fun applyTo(id: String?, d: Float, all: Boolean) {
         val value: Any = if (id == null) JSONObject.NULL else JSONObject().put("id", id).put("duration", d.toDouble())
         val targets = if (all) main?.clips?.drop(1)?.map { it.id } ?: return else listOf(clipId)
-        val batch = JSONArray()
-        targets.forEach { batch.put(JSONObject().put("op", "updateClip").put("clipId", it).put("patch", JSONObject().put("transitionIn", value))) }
-        vm.edit { applyBatch(batch.toString()) }
+        vm.patchMany(targets, JSONObject().put("transitionIn", value))
     }
     PanelFrame("Transitions", vm, tall = !browsing, towering = browsing, titleOnTop = true, header = {
         SearchField(query, { query = it }, "Search transitions")

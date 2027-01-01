@@ -161,6 +161,30 @@ class LegacyEditorCoordinator(
                     .put("flag", "muted")
                     .put("value", mutation.muted),
             )
+            is EditorMutation.UpdateClipPropertiesBatch -> withContext(Threads.commands) {
+                require(mutation.updates.isNotEmpty()) { "At least one clip update is required." }
+                val batch = JSONArray()
+                mutation.updates.forEach { update ->
+                    batch.put(JSONObject().put("op", "updateClip")
+                        .put("clipId", update.clipId)
+                        .put("patch", update.properties.toJsonObject()))
+                }
+                active.applyBatch(batch.toString())
+            }
+            is EditorMutation.SetClipKeyframes -> withContext(Threads.commands) {
+                require(mutation.updates.isNotEmpty()) { "At least one keyframe update is required." }
+                val batch = JSONArray()
+                mutation.updates.forEach { update ->
+                    val command = JSONObject().put("op", "setClipKey")
+                        .put("clipId", update.clipId)
+                        .put("property", update.property)
+                        .put("at", update.at)
+                        .put("value", update.value)
+                    update.ease?.let { command.put("ease", JSONArray(it)) }
+                    batch.put(command)
+                }
+                active.applyBatch(batch.toString())
+            }
             is EditorMutation.ReattachAudio -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "reattachAudio").put("clipId", mutation.clipId),

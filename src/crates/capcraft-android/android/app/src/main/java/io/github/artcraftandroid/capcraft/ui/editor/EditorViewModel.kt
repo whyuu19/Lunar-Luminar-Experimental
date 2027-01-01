@@ -819,6 +819,20 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         )
     }
 
+    /** Applies one immutable property patch to each targeted clip as a single mutation batch. */
+    fun patchMany(clipIds: List<String>, patch: JSONObject) {
+        if (clipIds.isEmpty()) return
+        val properties = patch.toEditorObjectValue()
+        dispatchMutation(EditorMutation.UpdateClipPropertiesBatch(
+            clipIds.map { ClipPropertiesUpdate(it, properties) },
+        ))
+    }
+
+    /** Applies a group of frame-accurate keyframe updates through the application command boundary. */
+    fun setClipKeyframes(updates: List<ClipKeyframeUpdate>) {
+        if (updates.isNotEmpty()) dispatchMutation(EditorMutation.SetClipKeyframes(updates))
+    }
+
     /** Common panel actions now dispatch typed application mutations rather than legacy edit lambdas. */
     fun deleteClips(clipIds: List<String>) {
         if (clipIds.isEmpty()) return

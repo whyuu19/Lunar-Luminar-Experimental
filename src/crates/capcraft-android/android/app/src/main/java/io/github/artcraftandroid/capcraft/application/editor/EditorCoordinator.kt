@@ -104,6 +104,8 @@ sealed interface EditorMutation {
     data class SetClipBackground(val clipId: String, val backgroundJson: String) : EditorMutation
     data class SetProjectBackground(val backgroundJson: String) : EditorMutation
     data class SetClipLoudnessMatch(val clipId: String, val enabled: Boolean) : EditorMutation
+    data class UpdateClipPropertiesBatch(val updates: List<ClipPropertiesUpdate>) : EditorMutation
+    data class SetClipKeyframes(val updates: List<ClipKeyframeUpdate>) : EditorMutation
     data class ReattachAudio(val clipId: String) : EditorMutation
     data class SetClipRotation(val clipId: String, val rotationDegrees: Double) : EditorMutation
     data class SetTimelineExtra(val key: String, val value: EditorValue?) : EditorMutation
@@ -131,6 +133,16 @@ sealed interface EditorMutation {
     /** Builds an AutoCut sequence, trims its source clips, and applies alternating transitions. */
     data class CreateAutoCutFromPaths(val sourcePaths: List<String>) : EditorMutation
 }
+
+data class ClipPropertiesUpdate(val clipId: String, val properties: EditorValue.ObjectValue)
+
+data class ClipKeyframeUpdate(
+    val clipId: String,
+    val property: String,
+    val at: Double,
+    val value: Double,
+    val ease: List<Double>? = null,
+)
 
 /**
  * UI intents are deliberately semantic rather than backend JSON. Feature phases will extend this

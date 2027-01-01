@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
@@ -55,28 +56,23 @@ fun BasicPanel(vm: EditorViewModel) {
     fun set(property: String, value: Double, gesture: String?) {
         if (clip.keysUs.isNotEmpty()) {
             val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-            vm.command(
-                JSONObject().put("op", "setClipKey").put("clipId", clip.id).put("property", property).put("at", at).put("value", value),
-                gesture,
-            )
+            vm.setClipKeyframes(listOf(ClipKeyframeUpdate(clip.id, property, at, value)))
         } else {
-            vm.command(JSONObject().put("op", "setClipTransform").put("clipId", clip.id).put(property, value), gesture)
+            vm.patch(clip.id, JSONObject().put(property, value), gesture)
         }
     }
 
     fun reset() {
         if (clip.keysUs.isNotEmpty()) {
-            val batch = JSONArray()
-            listOf("offsetX" to 0.0, "offsetY" to 0.0, "scale" to 1.0, "rotation" to 0.0).forEach { (p, v) ->
-                val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-                batch.put(JSONObject().put("op", "setClipKey").put("clipId", clip.id).put("property", p).put("at", at).put("value", v))
-            }
-            vm.command(JSONObject().put("op", "batch").put("commands", batch))
+            val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+            vm.setClipKeyframes(listOf(
+                ClipKeyframeUpdate(clip.id, "offsetX", at, 0.0),
+                ClipKeyframeUpdate(clip.id, "offsetY", at, 0.0),
+                ClipKeyframeUpdate(clip.id, "scale", at, 1.0),
+                ClipKeyframeUpdate(clip.id, "rotation", at, 0.0),
+            ))
         } else {
-            vm.command(
-                JSONObject().put("op", "setClipTransform").put("clipId", clip.id)
-                    .put("offsetX", 0.0).put("offsetY", 0.0).put("scale", 1.0).put("rotation", 0.0),
-            )
+            vm.patch(clip.id, JSONObject().put("offsetX", 0.0).put("offsetY", 0.0).put("scale", 1.0).put("rotation", 0.0))
         }
     }
 

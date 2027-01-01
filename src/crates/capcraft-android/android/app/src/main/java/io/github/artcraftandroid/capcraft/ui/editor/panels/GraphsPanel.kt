@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
@@ -71,17 +72,21 @@ fun GraphsPanel(vm: EditorViewModel) {
 
     fun apply(g: Graph) {
         val t = target ?: return
-        val batch = JSONArray()
-        for (i in 0 until keys.length()) {
-            val k = keys.getJSONObject(i)
-            if (abs(k.optDouble("at") - t) > NEAR) continue
-            batch.put(
-                JSONObject().put("op", "setClipKey").put("clipId", clip.id).put("property", k.optString("property"))
-                    .put("at", k.optDouble("at")).put("value", k.optDouble("value"))
-                    .put("ease", JSONArray().apply { g.points.forEach { put(it) } }),
-            )
+        val updates = buildList {
+            for (i in 0 until keys.length()) {
+                val key = keys.getJSONObject(i)
+                if (abs(key.optDouble("at") - t) <= NEAR) {
+                    add(ClipKeyframeUpdate(
+                        clipId = clip.id,
+                        property = key.optString("property"),
+                        at = key.optDouble("at"),
+                        value = key.optDouble("value"),
+                        ease = g.points.toList(),
+                    ))
+                }
+            }
         }
-        if (batch.length() > 0) vm.edit { applyBatch(batch.toString()) }
+        vm.setClipKeyframes(updates)
     }
 
     // a curve of one's own: its handles dragged on a square below the shelf
