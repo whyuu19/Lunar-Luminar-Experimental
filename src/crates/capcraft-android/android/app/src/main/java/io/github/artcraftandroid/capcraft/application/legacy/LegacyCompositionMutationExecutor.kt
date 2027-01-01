@@ -23,8 +23,8 @@ internal class LegacyCompositionMutationExecutor {
     ): TimelineView? = when (mutation) {
             is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
-                    val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                     val assetIds = mutation.sourcePaths.map { path ->
                         active.import(path).id.also { assetId ->
                             knownEffects += compoundEffect(
@@ -46,9 +46,33 @@ internal class LegacyCompositionMutationExecutor {
                     recordSideEffects(knownEffects.toList())
                     view
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw LegacyCompoundMutationCancellation("AddMediaToMain", knownEffects, cancelled)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "main-track clips may have been created before cancellation",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationCancellation("AddMediaToMain", failureEffects, cancelled)
                 } catch (failure: Exception) {
-                    throw LegacyCompoundMutationFailure("AddMediaToMain", knownEffects, failure)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "main-track clips may have been created before failure",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationFailure("AddMediaToMain", failureEffects, failure)
                 }
             }
             is EditorMutation.AddOverlayFromPath -> withContext(Threads.commands) {
@@ -99,6 +123,7 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.AddStickerFromPath -> withContext(Threads.commands) {
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     val assetId = active.import(mutation.sourcePath).id
                     knownEffects += compoundEffect(
@@ -115,9 +140,33 @@ internal class LegacyCompositionMutationExecutor {
                         recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw LegacyCompoundMutationCancellation("AddStickerFromPath", knownEffects, cancelled)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "sticker clip may have been created before its native trim/transform follow-up completed",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationCancellation("AddStickerFromPath", failureEffects, cancelled)
                 } catch (failure: Exception) {
-                    throw LegacyCompoundMutationFailure("AddStickerFromPath", knownEffects, failure)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "sticker clip may have been created before its native trim/transform follow-up completed",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationFailure("AddStickerFromPath", failureEffects, failure)
                 }
             }
             is EditorMutation.ReplaceClipMedia -> withContext(Threads.commands) {
@@ -278,8 +327,8 @@ internal class LegacyCompositionMutationExecutor {
             is EditorMutation.CreateAutoCutFromPaths -> withContext(Threads.commands) {
                 require(mutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
-                    val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                     val mediaIds = mutation.sourcePaths.take(20).map { path ->
                         active.import(path).id.also { assetId ->
                             knownEffects += compoundEffect(
@@ -366,9 +415,33 @@ internal class LegacyCompositionMutationExecutor {
                     recordSideEffects(knownEffects.toList())
                     view
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw LegacyCompoundMutationCancellation("CreateAutoCutFromPaths", knownEffects, cancelled)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "AutoCut clips may have been created before cancellation",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationCancellation("CreateAutoCutFromPaths", failureEffects, cancelled)
                 } catch (failure: Exception) {
-                    throw LegacyCompoundMutationFailure("CreateAutoCutFromPaths", knownEffects, failure)
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val failureEffects = knownEffects + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "AutoCut clips may have been created before failure",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationFailure("CreateAutoCutFromPaths", failureEffects, failure)
                 }
             }
             is EditorMutation.AddShape -> withContext(Threads.commands) {
