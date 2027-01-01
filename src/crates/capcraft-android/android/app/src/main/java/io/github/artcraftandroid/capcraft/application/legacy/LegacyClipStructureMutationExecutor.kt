@@ -148,9 +148,6 @@ internal class LegacyClipStructureMutationExecutor {
         ) {
             active.setReach(mutation.clipId, mutation.everyVideo)
         }
-        is EditorMutation.ToggleClipKeyframe -> withContext(Threads.commands) {
-            active.toggleKeyframe(mutation.clipId, mutation.atMicroseconds)
-        }
         is EditorMutation.SetLastingText -> executeWithFailureEvidence(
             active = active,
             operation = "SetLastingText",
@@ -240,13 +237,6 @@ private fun clipStructureAppliedSideEffects(
                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
                 setOf(mutation.clipId),
                 "effect layer reach updated",
-            ),
-        )
-        is EditorMutation.ToggleClipKeyframe -> listOf(
-            applied(
-                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
-                setOf(mutation.clipId),
-                "clip keyframe toggled",
             ),
         )
         is EditorMutation.SetLastingText -> listOf(
