@@ -160,3 +160,16 @@ Failures and cancellation are recorded with unavailable post-state evidence and 
 **Not covered yet:** direct project-affecting `EditorCoordinator` methods outside `EditorMutation` (mute/linkage, resource import/removal, font/look operations) and asynchronous processing callbacks that publish replacement timelines. Those routes still need to join this boundary with origin, cancellation, partial-completion, and callback-correlation semantics.
 
 This is source-level integration only. Native `MobileSession` continues to own undo/redo. No UI, build, test, CI, APK, or device behavior was changed or verified; Phase 11 remains the sole verification phase.
+
+
+## Direct coordinator and asynchronous operation integration
+
+The application transaction boundary now covers project-scoped direct coordinator operations outside the sealed dispatcher: `setLinkage`, `setMuted`, `importMedia`, `importLookFromUri`, `importLook`, `removeLook`, `addFontFromPath`, and `removeTranscriptPauses`. Project/resource evidence is marked unavailable where the legacy API does not expose an authoritative complete-project or resource snapshot. Look/catalog calls made without an open project session retain their previous behavior; no fake project ID is generated.
+
+Callback-driven operations now create an `InProgress` transaction and close it at the actual callback boundary: `smoothSlowMotion`, `removeFlicker`, `autoReframe`, `stabilize`, `removeBackground`, `autoCaptions`, `autoLyrics`, `speakText`, `textToSpeech`, `enterCaptionsSpoken`, `readSmartStrokes`, `bodyEffect`, `isolateVoice`, `motionBlur`, `enhance`, `track`, and `cameraTrack`. The progress callback is forwarded without changing its payload. Terminal success records `Applied`; callback/start failure records conservative `PartiallyApplied`; native cancellation records `Cancelled`.
+
+Cancellation APIs are correlated with their pending operation IDs. If a completion arrives after cancellation, the timeline is still published for the same live project session and the transaction is upgraded to `PartiallyApplied`, since native cancellation cannot prove that work already in flight was rolled back. A late callback from a released/replaced project session is ignored. At coordinator release, pending requests are recorded as uncertain/partial before the session is destroyed.
+
+Read-only transcription, beat detection, and metadata/catalog queries remain outside edit mutation history. Global speech-model download and save/close persistence lifecycle remain separate application/resource concerns, not canonical project edit commands.
+
+This integration adds lifecycle observability, not full native transaction evidence. The current callback surface returns at most a timeline projection, not a complete project snapshot. Assets, resources, all changed clip properties, side effects, rollback, and gesture grouping still require backend support and explicit correlation. The `MobileSession` history owner is unchanged.
