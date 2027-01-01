@@ -273,13 +273,32 @@ fun DrawSurface(modifier: Modifier) {
 
 /** The drawing as a transparent picture the size of the frame, written into the project. */
 private fun render(projectPath: String, frameW: Int, frameH: Int): File? = runCatching {
-    val b = android.graphics.Bitmap.createBitmap(frameW, frameH, android.graphics.Bitmap.Config.ARGB_8888)
-    val c = android.graphics.Canvas(b)
-    Drawing.strokes.forEach { paintStroke(c, it, frameW.toFloat(), frameH.toFloat()) }
-    val dir = File(projectPath, "media").apply { mkdirs() }
-    val file = File(dir, "drawing-${System.currentTimeMillis()}.png")
-    FileOutputStream(file).use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-    file
+    val bitmap = android.graphics.Bitmap.createBitmap(frameW, frameH, android.graphics.Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = android.graphics.Canvas(bitmap)
+        Drawing.strokes.forEach { paintStroke(canvas, it, frameW.toFloat(), frameH.toFloat()) }
+        val directory = File(projectPath, "media").apply { mkdirs() }
+        var destination = File(directory, "drawing-${System.currentTimeMillis()}.png")
+        var suffix = 1
+        while (destination.exists()) {
+            destination = File(directory, "drawing-${System.currentTimeMillis()}-$suffix.png")
+            suffix++
+        }
+        val temporary = File.createTempFile(".capcraft-drawing-", ".part", directory)
+        try {
+            FileOutputStream(temporary).use {
+                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) {
+                    "Could not encode the drawing."
+                }
+            }
+            check(temporary.renameTo(destination)) { "Could not save the drawing." }
+            destination
+        } finally {
+            temporary.delete()
+        }
+    } finally {
+        bitmap.recycle()
+    }
 }.getOrNull()
 
 /** A brush's tile: a short sample stroke drawn with it in the chosen colour. */
