@@ -936,3 +936,10 @@ Timeline edit preflight now uses a disposable `ProjectWorkspace` snapshot instea
 ### Phase 2 progress — result-bearing native timeline execution adapter
 
 Split, duplicate, trim, move, and delete now pass through a dedicated `LegacyTimelineExecutionAdapter`. Each execution returns the exact refreshed native timeline and an identity delta listing native-created and native-removed clip IDs. The coordinator retains the latest receipt for canonical reconciliation instead of discarding backend-generated identity information. This is an execution-boundary extraction only: native mutation and UI undo/redo ownership remain with `MobileSession`, and canonical history is not yet authoritative. UI remains unchanged. No build, test, APK run, benchmark, or CI was executed; verification remains reserved for Phase 11.
+
+
+### Phase 2 progress — complete native execution receipts
+
+The timeline execution receipt now retains the exact pre-mutation native snapshot, normalized typed mutation, post-mutation native snapshot, operation kind, and created/removed clip-ID sets. The coordinator clears the previous receipt before each execution, preventing stale receipt reuse after a failed operation.
+
+Created/removed ID sets are not treated as parent-child lineage: split/duplicate mapping must come from explicit backend metadata or a separately validated reconciliation algorithm. This is groundwork for canonical reconciliation, not a transfer of mutation/history ownership. Native undo/redo remains authoritative, UI remains unchanged, and no build/test/CI was run; verification remains reserved for Phase 11.
