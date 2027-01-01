@@ -10,6 +10,7 @@ import io.github.artcraftandroid.capcraft.domain.model.ProjectCommandOutcome
 import io.github.artcraftandroid.capcraft.domain.model.ProjectCommandMetadata
 import io.github.artcraftandroid.capcraft.domain.model.ProjectHistoryOutcome
 import io.github.artcraftandroid.capcraft.domain.model.ProjectId
+import io.github.artcraftandroid.capcraft.domain.model.ProjectIds
 import io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot
 import io.github.artcraftandroid.capcraft.domain.model.ProjectValue
 import io.github.artcraftandroid.capcraft.domain.model.AssetId
@@ -46,7 +47,9 @@ internal class LegacyTimelineCommandBridge(
     )
     private var sourcePresentation = presentation
     private val workspace = ProjectWorkspace(
-        presentation.toProjectSnapshot(timebase).withNativeProjectJson(nativeProjectJson),
+        presentation.toProjectSnapshot(timebase)
+            .copy(id = ProjectIds.project())
+            .withNativeProjectJson(nativeProjectJson),
     )
 
     private companion object {
