@@ -287,7 +287,7 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
     val tab = fixedTab ?: own
     val maxSeconds = (clip.durationUs / 1e6).toFloat().coerceAtLeast(0.1f)
     val stored = remember(clip.id) {
-        runCatching { vm.session?.extra(ANIMATIONS)?.takeIf { it.isNotBlank() }?.let { JSONObject(it).optJSONObject(clip.id) } }.getOrNull()
+        runCatching { vm.readTimelineExtra(ANIMATIONS)?.takeIf { it.isNotBlank() }?.let { JSONObject(it).optJSONObject(clip.id) } }.getOrNull()
     }
 
     fun read(part: String) = stored?.optJSONObject(part)?.let { Chosen(it.optString("name"), it.optDouble("seconds", 0.5).toFloat()) }
@@ -353,7 +353,7 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
             batch.put(JSONObject().put("op", "updateClip").put("clipId", clip.id).put("patch", JSONObject().put("videoEffects", next)))
         }
 
-        val all = runCatching { vm.session?.extra(ANIMATIONS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
+        val all = runCatching { vm.readTimelineExtra(ANIMATIONS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
         val mine = JSONObject()
         fun keep(part: String, c: Chosen?) = c?.let { mine.put(part, JSONObject().put("name", it.name).put("seconds", it.seconds.toDouble())) }
         keep("in", inAnim)
