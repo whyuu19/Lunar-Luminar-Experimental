@@ -671,6 +671,42 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         edit { applyBatch(batch.toString()) }
     }
 
+    /** Sets one 2D transform property, editing the active key when the clip is animated. */
+    fun setTransformProperty(clipId: String, property: String, value: Double, gestureId: String? = null) {
+        val item = clip(clipId) ?: return
+        if (item.keysUs.isNotEmpty()) {
+            val at = ((playhead - item.startUs).toDouble() / item.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
+            command(
+                JSONObject().put("op", "setClipKey").put("clipId", clipId)
+                    .put("property", property).put("at", at).put("value", value),
+                gestureId,
+            )
+        } else {
+            command(JSONObject().put("op", "setClipTransform").put("clipId", clipId).put(property, value), gestureId)
+        }
+    }
+
+    /** Resets all supported 2D transforms, setting the current key when the clip is animated. */
+    fun resetClipTransform(clipId: String) {
+        val item = clip(clipId) ?: return
+        if (item.keysUs.isNotEmpty()) {
+            val at = ((playhead - item.startUs).toDouble() / item.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
+            val batch = JSONArray()
+            listOf("offsetX" to 0.0, "offsetY" to 0.0, "scale" to 1.0, "rotation" to 0.0).forEach { (property, value) ->
+                batch.put(
+                    JSONObject().put("op", "setClipKey").put("clipId", clipId)
+                        .put("property", property).put("at", at).put("value", value),
+                )
+            }
+            command(JSONObject().put("op", "batch").put("commands", batch))
+        } else {
+            command(
+                JSONObject().put("op", "setClipTransform").put("clipId", clipId)
+                    .put("offsetX", 0.0).put("offsetY", 0.0).put("scale", 1.0).put("rotation", 0.0),
+            )
+        }
+    }
+
     /** Named timeline action so Compose never supplies a MobileSession receiver lambda. */
     fun toggleClipKeyframe(clipId: String, atMicroseconds: Long) {
         edit { toggleKeyframe(clipId, atMicroseconds) }
