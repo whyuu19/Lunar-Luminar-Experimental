@@ -382,17 +382,28 @@ private object ShapeTiles {
 
 /** A sticker as a transparent square PNG in the project's media folder, drawn once. */
 private fun stickerFile(projectPath: String, s: Sticker): File? = runCatching {
-    val dir = File(projectPath, "media").apply { mkdirs() }
-    val file = File(dir, "sticker-${s.key}.png")
-    if (!file.exists()) {
-        val b = when {
+    val directory = File(projectPath, "media").apply { mkdirs() }
+    val destination = File(directory, "sticker-${s.key}.png")
+    if (!destination.exists()) {
+        val bitmap = when {
             s.emoji != null -> drawEmoji(s.emoji, 512)
             s.badge != null -> drawBadge(s.badge, 512)
             else -> drawShape(s.shape!!, 512)
         }
-        FileOutputStream(file).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val temporary = File.createTempFile(".capcraft-sticker-", ".part", directory)
+        try {
+            FileOutputStream(temporary).use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) {
+                    "Could not encode the sticker."
+                }
+            }
+            check(temporary.renameTo(destination)) { "Could not save the sticker." }
+        } finally {
+            temporary.delete()
+            bitmap.recycle()
+        }
     }
-    file
+    destination
 }.getOrNull()
 
 private fun drawEmoji(emoji: String, size: Int): Bitmap {
