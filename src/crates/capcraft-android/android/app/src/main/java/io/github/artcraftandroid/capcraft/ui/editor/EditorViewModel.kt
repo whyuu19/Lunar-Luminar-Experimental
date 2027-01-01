@@ -407,6 +407,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     private var saveJob: Job? = null
 
+    /** Stable identity for each active UI gesture label until its release boundary. */
+    private val activeGestureIds = mutableMapOf<String, String>()
+
+    private fun gestureTransactionId(label: String): String =
+        activeGestureIds.getOrPut(label) { java.util.UUID.randomUUID().toString() }
+
+
     fun open(incoming: List<Uri>, then: String? = null) {
         if (editorCoordinator.hasActiveSession) return
         viewModelScope.launch {
@@ -786,9 +793,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      */
     fun command(json: JSONObject, gesture: String? = null) {
         val clipId = json.optString("clipId")
+        val transactionGesture = gesture?.let(::gestureTransactionId)
         val mutation = when (json.optString("op")) {
             "updateClip" -> json.optJSONObject("patch")?.let { patch ->
-                EditorMutation.UpdateClipProperties(clipId, patch.toEditorObjectValue(), gesture)
+                EditorMutation.UpdateClipProperties(clipId, patch.toEditorObjectValue(), transactionGesture)
             }
             "setClipTransform" -> {
                 val properties = JSONObject()
@@ -796,7 +804,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                     if (key != "op" && key != "clipId") properties.put(key, json.opt(key))
                 }
                 if (clipId.isBlank() || properties.length() == 0) null
-                else EditorMutation.SetClipTransform(clipId, properties.toEditorObjectValue(), gesture)
+                else EditorMutation.SetClipTransform(clipId, properties.toEditorObjectValue(), transactionGesture)
             }
             "setClipKey" -> {
                 val property = json.optString("property")
@@ -821,11 +829,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             }
             "setClipSpeed" -> {
                 if (clipId.isBlank() || !json.has("speed")) null
-                else EditorMutation.SetClipSpeed(clipId, json.optDouble("speed"), gesture)
+                else EditorMutation.SetClipSpeed(clipId, json.optDouble("speed"), transactionGesture)
             }
             "setClipSpeedCurve" -> {
                 if (clipId.isBlank() || !json.has("curve")) null
-                else EditorMutation.SetClipSpeedCurve(clipId, json.opt("curve").toEditorValue(), gesture)
+                else EditorMutation.SetClipSpeedCurve(clipId, json.opt("curve").toEditorValue(), transactionGesture)
             }
             "setTimelineExtra" -> {
                 val key = json.optString("key")
@@ -870,7 +878,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Sets playback speed while preserving the native speed gesture grouping key. */
     fun setClipSpeed(clipId: String, speed: Double) {
         require(speed > 0.0 && speed.isFinite())
-        dispatchMutation(EditorMutation.SetClipSpeed(clipId, speed, gestureId = "speed"))
+        dispatchMutation(EditorMutation.SetClipSpeed(clipId, speed, gestureId = gestureTransactionId("speed"))
     }
 
     /** Stores or clears a speed curve from immutable points; JSON encoding stays in the ViewModel. */
@@ -1083,12 +1091,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Sets one 2D transform property, editing the active key when the clip is animated. */
     fun setTransformProperty(clipId: String, property: String, value: Double, gestureId: String? = null) {
         val item = clip(clipId) ?: return
+        val transactionGesture = gestureId?.let(::gestureTransactionId)
         if (item.keysUs.isNotEmpty()) {
             val at = ((playhead - item.startUs).toDouble() / item.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
             dispatchMutation(
                 EditorMutation.SetClipKeyframes(
                     listOf(ClipKeyframeUpdate(clipId, property, at, value)),
-                    gestureId,
+                    transactionGesture,
                 ),
             )
         } else {
@@ -1096,7 +1105,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 EditorMutation.SetClipTransform(
                     clipId,
                     EditorValue.ObjectValue(mapOf(property to EditorValue.NumberValue(value))),
-                    gestureId,
+                    transactionGesture,
                 ),
             )
         }
@@ -1139,6 +1148,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Ends a slider drag through the same coordinator used for its typed mutation. */
     fun endGesture() {
+        activeGestureIds.clear()
         viewModelScope.launch {
             runCatching { editorCoordinator.dispatch(EditorIntent.EndGesture) }
                 .onFailure(::fail)
