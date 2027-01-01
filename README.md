@@ -753,3 +753,6 @@ Caption count is now exposed as a read-only `EditorCoordinator` query and consum
 
 
 Panel metadata read migration continues: Auto Captions, Body Effects, Isolate Voice, and Motion Blur now read timeline extras through `EditorViewModel.readTimelineExtra`; Auto Captions uses the dedicated `captionCount()` query. No panel layout or user-facing control changed.
+
+
+The remaining feature-state metadata reads in Other Panels and Stabilize now use `readTimelineExtra`, and Speech reads the current caption count through the dedicated coordinator query. Legacy facade use is now limited to actual legacy operations and a small number of legacy data queries such as collage/font information.

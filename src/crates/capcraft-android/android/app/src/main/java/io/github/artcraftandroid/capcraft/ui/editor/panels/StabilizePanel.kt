@@ -56,7 +56,7 @@ fun StabilizePanel(vm: EditorViewModel) {
     var progress by remember { mutableStateOf<Float?>(null) }
     val level = remember(clip.json, clip.path) {
         runCatching {
-            vm.session?.extra(STABILIZED)?.takeIf { it.isNotBlank() }?.let { JSONObject(it).optJSONObject(clip.path)?.optInt("level", 0) }
+            vm.readTimelineExtra(STABILIZED)?.takeIf { it.isNotBlank() }?.let { JSONObject(it).optJSONObject(clip.path)?.optInt("level", 0) }
         }.getOrNull() ?: 0
     }
 

@@ -362,3 +362,10 @@ Source-level review only; no build, tests, device validation, benchmark, or CI w
 Auto Captions now reads its caption ID list through `readTimelineExtra` and the existing caption count through the dedicated coordinator query. Body Effects, Isolate Voice, and Motion Blur now read feature metadata through the ViewModel's coordinator-backed query rather than the transitional session facade.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+### Completion of simple panel metadata reads
+
+Other Panels now reads animation metadata through `readTimelineExtra`; Stabilize reads its level metadata through the same coordinator-backed query. Speech now uses `captionCount()` for the existing caption count. These changes remove the relevant metadata-only usages of the transitional operation facade while leaving the panel editing and processing entry points unchanged.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
