@@ -50,10 +50,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import io.github.artcraftandroid.capcraft.engine.Media
 import io.github.artcraftandroid.capcraft.engine.clock
 import io.github.artcraftandroid.capcraft.ui.Glyph
-import io.github.artcraftandroid.capcraft.core.PackageInfo
+import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
@@ -657,6 +656,18 @@ private fun BgTile(selected: Boolean, onClick: () -> Unit, content: @Composable 
 
 // ── Voiceover ──
 
+/** Creates a non-colliding project-local recording destination without an engine dependency. */
+private fun uniqueVoiceoverFile(projectPath: String): File {
+    val directory = File(projectPath, "media").apply { mkdirs() }
+    var candidate = File(directory, "voiceover.m4a")
+    var suffix = 1
+    while (candidate.exists()) {
+        candidate = File(directory, "voiceover-$suffix.m4a")
+        suffix++
+    }
+    return candidate
+}
+
 /**
  * Recording a voice-over at the playhead while the timeline plays silently, laid out as the
  * reference's Record sheet: the teleprompter at the left, the microphone in the middle, and voice
@@ -669,10 +680,10 @@ fun VoiceoverPanel(vm: EditorViewModel) {
     var file by remember { mutableStateOf<File?>(null) }
     var startedAt by remember { mutableLongStateOf(0L) }
     var enhance by remember { mutableStateOf(false) }
-    var voice by remember { mutableStateOf<PackageInfo?>(null) }
+    var voice by remember { mutableStateOf<PackagePresentation?>(null) }
     var choosingVoice by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
-    val voices = rememberPackages("audio").filter { it.id !in CLEANER_IDS }
+    val voices = rememberPackages(vm, "audio").filter { it.id !in CLEANER_IDS }
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
@@ -696,7 +707,7 @@ fun VoiceoverPanel(vm: EditorViewModel) {
 
     fun start() {
         if (!granted) { ask.launch(Manifest.permission.RECORD_AUDIO); return }
-        val out = Media.uniqueFile(File(vm.path, "media"), "voiceover.m4a")
+        val out = uniqueVoiceoverFile(vm.path)
         val r = (if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()).apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -719,7 +730,7 @@ fun VoiceoverPanel(vm: EditorViewModel) {
     PanelFrame("Record", vm, height = if (choosingVoice) 270.dp else 220.dp, titleOnTop = true) {
         if (choosingVoice) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf<PackageInfo?>(null) + voices).forEach { p ->
+                (listOf<PackagePresentation?>(null) + voices).forEach { p ->
                     val on = voice?.id == p?.id
                     Text(
                         p?.name ?: "None",
