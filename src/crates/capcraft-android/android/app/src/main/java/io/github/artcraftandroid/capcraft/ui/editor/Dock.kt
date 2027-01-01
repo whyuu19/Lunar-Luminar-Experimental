@@ -534,14 +534,14 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             Tool("tts", "Text to speech", LucideIcons.AudioLines, enabled = clip.kind == "text") { vm.panel = Panel.Speech(clip.id) },
             // on screen from the first frame to the last
             Tool("lasting", "Lasting text", LucideIcons.MoveHorizontal) {
-                vm.edit(select = { clip.id }) { lastingText(clip.id) }
+                vm.setLastingText(clip.id)
                 vm.message = "The text now shows for the whole video"
             },
             Tool("texteffects", "Effects", LucideIcons.WandSparkles, enabled = clip.kind == "text") { vm.panel = Panel.Text(clip.id, tab = 4) },
             Tool("tracking", "Tracking", LucideIcons.Crosshair) { vm.panel = Panel.Tracking },
             // one clip per line or sentence, each for its share of the time
             Tool("autosplit", "Auto split", LucideIcons.SquareSplitHorizontal, enabled = clip.kind == "text") {
-                vm.edit(select = { clip.id }) { autoSplitText(clip.id) }
+                vm.autoSplitText(clip.id)
             },
             layer,
             Tool("basic", "Basic", LucideIcons.SlidersHorizontal) { vm.panel = Panel.Basic },

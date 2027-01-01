@@ -146,6 +146,8 @@ sealed interface EditorMutation {
     data class ReorderMainClip(val clipId: String, val targetIndex: Int) : EditorMutation
     data class MoveClip(val clipId: String, val trackId: String, val startMicroseconds: Long) : EditorMutation
     data class ToggleClipKeyframe(val clipId: String, val atMicroseconds: Long) : EditorMutation
+    data class SetLastingText(val clipId: String) : EditorMutation
+    data class AutoSplitText(val clipId: String) : EditorMutation
     data class SetClipSpeed(val clipId: String, val speed: Double, val gestureId: String? = null) : EditorMutation
     data class SetClipSpeedCurve(val clipId: String, val curve: EditorValue) : EditorMutation
     data class ApplyClipAnimation(

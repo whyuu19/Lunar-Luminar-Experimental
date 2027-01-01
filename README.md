@@ -814,3 +814,6 @@ A source-level scan found no `vm.session`, `vm.edit { }`, or `vm.command(...)` c
 ### Phase 0 progress — diagnostics application boundary
 
 Performance Diagnostics now reads an application-owned `PerformanceDiagnosticsPort` and immutable presentation model. Core decoder fallback counters and engine performance snapshot/report APIs are contained in `LegacyPerformanceDiagnosticsAdapter`; the Compose screen only renders metrics, requests refresh, and copies the preformatted report. The screen no longer imports core/engine diagnostics types directly.
+
+
+The Dock's remaining Lasting Text and Auto Split actions now use explicit `SetLastingText` and `AutoSplitText` mutations. The compatibility edit/command bridge is not reintroduced.

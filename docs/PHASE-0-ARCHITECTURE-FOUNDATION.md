@@ -498,3 +498,10 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Added `PerformanceDiagnosticsPort` and `PerformanceDiagnosticsPresentation` under the application diagnostics package. `LegacyPerformanceDiagnosticsAdapter` is the only UI-adjacent boundary that accesses the previous core decoder fallback counter and engine diagnostics snapshot/report implementation. `LunarLuminarApplication` provides the application-scoped port; `PerformanceDiagnosticsScreen` renders immutable section values, refreshes through the port, and copies the preformatted report. Its direct imports from core and engine packages have been removed.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 39. Dock text actions on typed mutations
+
+Added `SetLastingText` and `AutoSplitText` mutations for the Dock's two remaining text actions. The Dock now invokes named ViewModel methods; the legacy coordinator performs the underlying calls on the command dispatcher and updates presentation through the shared mutation pipeline. This closes the final known generic `vm.edit { ... }` call sites in the Dock without changing its layout or user feedback.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

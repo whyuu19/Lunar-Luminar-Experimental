@@ -181,6 +181,12 @@ class LegacyEditorCoordinator(
             is EditorMutation.ToggleClipKeyframe -> withContext(Threads.commands) {
                 active.toggleKeyframe(mutation.clipId, mutation.atMicroseconds)
             }
+            is EditorMutation.SetLastingText -> withContext(Threads.commands) {
+                active.lastingText(mutation.clipId)
+            }
+            is EditorMutation.AutoSplitText -> withContext(Threads.commands) {
+                active.autoSplitText(mutation.clipId)
+            }
             is EditorMutation.SetClipKeyframes -> withContext(Threads.commands) {
                 require(mutation.updates.isNotEmpty()) { "At least one keyframe update is required." }
                 val batch = JSONArray()

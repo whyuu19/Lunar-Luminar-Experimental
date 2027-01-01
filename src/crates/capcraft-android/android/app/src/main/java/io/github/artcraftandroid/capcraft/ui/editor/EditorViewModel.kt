@@ -976,6 +976,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.ToggleClipKeyframe(clipId, atMicroseconds))
     }
 
+    fun setLastingText(clipId: String) {
+        dispatchMutation(EditorMutation.SetLastingText(clipId)) { selected = clipId }
+    }
+
+    fun autoSplitText(clipId: String) {
+        dispatchMutation(EditorMutation.AutoSplitText(clipId)) { selected = clipId }
+    }
+
     /** Keeps the animation preset's key cleanup, generated keys, effect state and metadata atomic. */
     fun applyClipAnimation(
         clipId: String,
