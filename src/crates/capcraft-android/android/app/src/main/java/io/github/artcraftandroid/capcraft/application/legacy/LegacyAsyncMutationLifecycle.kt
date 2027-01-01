@@ -114,7 +114,19 @@ internal class LegacyAsyncMutationLifecycle(
                     evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
                 )
             }
-            val sideEffects = if (beforeProject != null && afterProject != null) {
+            val sideEffects = if (request.origin == MutationOrigin.SYSTEM) {
+                listOf(
+                    MutationSideEffect(
+                        kind = MutationSideEffectKind.EXTERNAL_FILE_CREATED,
+                        status = MutationSideEffectStatus.APPLIED,
+                        details = mapOf(
+                            "callback" to ProjectValue.StringValue(
+                                "The application-wide system resource operation completed outside the active project history.",
+                            ),
+                        ),
+                    ),
+                )
+            } else if (beforeProject != null && afterProject != null) {
                 val changed = beforeProject != afterProject
                 buildList {
                     if (identities.createdAssets.isNotEmpty() || identities.removedAssets.isNotEmpty() || identities.modifiedAssets.isNotEmpty()) {
