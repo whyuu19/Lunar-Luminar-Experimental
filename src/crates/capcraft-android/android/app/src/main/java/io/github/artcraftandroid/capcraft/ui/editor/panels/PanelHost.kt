@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +76,7 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.flow.collect
 
 /** The open tool panel, sliding up over the timeline and the bottom bar. */
 @Composable
@@ -286,12 +288,13 @@ fun ValueSlider(
     title: String? = null,
     track: androidx.compose.ui.graphics.Brush? = null,
     filled: Boolean = LocalSolidThumbs.current,
+    onStart: () -> Unit = {},
 ) {
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         title?.let {
             Text(it, style = Type.Small, modifier = Modifier.width(72.dp))
         }
-        CapSlider(value, range, label, onChange, onDone, Modifier.weight(1f), track, filled)
+        CapSlider(value, range, label, onChange, onDone, Modifier.weight(1f), track, filled, onStart)
     }
 }
 
@@ -315,6 +318,7 @@ fun CapSlider(
     track: androidx.compose.ui.graphics.Brush? = null,
     /** A solid white thumb rather than a ring, as the reference's Adjust and text sliders have. */
     filled: Boolean = LocalSolidThumbs.current,
+    onStart: () -> Unit = {},
 ) {
     val span = (range.endInclusive - range.start).takeIf { it > 0f } ?: 1f
     val fraction = ((value - range.start) / span).coerceIn(0f, 1f)
@@ -322,6 +326,11 @@ fun CapSlider(
     val centred = range.start < 0f && range.endInclusive > 0f
     val zero = if (centred) -range.start / span else 0f
     val touch = remember { MutableInteractionSource() }
+    LaunchedEffect(touch) {
+        touch.interactions.collect { interaction ->
+            if (interaction is PressInteraction.Press) onStart()
+        }
+    }
     val pressed by touch.collectIsPressedAsState()
     val dragged by touch.collectIsDraggedAsState()
     val held = pressed || dragged
@@ -724,7 +733,7 @@ private fun BlendPanel(vm: EditorViewModel) {
         ValueSlider(v, 0f..100f, { "${it.roundToInt()}" }, {
             v = it
             vm.patch(clip.id, JSONObject().put("opacity", it / 100.0), gesture = "blend-opacity")
-        }, { vm.endGesture() })
+        }, { vm.endGesture() }, onStart = { vm.beginGesture("blend-opacity") })
     }
 }
 
@@ -776,6 +785,7 @@ private fun VolumePanel(vm: EditorViewModel) {
                 },
                 onDone = { vm.endGesture() },
                 modifier = Modifier.weight(1f),
+                onStart = { vm.beginGesture("volume") },
             )
             Spacer(Modifier.width(12.dp))
             Text("1000", style = Type.Body.copy(color = Palette.TextSecondary), modifier = Modifier.padding(bottom = 6.dp))
@@ -879,6 +889,7 @@ private fun OpacityPanel(vm: EditorViewModel) {
                 vm.patch(clip.id, JSONObject().put("opacity", v / 100.0), gesture = "opacity")
             },
             onDone = { vm.endGesture() },
+            onStart = { vm.beginGesture("opacity") },
         )
     }
 }
@@ -897,11 +908,11 @@ private fun FadePanel(vm: EditorViewModel) {
         ValueSlider(fadeIn, 0f..max, { "%.1fs".format(it) }, {
             fadeIn = it
             vm.patch(clip.id, JSONObject().put("fadeIn", it.toDouble()), gesture = "fadein")
-        }, { vm.endGesture() }, inset, title = "Fade in")
+        }, { vm.endGesture() }, inset, title = "Fade in", onStart = { vm.beginGesture("fadein") })
         ValueSlider(fadeOut, 0f..max, { "%.1fs".format(it) }, {
             fadeOut = it
             vm.patch(clip.id, JSONObject().put("fadeOut", it.toDouble()), gesture = "fadeout")
-        }, { vm.endGesture() }, inset, title = "Fade out")
+        }, { vm.endGesture() }, inset, title = "Fade out", onStart = { vm.beginGesture("fadeout") })
     }
 }
 
