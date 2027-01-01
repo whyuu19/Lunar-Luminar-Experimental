@@ -10,6 +10,7 @@ import io.github.artcraftandroid.capcraft.core.setLinkage as legacySetLinkage
 import io.github.artcraftandroid.capcraft.core.setMuted as legacySetMuted
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
+import io.github.artcraftandroid.capcraft.application.editor.FontFacePresentation
 import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
@@ -39,6 +40,9 @@ import io.github.artcraftandroid.capcraft.core.cancelIsolateVoice as legacyCance
 import io.github.artcraftandroid.capcraft.core.cancelMotionBlur as legacyCancelMotionBlur
 import io.github.artcraftandroid.capcraft.core.cancelEnhance as legacyCancelEnhance
 import io.github.artcraftandroid.capcraft.core.cancelStabilize as legacyCancelStabilize
+import io.github.artcraftandroid.capcraft.core.cancelSmoothSlowMotion as legacyCancelSmoothSlowMotion
+import io.github.artcraftandroid.capcraft.core.cancelDeflicker as legacyCancelDeflicker
+import io.github.artcraftandroid.capcraft.core.fontFaces as legacyFontFaces
 import io.github.artcraftandroid.capcraft.core.detectBeats as legacyDetectBeats
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.clearPlayback
@@ -631,6 +635,18 @@ class LegacyEditorCoordinator(
         withContext(Threads.commands) { legacyRemoveLook(id) }
     }
 
+
+    override suspend fun cancelSmoothSlowMotion() {
+        withContext(Threads.commands) { legacyCancelSmoothSlowMotion() }
+    }
+
+    override suspend fun cancelDeflicker() {
+        withContext(Threads.commands) { legacyCancelDeflicker() }
+    }
+
+    override suspend fun fontFaces(): List<FontFacePresentation> = withContext(Threads.thumbnails) {
+        legacyFontFaces().map { face -> FontFacePresentation(face.family, face.path) }
+    }
 
     override suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")

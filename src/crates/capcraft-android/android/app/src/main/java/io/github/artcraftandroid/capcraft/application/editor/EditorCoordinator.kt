@@ -33,6 +33,9 @@ interface EditorCoordinator {
     suspend fun setLinkage(enabled: Boolean)
     suspend fun setMuted(muted: Boolean)
     suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
+    suspend fun cancelSmoothSlowMotion()
+    suspend fun cancelDeflicker()
+    suspend fun fontFaces(): List<FontFacePresentation>
     suspend fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun autoReframe(clipId: String, canvasWidth: Int, canvasHeight: Int, callbacks: EditorProcessingCallbacks)
     suspend fun stabilize(clipId: String, level: Int, callbacks: EditorProcessingCallbacks)
@@ -78,6 +81,7 @@ interface EditorCoordinator {
 /** Opaque request data; path interpretation belongs to the application/platform adapter. */
 data class CollagePresentation(val ids: List<String>, val layout: Int)
 data class ProjectFontPresentation(val family: String, val path: String)
+data class FontFacePresentation(val family: String, val path: String)
 
 data class OpenEditorWorkspace(
     val projectLocation: String,

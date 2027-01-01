@@ -47,13 +47,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.PackageInfo
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.core.packages
-import io.github.artcraftandroid.capcraft.core.still
 import kotlinx.coroutines.Dispatchers
-import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -633,7 +631,7 @@ private fun withAdjust(chain: JSONArray, adjust: JSONObject, plus: JSONObject, l
  * Whether Adjust works on [clip]: a video, a picture, or an adjustment layer - one made with the
  * engine's Adjust, or one an earlier build left with only CapCraft's.
  */
-private fun takesAdjust(clip: ClipView?): Boolean =
+private fun takesAdjust(clip: TimelineClipPresentation?): Boolean =
     clip != null && (clip.kind == "video" || clip.kind == "image" || (clip.kind == "layer" && (clip.effectId == ADJUST || clip.effectId == PLUS)))
 
 /** The Presets tab: the adjustments kept with Save preset, put on the selected clip by a tap. */
@@ -641,7 +639,7 @@ private fun takesAdjust(clip: ClipView?): Boolean =
 private fun ColumnScope.PresetsContent(vm: EditorViewModel) {
     val context = vm.getApplication<android.app.Application>()
     var items by remember { mutableStateOf(AdjustPresets.all(context)) }
-    val clip = vm.selectedClip
+    val clip = vm.selectedClipPresentation
     val visual = takesAdjust(clip)
     fun apply(params: JSONObject) {
         val c = clip?.takeIf { visual }
@@ -777,7 +775,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                 0L
             }
             val all = withContext(Threads.thumbnails) {
-                runCatching { still(c.path, at, 160u).toBitmap()?.let(::autoAdjustments) }.getOrNull()
+                runCatching { vm.previewCoordinator.renderMediaFrame(at, c.mediaId, 160, 160)?.let(::autoAdjustments) }.getOrNull()
             }
             reading = false
             if (all == null) {

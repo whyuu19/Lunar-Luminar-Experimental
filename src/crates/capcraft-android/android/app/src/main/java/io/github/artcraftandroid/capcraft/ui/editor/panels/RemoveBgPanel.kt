@@ -41,7 +41,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
-import io.github.artcraftandroid.capcraft.core.ClipView
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
@@ -64,7 +64,7 @@ private const val CHROMA = "concat.chroma-key"
 private const val FEATHER = "capcraft.feather-edge"
 
 /** [clip]'s crop (left, top, right, bottom) and straightening in degrees, for [sourcePoint]. */
-internal fun clipShape(vm: EditorViewModel, clip: ClipView): FloatArray {
+internal fun clipShape(vm: EditorViewModel, clip: TimelineClipPresentation): FloatArray {
     val j = vm.clipJson(clip.id)
     val crop = j?.optJSONObject("crop")
     val chain = j?.optJSONArray("videoEffects") ?: JSONArray()
@@ -133,7 +133,7 @@ fun cutoutOn(vm: EditorViewModel, clipId: String): Boolean {
  */
 @Composable
 fun RemoveBgPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<Pair<String, Float>?>("Removing the background" to 0f) }
     val wasOn = remember(clip.id) { cutoutOn(vm, clip) }

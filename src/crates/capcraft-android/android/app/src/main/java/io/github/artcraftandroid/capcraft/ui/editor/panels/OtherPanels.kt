@@ -50,8 +50,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import io.github.artcraftandroid.capcraft.engine.Media
-import io.github.artcraftandroid.capcraft.engine.clock
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.core.PackageInfo
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
@@ -59,6 +57,7 @@ import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineClock
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import java.io.File
 import kotlin.math.min
@@ -708,7 +707,7 @@ fun VoiceoverPanel(vm: EditorViewModel) {
 
     fun start() {
         if (!granted) { ask.launch(Manifest.permission.RECORD_AUDIO); return }
-        val out = Media.uniqueFile(File(vm.path, "media"), "voiceover.m4a")
+        val out = uniqueMediaFile(File(vm.path, "media"), "voiceover.m4a")
         val r = (if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()).apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -762,7 +761,7 @@ fun VoiceoverPanel(vm: EditorViewModel) {
             RecordTool(LucideIcons.AudioWaveform, voice?.name ?: "Voice changer", on = voice != null, modifier = Modifier.weight(1f)) { choosingVoice = !choosingVoice }
         }
         Text(
-            if (recorder != null) "Recording ${clock(vm.playhead - startedAt)} · tap to stop" else "Tap to record",
+            if (recorder != null) "Recording ${timelineClock(vm.playhead - startedAt)} · tap to stop" else "Tap to record",
             style = Type.Small.copy(color = Palette.TextSecondary),
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
         )
@@ -819,4 +818,20 @@ fun CaptionsPanel(vm: EditorViewModel) {
 @Composable
 private fun CaptionsPanelImpl(vm: EditorViewModel) {
     SpeechPanel(vm, captions = true, clipId = null)
+}
+
+
+/** Returns a collision-free project media destination without relying on engine utilities. */
+private fun uniqueMediaFile(directory: File, preferredName: String): File {
+    directory.mkdirs()
+    val dot = preferredName.lastIndexOf('.')
+    val base = if (dot > 0) preferredName.substring(0, dot) else preferredName
+    val extension = if (dot > 0) preferredName.substring(dot) else ""
+    var candidate = File(directory, preferredName)
+    var suffix = 2
+    while (candidate.exists()) {
+        candidate = File(directory, "$base ($suffix)$extension")
+        suffix++
+    }
+    return candidate
 }

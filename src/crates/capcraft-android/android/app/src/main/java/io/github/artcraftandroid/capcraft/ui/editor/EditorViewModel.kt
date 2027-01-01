@@ -181,6 +181,16 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             override fun onFailed(message: String) = callbacks.onFailed(message)
         }
 
+    suspend fun fontFaces(): List<FontFacePresentation> = editorCoordinator.fontFaces()
+
+    fun cancelSmoothSlowMotion() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelSmoothSlowMotion() }.onFailure { fail(it) } }
+    }
+
+    fun cancelDeflicker() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelDeflicker() }.onFailure { fail(it) } }
+    }
+
     fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.smoothSlowMotion(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }

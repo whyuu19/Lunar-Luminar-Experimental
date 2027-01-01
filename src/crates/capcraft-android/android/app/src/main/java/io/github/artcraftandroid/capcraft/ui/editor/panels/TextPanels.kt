@@ -65,13 +65,13 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.Dispatchers
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorMetrics
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.FontFacePresentation
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
@@ -105,12 +105,12 @@ private val FONT_KIND = mapOf(
 
 /** The engine's font families, each with a Compose font made from its file (null until loaded). */
 @Composable
-fun rememberFontFaces(): List<Pair<String, androidx.compose.ui.text.font.FontFamily?>> {
+fun rememberFontFaces(vm: EditorViewModel): List<Pair<String, androidx.compose.ui.text.font.FontFamily?>> {
     val faces by androidx.compose.runtime.produceState(FontFaceCache.list) {
         if (FontFaceCache.list.isNotEmpty()) return@produceState
-        value = withContext(Dispatchers.IO) {
+        value = withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
-                io.github.artcraftandroid.capcraft.core.fontFaces().map { face ->
+                vm.fontFaces().map { face ->
                     face.family to runCatching {
                         androidx.compose.ui.text.font.FontFamily(
                             androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromFile(face.path)),
@@ -380,7 +380,7 @@ fun TextPanel(vm: EditorViewModel, clipId: String?, startTab: Int = 3) {
                     }
                     // four across, each name in its own face, as the reference shows its fonts
                     2 -> Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val bundled = rememberFontFaces()
+                        val bundled = rememberFontFaces(vm)
                         val own = remember(vm.timeline?.revision) { projectFaces(vm) }
                         var fontKind by remember { mutableIntStateOf(0) }
                         var fontQuery by remember { mutableStateOf<String?>(null) }
