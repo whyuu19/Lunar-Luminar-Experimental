@@ -32,11 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.core.TrackListener
-import io.github.artcraftandroid.capcraft.core.cancelTracking
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -90,22 +86,19 @@ fun TrackingPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<Float?>(null) }
-    DisposableEffect(Unit) { onDispose { if (progress != null) runCatching { cancelTracking() } } }
-    val listener = remember {
-        object : TrackListener {
-            override fun onProgress(fraction: Float) {
+    DisposableEffect(Unit) { onDispose { if (progress != null) vm.cancelTrackingProcessing() } }
+    val callbacks = remember {
+        object : EditorProcessingCallbacks {
+            override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { progress = fraction }
             }
-
-            override fun onDone(result: TimelineView) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) {
                     progress = null
-                    vm.applyView(result)
                     vm.panel = null
                     vm.message = "Tracking added"
                 }
             }
-
             override fun onFailed(message: String) {
                 scope.launch(Dispatchers.Main) {
                     progress = null
@@ -127,17 +120,13 @@ fun TrackingPanel(vm: EditorViewModel) {
                     .background(if (running == null) Palette.Accent else Color(0xFF3A3A3A))
                     .clickable {
                         if (running != null) {
-                            runCatching { cancelTracking() }
+                            vm.cancelTrackingProcessing()
                             progress = null
                             return@clickable
                         }
-                        val s = vm.session ?: return@clickable
                         val target = TrackTarget.at
                         progress = 0f
-                        scope.launch(Threads.commands) {
-                            runCatching { s.track(clip.id, target.x.toDouble(), target.y.toDouble(), listener) }
-                                .onFailure { e -> launch(Dispatchers.Main) { progress = null; vm.message = e.userMessage } }
-                        }
+                        vm.runTracking(clip.id, target.x.toDouble(), target.y.toDouble(), callbacks)
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -164,22 +153,19 @@ fun CameraTrackingPanel(vm: EditorViewModel) {
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<Float?>(null) }
     var zoom by remember { mutableStateOf(1.3f) }
-    DisposableEffect(Unit) { onDispose { if (progress != null) runCatching { cancelTracking() } } }
-    val listener = remember {
-        object : TrackListener {
-            override fun onProgress(fraction: Float) {
+    DisposableEffect(Unit) { onDispose { if (progress != null) vm.cancelTrackingProcessing() } }
+    val cameraCallbacks = remember {
+        object : EditorProcessingCallbacks {
+            override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { progress = fraction }
             }
-
-            override fun onDone(result: TimelineView) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) {
                     progress = null
-                    vm.applyView(result)
                     vm.panel = null
                     vm.message = "Camera tracking added"
                 }
             }
-
             override fun onFailed(message: String) {
                 scope.launch(Dispatchers.Main) {
                     progress = null
@@ -212,17 +198,13 @@ fun CameraTrackingPanel(vm: EditorViewModel) {
                         .background(if (running == null) Palette.Accent else Color(0xFF3A3A3A))
                         .clickable {
                             if (running != null) {
-                                runCatching { cancelTracking() }
+                                vm.cancelTrackingProcessing()
                                 progress = null
                                 return@clickable
                             }
-                            val s = vm.session ?: return@clickable
                             val target = TrackTarget.at
                             progress = 0f
-                            scope.launch(Threads.commands) {
-                                runCatching { s.cameraTrack(clip.id, target.x.toDouble(), target.y.toDouble(), zoom.toDouble(), listener) }
-                                    .onFailure { e -> launch(Dispatchers.Main) { progress = null; vm.message = e.userMessage } }
-                            }
+                            vm.runCameraTracking(clip.id, target.x.toDouble(), target.y.toDouble(), zoom.toDouble(), cameraCallbacks)
                         },
                     contentAlignment = Alignment.Center,
                 ) {
