@@ -243,12 +243,18 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
     ): Boolean {
         val before = result.beforeTimeline.toPresentation()
         val after = result.timeline.toPresentation()
-        val beforeRowsByClip = before.rows.flatMap { row ->
-            row.clips.map { clip -> clip.id to (row to clip) }
-        }.toMap()
-        val afterRowsByClip = after.rows.flatMap { row ->
-            row.clips.map { clip -> clip.id to (row to clip) }
-        }.toMap()
+        val beforeEntries = before.rows.flatMap { row ->
+            row.clips.map { clip -> row to clip }
+        }
+        val afterEntries = after.rows.flatMap { row ->
+            row.clips.map { clip -> row to clip }
+        }
+        if (beforeEntries.map { it.second.id }.distinct().size != beforeEntries.size) return false
+        if (afterEntries.map { it.second.id }.distinct().size != afterEntries.size) return false
+        if (beforeEntries.any { (row, clip) -> row.trackId != clip.trackId }) return false
+        if (afterEntries.any { (row, clip) -> row.trackId != clip.trackId }) return false
+        val beforeRowsByClip = beforeEntries.associate { (row, clip) -> clip.id to (row to clip) }
+        val afterRowsByClip = afterEntries.associate { (row, clip) -> clip.id to (row to clip) }
         val selectedBefore = beforeRowsByClip[result.mutation.clipId] ?: return false
         val selectedAfter = afterRowsByClip[result.mutation.clipId] ?: return false
         if (selectedBefore.first.kind != TimelineLaneKind.MAIN) return false
