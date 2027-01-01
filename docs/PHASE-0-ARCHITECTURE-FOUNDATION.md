@@ -593,3 +593,18 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 ### Phase 0 follow-up — Dock presentation guard
 
 The Dock's collage entry condition now checks `timelinePresentation` instead of the legacy timeline view. UI-facing Dock and panel consumers in this batch no longer require `EditorViewModel.timeline` for their timeline-presence or dimensions checks.
+
+
+## 29. Richer timeline clip presentation and ViewModel read migration
+
+Extended `TimelineClipPresentation` with `mediaWidth` and `mediaHeight`, populated by the legacy adapter from source metadata. The ViewModel now uses the immutable timeline presentation for main-track clip lookup, playback duration bounds, beat-cache revision keys, original-size calculations, and main-track presence checks. The old `ClipView` and `RowKind` imports were removed from `EditorViewModel`, and `mainClipAtPlayhead()` now returns `TimelineClipPresentation` through the existing presentation lookup.
+
+**Remaining Phase 0 blockers:**
+
+1. `EditorViewModel` still stores and returns `TimelineView` for mutation results and asynchronous processing callbacks; replace this with application-owned mutation/job result values and publish state through `EditorCoordinator`.
+2. Remove the ViewModel's remaining direct imports of the legacy `Threads` dispatcher and `userMessage` error helper by introducing platform/application ports for document IO scheduling and user-safe failure mapping.
+3. Review remaining UI packages for direct imports from legacy core/engine packages and route any surviving calls through application or platform boundaries.
+4. Complete preview/export lifecycle ownership and shutdown/cancellation/resource-release review.
+5. Reconcile the final architecture and migration documentation, then close Phase 0 only after source-level dependency review confirms the target boundaries.
+
+Source-level review only. No build, unit/integration test, APK execution, device validation, benchmark, or CI was run, in accordance with the project's Phase 11 verification policy.

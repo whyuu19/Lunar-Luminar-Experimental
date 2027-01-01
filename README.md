@@ -875,3 +875,10 @@ EditorViewModel clip-edit commands now accept clip IDs instead of `ClipView` obj
 ### Phase 0 follow-up — Dock presentation guard
 
 The Dock's collage entry condition now checks `timelinePresentation` instead of the legacy timeline view. UI-facing Dock and panel consumers in this batch no longer require `EditorViewModel.timeline` for their timeline-presence or dimensions checks.
+
+
+### Phase 0 progress — richer timeline clip presentation
+
+Extended `TimelineClipPresentation` with source media width and height, populated by the transitional adapter. `EditorViewModel` now uses presentation data for main-track clip lookup, playback duration bounds, beat-cache revision checks, original-size calculation, and the main-track presence guard. Its direct `ClipView` and `RowKind` imports and the legacy-typed `mainClipAtPlayhead()` return value have been removed. Existing callers continue to receive the same clip identity and metadata needed by their actions.
+
+This is a read-side migration only. Phase 0 remains **In Progress**: `EditorViewModel` still stores/returns `TimelineView` for mutation compatibility and completed-job callbacks, and still imports the legacy command dispatcher/error helper. The remaining work must move mutation outcomes and asynchronous job results to application-owned values, remove these final UI-layer legacy dependencies, then complete the preview/export lifecycle and whole-source dependency review. No build, test, APK execution, benchmark, or CI was run.
