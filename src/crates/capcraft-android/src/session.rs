@@ -1828,35 +1828,34 @@ impl MobileSession {
     pub fn extract_audio(&self, clip_id: String) -> Result<TimelineView, MobileError> {
         let mut state = self.lock();
         let gesture = self.gesture();
-        let created = Self::apply_all(
-            &mut state,
-            vec![Command::DetachAudio { clip_id }],
-            Some(&gesture),
-        );
-        let created = match created {
-            Ok(created) => created,
-            Err(error) => {
-                state.session.end_gesture();
-                return Err(error);
-            }
-        };
-        if let Some(sound) = &created {
-            let _ = Self::relocate(&mut state, sound, RowKind::Audio, &gesture);
-            let name = extracted_name(state.session.project().active());
-            let _ = Self::apply_all(
+        // Detaching sound, relocating it to an audio lane and naming it are one logical edit.
+        // Do not silently report success when either follow-up command fails after detachment.
+        let result = (|| -> Result<TimelineView, MobileError> {
+            let created = Self::apply_all(
                 &mut state,
-                vec![Command::UpdateClip {
-                    clip_id: sound.clone(),
-                    patch: ClipPatch {
-                        name: Some(name),
-                        ..ClipPatch::default()
-                    },
-                }],
+                vec![Command::DetachAudio { clip_id }],
                 Some(&gesture),
-            );
-        }
+            )?;
+            if let Some(sound) = &created {
+                Self::relocate(&mut state, sound, RowKind::Audio, &gesture)?;
+                let name = extracted_name(state.session.project().active());
+                Self::apply_all(
+                    &mut state,
+                    vec![Command::UpdateClip {
+                        clip_id: sound.clone(),
+                        patch: ClipPatch {
+                            name: Some(name),
+                            ..ClipPatch::default()
+                        },
+                    }],
+                    Some(&gesture),
+                )?;
+            }
+            Ok(Self::changed(&mut state, created))
+        })();
+        // Always close the compound native gesture, including when a follow-up step fails.
         state.session.end_gesture();
-        Ok(Self::changed(&mut state, created))
+        result
     }
 
     /// Plays a clip backwards: a reversed copy of its stretch of the file is
