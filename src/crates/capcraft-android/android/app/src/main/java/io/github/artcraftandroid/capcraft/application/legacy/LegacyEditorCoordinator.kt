@@ -620,86 +620,40 @@ class LegacyEditorCoordinator(
         // adapter forwards the normalized command to the existing media/session backend.
         val normalizedMutation = canonicalTimelineBridge?.normalize(mutation) ?: mutation
         val updated = try {
-            when (normalizedMutation) {
-            is EditorMutation.UpdateClipProperties ->
-                batchMutationExecutor.execute(active, normalizedMutation)
-
-            is EditorMutation.UpdateClipPropertiesBatch ->
-                batchMutationExecutor.execute(active, normalizedMutation)
-            is EditorMutation.SplitClips -> executeTimelineMutation(active, normalizedMutation)
-            is EditorMutation.DuplicateClip -> executeTimelineMutation(active, normalizedMutation)
-            is EditorMutation.TrimClip -> executeTimelineMutation(active, normalizedMutation)
-
-            is EditorMutation.MoveClip -> executeTimelineMutation(active, normalizedMutation)
-            is EditorMutation.ReorderMainClip -> executeTimelineMutation(active, normalizedMutation)
-            is EditorMutation.MoveClipToMain -> executeTimelineMutation(active, normalizedMutation)
-            is EditorMutation.MoveClipToOverlay -> executeTimelineMutation(active, normalizedMutation)
-
-
-
-
-
-
-
-
-
-            is EditorMutation.SetClipKeyframes -> animationMutationExecutor.execute(
+            LegacyEditorMutationDispatcher(
+                batch = batchMutationExecutor,
+                animation = animationMutationExecutor,
+                settings = settingsMutationExecutor,
+                clipState = clipStateMutationExecutor,
+                clipStructure = clipStructureMutationExecutor,
+                composition = compositionMutationExecutor,
+            ).execute(
                 active = active,
                 mutation = normalizedMutation,
-                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
+                executeTimelineMutation = ::executeTimelineMutation,
+                executeTimelineExtra = { session, setting ->
+                    settingsMutationExecutor.execute(
+                        active = session,
+                        key = setting.key,
+                        value = setting.value?.toJsonValue() ?: JSONObject.NULL,
+                        recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
+                    )
+                },
+                executeVideoQuality = { session, quality ->
+                    settingsMutationExecutor.executeVideoQualitySettings(
+                        active = session,
+                        clipId = quality.clipId,
+                        videoEffects = quality.videoEffects.toJsonArray(),
+                        timelineExtraKey = quality.timelineExtraKey,
+                        timelineExtraValue = quality.timelineExtraValue.toJsonValue(),
+                        gestureId = quality.gestureId,
+                        recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
+                    )
+                },
+                recordCompositionSideEffects = { effects ->
+                    lastCompositionMutationSideEffects = effects
+                },
             )
-                ?: error("Keyframe mutation was not handled.")
-            is EditorMutation.SetClipSpeed -> animationMutationExecutor.execute(
-                active = active,
-                mutation = normalizedMutation,
-                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
-            )
-                ?: error("Clip speed mutation was not handled.")
-
-
-            is EditorMutation.SetTimelineExtra -> settingsMutationExecutor.execute(
-                active = active,
-                key = normalizedMutation.key,
-                value = normalizedMutation.value?.toJsonValue() ?: JSONObject.NULL,
-                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
-            )
-
-            is EditorMutation.ApplyVideoQualitySettings -> settingsMutationExecutor.executeVideoQualitySettings(
-                active = active,
-                clipId = normalizedMutation.clipId,
-                videoEffects = normalizedMutation.videoEffects.toJsonArray(),
-                timelineExtraKey = normalizedMutation.timelineExtraKey,
-                timelineExtraValue = normalizedMutation.timelineExtraValue.toJsonValue(),
-                gestureId = normalizedMutation.gestureId,
-                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
-            )
-            is EditorMutation.DeleteClips -> executeTimelineMutation(active, normalizedMutation)
-
-
-
-
-            else -> animationMutationExecutor.execute(
-                active = active,
-                mutation = normalizedMutation,
-                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
-            )
-                ?: clipStateMutationExecutor.execute(
-                    active = active,
-                    mutation = normalizedMutation,
-                    recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
-                )
-                ?: clipStructureMutationExecutor.execute(
-                    active = active,
-                    mutation = normalizedMutation,
-                    recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
-                )
-                ?: compositionMutationExecutor.execute(
-                    active = active,
-                    mutation = normalizedMutation,
-                    recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
-                ) ?: error("Unsupported editor mutation: ${normalizedMutation::class.simpleName}")
-
-            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             if (cancelled is io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence) {
                 throw cancelled
