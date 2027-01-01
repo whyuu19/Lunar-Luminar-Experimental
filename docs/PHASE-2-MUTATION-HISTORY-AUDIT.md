@@ -184,3 +184,15 @@ The active UI currently passes native gesture labels such as `speed`, `volume`, 
 Accordingly, the previously implemented application transaction boundary should be understood as **coordinator-route coverage only**, not yet active-screen coverage. Actual gesture mapping and canonical history migration are blocked until the configured application composition root and active editor screen/ViewModel are migrated to the coordinator/port route. The application roots have now been unified: `CapCraftApplication` keeps the `engine` startup contract and exposes the editor service factory, while `LunarLuminarApplication` is a compatibility subclass. The manifest remains unchanged. `MainActivity` and `EditorScreen` still do not call that factory, so the active ViewModel route remains to be migrated. See `docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md`. See [docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md](docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md) for the verified source path and safe migration order.
 
 No UI redesign or engine behavior was changed in this audit. No build/test/CI/APK/device verification was run; Phase 11 remains the only verification phase.
+
+## Update — gesture lifecycle and history authority (2027-01-02)
+
+Phase 2 remains **IN PROGRESS**.
+
+The UI-to-application gesture path now carries explicit IDs from pointer/slider start through matching updates and end/cancel for the audited transform, speed, volume, opacity, fade, text, effect, quality, mask, color-adjustment, retouch, chroma, shape, preview, and cutout controls. Gesture begin/apply/end dispatch is serialized by the application coordinator; history-group boundaries distinguish `BEGIN`, `CONTINUE`, `END`, and `CANCEL`. Slider and pointer cancellation paths clear transient previews and avoid reporting a normal end.
+
+The native undo/redo implementation remains authoritative. The canonical transaction journal is still a partially aligned shadow and must **not** be described as the user-facing Undo/Redo authority. Snapshot reconciliation can invalidate that shadow, and the end/cancel metadata does not yet constitute a complete durable canonical history record.
+
+**Still open:** complete the control-to-mutation gesture coverage audit, persist/reconcile group closure as durable transaction history, map every supported mutation to canonical reversible commands and receipts, and only then evaluate replacing native history.
+
+Builds, tests, APK generation, and CI remain deferred until Phase 11.
