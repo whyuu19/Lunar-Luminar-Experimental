@@ -1180,7 +1180,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Named timeline action so Compose never supplies a MobileSession receiver lambda. */
+    /** Named timeline action so Compose never supplies a backend receiver lambda. */
     fun toggleClipKeyframe(clipId: String, atMicroseconds: Long) {
         dispatchMutation(EditorMutation.ToggleClipKeyframe(clipId, atMicroseconds))
     }
