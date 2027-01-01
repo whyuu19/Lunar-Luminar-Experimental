@@ -259,17 +259,43 @@ internal class LegacyCompositionMutationExecutor {
                 }
             }
             is EditorMutation.ReverseClip -> withContext(Threads.commands) {
+                val beforeMediaId = active.view().rows.asSequence()
+                    .flatMap { it.clips.asSequence() }
+                    .firstOrNull { it.id == mutation.clipId }
+                    ?.mediaId
                 try {
-                    active.reverse(mutation.clipId).also {
-                        recordSideEffects(
-                            listOf(
-                                uncertainCompoundEffect(
-                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                    active.reverse(mutation.clipId).also { view ->
+                        val afterMediaId = view.rows.asSequence()
+                            .flatMap { it.clips.asSequence() }
+                            .firstOrNull { it.id == mutation.clipId }
+                            ?.mediaId
+                        val effects = buildList {
+                            add(
+                                compoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
                                     setOf(mutation.clipId),
-                                    "reverse completed but the generated media identity is not exposed",
+                                    "reverse replacement applied to the target clip",
                                 ),
-                            ),
-                        )
+                            )
+                            if (!afterMediaId.isNullOrBlank() && afterMediaId != beforeMediaId) {
+                                add(
+                                    compoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                        setOf(afterMediaId),
+                                        "new reversed media asset identity observed on the clip",
+                                    ),
+                                )
+                            } else {
+                                add(
+                                    uncertainCompoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                        setOf(mutation.clipId),
+                                        "reverse completed but the generated media identity could not be distinguished",
+                                    ),
+                                )
+                            }
+                        }
+                        recordSideEffects(effects)
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation(
