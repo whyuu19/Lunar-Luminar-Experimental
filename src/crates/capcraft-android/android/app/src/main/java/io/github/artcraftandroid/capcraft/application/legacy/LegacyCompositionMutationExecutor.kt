@@ -18,7 +18,6 @@ internal class LegacyCompositionMutationExecutor {
     suspend fun execute(
         active: MobileSession,
         mutation: EditorMutation,
-        readTimeline: () -> TimelineView?,
         recordSideEffects: (List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>) -> Unit = {},
     ): TimelineView? = when (mutation) {
             is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
