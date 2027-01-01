@@ -1075,8 +1075,18 @@ class LegacyEditorCoordinator(
             canRedo = bridge.canRedo,
         )
         val evidenceBefore = request.beforeProjectSnapshot?.takeIf {
-            beforeSnapshot.revision == request.revisionsBefore.canonicalBefore
+            beforeSnapshot.revision == it.revision
         } ?: beforeSnapshot
+        val reconciledRevisionsBefore = if (
+            request.beforeProjectSnapshot?.revision != evidenceBefore.revision
+        ) {
+            request.revisionsBefore.copy(
+                nativeBefore = null,
+                canonicalBefore = evidenceBefore.revision,
+            )
+        } else {
+            request.revisionsBefore
+        }
         val identityDelta = evidenceBefore.toMutationIdentityDelta(afterSnapshot)
         val changedIds = (
             identityDelta.createdClips + identityDelta.removedClips + identityDelta.modifiedClips
@@ -1099,6 +1109,7 @@ class LegacyEditorCoordinator(
         }
         return object : io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
             override val knownSideEffects = observedEffects
+            override val revisionsBefore = reconciledRevisionsBefore
             override val postStateEvidence =
                 io.github.artcraftandroid.capcraft.application.editor.MutationStateEvidence.CompleteProject(
                     before = evidenceBefore,
@@ -2112,6 +2123,7 @@ private class LegacyMutationPostStateFailure(
 ) : Exception("$operation failed after its complete post-state was captured: ${cause.message ?: cause::class.simpleName}", cause),
     io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
     override val knownSideEffects = failureEvidence.knownSideEffects
+    override val revisionsBefore = failureEvidence.revisionsBefore
     override val postStateEvidence = failureEvidence.postStateEvidence
     override val postIdentityDelta = failureEvidence.postIdentityDelta
     override val nativeRevisionAfter = failureEvidence.nativeRevisionAfter
@@ -2126,6 +2138,7 @@ private class LegacyMutationPostStateCancellation(
     "$operation was cancelled after its complete post-state was captured: ${cause.message ?: "cancelled"}",
 ), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
     override val knownSideEffects = failureEvidence.knownSideEffects
+    override val revisionsBefore = failureEvidence.revisionsBefore
     override val postStateEvidence = failureEvidence.postStateEvidence
     override val postIdentityDelta = failureEvidence.postIdentityDelta
     override val nativeRevisionAfter = failureEvidence.nativeRevisionAfter
