@@ -722,7 +722,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 )
             })
         } ?: EditorValue.NullValue
-        dispatchMutation(EditorMutation.SetClipSpeedCurve(clipId, curve))
+        dispatchMutation(EditorMutation.SetClipSpeedCurve(clipId, curve, gestureId))
     }
 
     /** Changes the project canvas and reapplies the existing collage layout as one legacy edit flow. */
