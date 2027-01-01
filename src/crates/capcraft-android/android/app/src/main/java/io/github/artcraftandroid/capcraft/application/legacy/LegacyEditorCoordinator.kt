@@ -172,17 +172,24 @@ class LegacyEditorCoordinator(
     override suspend fun dispatch(intent: EditorIntent) {
         when (intent) {
             is EditorIntent.Seek -> {
-                val duration = legacyTimeline?.durationUs ?: 0L
-                val target = intent.positionUs.coerceIn(0L, duration.coerceAtLeast(0L))
-                withContext(Threads.commands) { seek(target) }
+                val target = withContext(Threads.commands) {
+                    playbackCoordinator.seek(
+                        requestedUs = intent.positionUs,
+                        durationUs = legacyTimeline?.durationUs ?: 0L,
+                        seekNative = { seek(it) },
+                    )
+                }
                 publishPlayhead(target)
             }
             EditorIntent.Play -> {
-                val end = legacyTimeline?.durationUs ?: 0L
-                if (end > 0L) {
-                    val current = mutableState.value.playheadUs
-                    val from = if (current >= end - 30_000L) 0L else current
-                    withContext(Threads.commands) { play(from) }
+                val from = withContext(Threads.commands) {
+                    playbackCoordinator.play(
+                        currentUs = mutableState.value.playheadUs,
+                        durationUs = legacyTimeline?.durationUs ?: 0L,
+                        playNative = { play(it) },
+                    )
+                }
+                if (from != null) {
                     mutableState.value = mutableState.value.copy(
                         playheadUs = from,
                         isPlaying = true,
@@ -191,7 +198,9 @@ class LegacyEditorCoordinator(
                 }
             }
             EditorIntent.Pause -> {
-                withContext(Threads.commands) { pause() }
+                withContext(Threads.commands) {
+                    playbackCoordinator.pause { pause() }
+                }
                 publishPlaying(false)
             }
             EditorIntent.PlaybackTick -> refreshPlaybackClock()
