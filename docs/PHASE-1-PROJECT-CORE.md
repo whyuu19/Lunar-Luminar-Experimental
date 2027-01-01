@@ -23,6 +23,7 @@ Implemented:
 - `MediaAssetSnapshot` with opaque location, media kind, display name, optional duration/dimensions, and properties.
 - `ProjectValue` for JSON-compatible string, number, boolean, null, array, and object values.
 - `Transform2D` for position, scale, rotation, anchor, and opacity. No 3D/perspective scene state is introduced.
+- `ProjectWorkspace` as the single-owner aggregate for one open project snapshot, command dispatch, and undo/redo state.
 
 The domain model does not import Android, Compose, native engine types, or storage implementations.
 
@@ -34,7 +35,7 @@ The domain model does not import Android, Compose, native engine types, or stora
 - missing main-video-track warning;
 - dangling clip-to-asset references;
 - incompatible asset/track media kinds;
-- source frame overflow and source ranges exceeding known media duration;
+- timeline/source frame overflow and source ranges exceeding known media duration;
 - unreferenced-asset warnings and timestamp ordering.
 
 Validation does not mutate, discard, or silently repair project content. Document decoding can return an `InvalidProject` with the parsed snapshot and complete validation report.
@@ -66,7 +67,7 @@ Typed immutable commands currently cover:
 
 Each command can carry a stable command ID, expected project revision, and occurrence timestamp. The processor rejects stale revisions, invalid source projects, command failures, and mutations that would violate referential integrity. Successful application creates a new snapshot with an increased revision and a history entry containing before/after snapshots.
 
-`ProjectHistory` supports undo/redo by restoring previous/next canonical content while allocating a new revision for each restoration. A new command clears the redo branch. Timeline-specific commands such as split, trim, move, snapping, and overlap policies remain Phase 2 work.
+`ProjectHistory` supports undo/redo by restoring previous/next canonical content while allocating a new revision for each restoration. A new command clears the redo branch. Timeline-specific commands such as split, trim, move, snapping, and overlap policies remain Phase 2 work. `ProjectWorkspace` is the single owner for the current snapshot and history; its caller must serialize access through the session/application coordinator.
 
 ## 6. Creation and repository boundary
 
@@ -101,6 +102,7 @@ This keeps the domain independent from Android files and lets Phase 9 provide st
 2. Reconcile command coverage and immutable snapshot semantics with the editor/application integration boundary.
 3. Define the handoff contract from `EditorEngine` session snapshots to `ProjectSnapshot` without exposing storage or runtime objects to the domain.
 4. Keep persistent storage implementation in Phase 9; Phase 1 only defines the atomic repository contract.
+5. Finish the source-level contract review between `ProjectWorkspace`, `ProjectEditorCommand`, `EditorSession.snapshot()`, and `ProjectRepository` before considering Phase 1 closed.
 
 ## 9. Verification record
 

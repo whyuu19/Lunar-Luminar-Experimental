@@ -416,6 +416,7 @@ The first Project Core implementation slice is now in `domain/model`:
 - Immutable revision-aware project commands cover project names/properties, tracks, assets, clips, and clip transforms. Snapshot-backed undo/redo restores prior content while revisions continue increasing.
 - A deterministic strict JSON document codec supports schema version 1, round-trip serialization/deserialization, and sequential one-version migration hooks.
 - Project factory and application repository use cases define create/open/save over an atomic compare-and-swap document-store port.
+- `ProjectWorkspace` is the single-owner aggregate for the current snapshot, command dispatch, and undo/redo; engine API commands wrap typed Project Core commands without making the domain depend on the engine API.
 
 Phase 1 remains **In Progress**. The durable platform store is intentionally left as a storage-phase adapter; the application store contract already requires atomic create/update semantics. Source review and documentation continue, but executable verification remains reserved for Phase 11. See `docs/PHASE-1-PROJECT-CORE.md`.
 
@@ -706,7 +707,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Architecture foundation and legacy decoupling | **Complete** — app-owned presentation/ports, UI legacy dependency scan clean (57 Kotlin files), session/catalog/media/preview/export adapters isolated, and close/release/cancellation ownership documented |
-| 1 | Project Core | **In Progress** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, factory, and atomic document-store repository contract; source review and remaining application integration pending |
+| 1 | Project Core | **In Progress** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, workspace aggregate, engine command adapter, factory, and atomic document-store repository contract; source review and remaining application integration pending |
 | 2 | Timeline Engine | Planned |
 | 3 | Media Engine | Planned |
 | 4 | Animation Engine | Planned |
@@ -911,6 +912,6 @@ Phase 0 is **Complete** at the architecture-foundation and legacy-decoupling lev
 
 Added `ProjectSnapshot` with typed stable IDs, project format, tracks, clips, media assets, 2D transforms, and extensible JSON-compatible properties. `ProjectValidator` performs cross-record integrity checks and preserves invalid source documents for explicit reporting. `ProjectCommandProcessor` applies immutable, revision-aware commands and returns history entries; `ProjectHistory` provides snapshot-backed undo/redo without moving revision numbers backwards.
 
-`ProjectDocumentCodec` provides deterministic JSON output, strict parsing, schema version checks, and sequential migration hooks. `ProjectFactory` creates a blank project with a stable main-video track. `ProjectRepository` defines create/open/save use cases over an atomic compare-and-swap document-store port. A durable platform store is not implemented in this phase; filesystem safety, recovery, and crash consistency belong to Phase 9.
+`ProjectDocumentCodec` provides deterministic JSON output, strict parsing, schema version checks, and sequential migration hooks. `ProjectFactory` creates a blank project with a stable main-video track. `ProjectRepository` defines create/open/save use cases over an atomic compare-and-swap document-store port. `ProjectWorkspace` owns one active snapshot and serializes command/history transitions, while `ProjectEditorCommand` bridges the domain command into the engine session contract. A durable platform store is not implemented in this phase; filesystem safety, recovery, and crash consistency belong to Phase 9.
 
 Phase 1 remains **In Progress** pending the final source/API review and completion of the application integration contract. No build, test, APK execution, benchmark, or CI was run.
