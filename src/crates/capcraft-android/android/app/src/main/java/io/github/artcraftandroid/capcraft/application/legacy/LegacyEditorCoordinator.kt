@@ -11,6 +11,9 @@ import io.github.artcraftandroid.capcraft.core.setMuted as legacySetMuted
 import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelPresentation
+import io.github.artcraftandroid.capcraft.application.editor.VoicePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
@@ -24,6 +27,10 @@ import io.github.artcraftandroid.capcraft.core.TrackListener
 import io.github.artcraftandroid.capcraft.core.TranscriptLine
 import io.github.artcraftandroid.capcraft.core.TranscriptListener
 import io.github.artcraftandroid.capcraft.core.Voice
+import io.github.artcraftandroid.capcraft.core.SpeechModel
+import io.github.artcraftandroid.capcraft.core.captionModels
+import io.github.artcraftandroid.capcraft.core.voiceModels
+import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
 import io.github.artcraftandroid.capcraft.core.voices
 import io.github.artcraftandroid.capcraft.core.cancelTracking as legacyCancelTracking
 import io.github.artcraftandroid.capcraft.core.cancelSpeech as legacyCancelSpeech
@@ -766,6 +773,46 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelSpeech() {
         withContext(Threads.commands) { legacyCancelSpeech() }
+    }
+
+    override suspend fun speechModels(kind: SpeechModelCatalog): List<SpeechModelPresentation> =
+        withContext(Threads.thumbnails) {
+            val models = when (kind) {
+                SpeechModelCatalog.CAPTIONS -> captionModels()
+                SpeechModelCatalog.VOICE -> voiceModels()
+                else -> emptyList()
+            }
+            models.map { model ->
+                SpeechModelPresentation(
+                    id = model.id,
+                    family = model.family,
+                    label = model.label,
+                    downloaded = model.downloaded,
+                    sizeBytes = model.sizeBytes.toLong(),
+                )
+            }
+        }
+
+    override suspend fun availableVoices(): List<VoicePresentation> =
+        withContext(Threads.thumbnails) {
+            voices().map { voice -> VoicePresentation(voice.id, voice.name, voice.family) }
+        }
+
+    override suspend fun downloadSpeechModel(
+        modelId: String,
+        family: String,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        withContext(Threads.commands) {
+            downloadSpeechModel(modelId, family, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
     }
 
     override suspend fun enterCaptionsSpoken(

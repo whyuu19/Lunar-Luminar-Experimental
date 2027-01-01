@@ -526,3 +526,12 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Added `EditorMutation.SetLayerReach` and its legacy adapter mapping; EffectLayer no longer uses the removed generic `vm.edit(...)` bridge. ArrangeLayersPanel now consumes `TimelineClipPresentation` / `TimelineLaneKind` and `timelinePresentation`, including its layer tile read model. LayerPanel and EffectLayer consume application clip/lane presentation queries. TransitionPanel reads the selected clip and main lane through application presentation models, and its source-frame helper accepts `TimelineClipPresentation`. Panel composition and controls remain unchanged.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 43. Speech catalog and model download boundary
+
+Added `SpeechModelCatalog`, `SpeechModelPresentation`, and `VoicePresentation` to the application editor contract. `EditorCoordinator` now owns speech-model catalog queries, available voice queries, and speech-model downloads. `LegacyEditorCoordinator` performs the existing core catalog/download calls on the appropriate dispatcher, maps legacy model/voice objects into immutable application DTOs, and translates the native listener into `EditorProcessingCallbacks`. Any timeline result emitted by a download callback is published through the coordinator before completion is reported.
+
+Migrated Auto Captions, Enter Captions, Speech, and Transcript panels to the application catalog and download APIs. Those panels no longer import `SpeechListener`, `TimelineView`, native speech catalog/download functions, or engine dispatchers. Cancellation continues through `EditorViewModel.cancelSpeech()` and the coordinator. The model choices, filtering, voice ordering, progress labels, and follow-on generation behavior are preserved.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

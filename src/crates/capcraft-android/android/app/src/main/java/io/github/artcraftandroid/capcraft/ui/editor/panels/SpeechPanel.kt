@@ -34,15 +34,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
-import io.github.artcraftandroid.capcraft.core.SpeechListener
-import io.github.artcraftandroid.capcraft.core.SpeechModel
-import io.github.artcraftandroid.capcraft.core.Voice
-import io.github.artcraftandroid.capcraft.core.captionModels
-import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
-import io.github.artcraftandroid.capcraft.core.voiceModels
-import io.github.artcraftandroid.capcraft.core.voices
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelPresentation
+import io.github.artcraftandroid.capcraft.application.editor.VoicePresentation
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
@@ -64,8 +58,8 @@ private sealed interface Job {
 @Composable
 fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
     val scope = rememberCoroutineScope()
-    var models by remember { mutableStateOf<List<SpeechModel>>(emptyList()) }
-    var voiceList by remember { mutableStateOf<List<Voice>>(emptyList()) }
+    var models by remember { mutableStateOf<List<SpeechModelPresentation>>(emptyList()) }
+    var voiceList by remember { mutableStateOf<List<VoicePresentation>>(emptyList()) }
     var model by remember { mutableIntStateOf(0) }
     var voice by remember { mutableStateOf<Int?>(null) }
     var job by remember { mutableStateOf<Job>(Job.Idle) }
@@ -77,34 +71,18 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
     var words by remember { mutableStateOf("") }
 
     LaunchedEffect(refresh) {
-        withContext(Threads.thumbnails) {
-            runCatching {
-                if (captions) {
-                    // the smallest multilingual model and the English one
-                    captionModels().filter { it.id == "tiny" || it.id == "base.en" || it.id == "base" }
-                } else {
-                    // the compact Kokoro first: the smallest download that reads in many voices
-                    voiceModels().sortedBy { m ->
-                        when {
-                            m.id.contains("kokoro-int8") -> 0
-                            m.id.contains("kokoro") -> 1
-                            else -> 2
-                        }
-                    }
-                }
-            }.getOrDefault(emptyList()) to runCatching {
-                // voices read as they are, not cloned from a recording
-                if (captions) emptyList() else voices().filter { !it.name.contains("clone", ignoreCase = true) }
-            }.getOrDefault(emptyList())
-        }.let { (m, v) ->
-            models = m
-            voiceList = v
-        }
+        val catalog = if (captions) SpeechModelCatalog.CAPTIONS else SpeechModelCatalog.VOICE
+        val foundModels = runCatching { vm.speechModels(catalog) }.getOrDefault(emptyList())
+        models = if (captions) foundModels.filter { it.id == "tiny" || it.id == "base.en" || it.id == "base" }
+        else foundModels.sortedBy { m -> when { m.id.contains("kokoro-int8") -> 0; m.id.contains("kokoro") -> 1; else -> 2 } }
+        voiceList = if (captions) emptyList() else runCatching {
+            vm.availableVoices().filter { !it.name.contains("clone", ignoreCase = true) }
+        }.getOrDefault(emptyList())
     }
     DisposableEffect(Unit) { onDispose { if (job is Job.Running) vm.cancelSpeech() } }
 
     val downloadListener = remember(captions) {
-        object : SpeechListener {
+        object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) {
                     val label = when (stage) {
@@ -117,7 +95,7 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
                     job = Job.Running(label, fraction)
                 }
             }
-            override fun onDone(result: io.github.artcraftandroid.capcraft.core.TimelineView?) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) { job = Job.Idle; refresh++ }
             }
             override fun onFailed(message: String) {
@@ -212,7 +190,7 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
                         trackColor = Palette.Disabled,
                     )
                     Spacer(Modifier.height(10.dp))
-                    Text("Cancel", style = Type.BodyStrong, modifier = Modifier.clickable { runCatching { cancelSpeech() }; job = Job.Idle })
+                    Text("Cancel", style = Type.BodyStrong, modifier = Modifier.clickable { vm.cancelSpeech(); job = Job.Idle })
                 }
                 Job.Idle -> {
                     val m = chosen
@@ -230,8 +208,7 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
                                 val target = m ?: return@clickable
                                 if (!target.downloaded) {
                                     job = Job.Running("Downloading", 0f)
-                                    runCatching { downloadSpeechModel(target.id, target.family, downloadListener) }
-                                        .onFailure { job = Job.Idle; vm.message = it.userMessage }
+                                    vm.downloadSpeechModel(target.id, target.family, downloadListener)
                                     return@clickable
                                 }
                                 if (captions) {

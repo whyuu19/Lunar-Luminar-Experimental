@@ -48,6 +48,9 @@ interface EditorCoordinator {
     suspend fun speakText(text: String, atMicroseconds: Long, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks)
     suspend fun textToSpeech(clipId: String, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks)
     suspend fun cancelSpeech()
+    suspend fun speechModels(kind: SpeechModelCatalog): List<SpeechModelPresentation>
+    suspend fun availableVoices(): List<VoicePresentation>
+    suspend fun downloadSpeechModel(modelId: String, family: String, callbacks: EditorProcessingCallbacks)
     suspend fun enterCaptionsSpoken(text: String, atMicroseconds: Long, modelId: String, voiceId: Int, callbacks: EditorProcessingCallbacks)
     suspend fun transcribe(modelId: String, callbacks: EditorTranscriptCallbacks)
     suspend fun removeTranscriptPauses(minimumSilenceMicroseconds: Long, lines: List<TranscriptLineData>): List<TranscriptLineData>
@@ -100,6 +103,23 @@ sealed interface EditorValue {
 }
 
 /** Typed editor mutations accepted by the application coordinator. */
+data class SpeechModelCatalog(val value: String) {
+    companion object {
+        val CAPTIONS = SpeechModelCatalog("captions")
+        val VOICE = SpeechModelCatalog("voice")
+    }
+}
+
+data class SpeechModelPresentation(
+    val id: String,
+    val family: String,
+    val label: String,
+    val downloaded: Boolean,
+    val sizeBytes: Long,
+)
+
+data class VoicePresentation(val id: Int, val name: String, val family: String)
+
 data class TranscriptLineData(val startUs: Long, val endUs: Long, val text: String)
 
 interface EditorTranscriptCallbacks {

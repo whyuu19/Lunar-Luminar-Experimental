@@ -830,3 +830,8 @@ Arrange Layers now dispatches `ArrangeClip` through the typed mutation boundary;
 ### Phase 0 progress — remaining lane panels on application presentation
 
 Arrange Layers, Effect Layer, Layer Panel, and Transition now consume `TimelineClipPresentation` / `TimelineLaneKind` and application timeline presentation queries rather than UI-facing `ClipView` / `RowKind` for their lane/clip selection paths. Added `SetLayerReach` as the typed mutation for Effect Layer's scope selector. The ViewModel still contains legacy read access for remaining panels and needs a broader read-model extraction.
+
+
+### Phase 0 progress — speech catalog and model download boundary
+
+Caption/voice model catalogs, available voice metadata, and speech model downloads now flow through `EditorCoordinator`. The app contract exposes immutable `SpeechModelPresentation` / `VoicePresentation` values and progress callbacks; `LegacyEditorCoordinator` contains the previous core model/voice/download calls. Auto Captions, Enter Captions, Speech, and Transcript panels no longer call speech catalog/download APIs or depend on legacy `SpeechListener`/`TimelineView` callbacks.

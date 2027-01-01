@@ -41,17 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.SpeechListener
-import io.github.artcraftandroid.capcraft.core.SpeechModel
-import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.core.Voice
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
-import io.github.artcraftandroid.capcraft.core.cancelSpeech
-import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
-import io.github.artcraftandroid.capcraft.core.voiceModels
-import io.github.artcraftandroid.capcraft.core.voices
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelPresentation
+import io.github.artcraftandroid.capcraft.application.editor.VoicePresentation
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -78,8 +71,8 @@ fun EnterCaptionsPage(vm: EditorViewModel) {
     val scope = rememberCoroutineScope()
     var words by remember { mutableStateOf("") }
     var voiceover by remember { mutableStateOf(true) }
-    var model by remember { mutableStateOf<SpeechModel?>(null) }
-    var voiceList by remember { mutableStateOf<List<Voice>>(emptyList()) }
+    var model by remember { mutableStateOf<SpeechModelPresentation?>(null) }
+    var voiceList by remember { mutableStateOf<List<VoicePresentation>>(emptyList()) }
     var voice by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf<Pair<String, Float>?>(null) }
     var refresh by remember { mutableStateOf(0) }
@@ -93,16 +86,12 @@ fun EnterCaptionsPage(vm: EditorViewModel) {
     }
 
     LaunchedEffect(refresh) {
-        withContext(Threads.thumbnails) {
-            // the compact Kokoro first, as text to speech picks it: the smallest download with many voices
-            runCatching {
-                voiceModels().sortedBy { m -> if (m.id.contains("kokoro-int8")) 0 else if (m.id.contains("kokoro")) 1 else 2 }.firstOrNull()
-            }.getOrNull() to runCatching { voices().filter { !it.name.contains("clone", ignoreCase = true) } }.getOrDefault(emptyList())
-        }.let { (m, v) ->
-            model = m
-            voiceList = v.filter { m == null || it.family == m.family }.take(24)
-            if (voice == null) voice = voiceList.firstOrNull()?.id
-        }
+        val models = runCatching { vm.speechModels(SpeechModelCatalog.VOICE) }.getOrDefault(emptyList())
+        val m = models.sortedBy { if (it.id.contains("kokoro-int8")) 0 else if (it.id.contains("kokoro")) 1 else 2 }.firstOrNull()
+        val v = runCatching { vm.availableVoices().filter { !it.name.contains("clone", ignoreCase = true) } }.getOrDefault(emptyList())
+        model = m
+        voiceList = v.filter { m == null || it.family == m.family }.take(24)
+        if (voice == null) voice = voiceList.firstOrNull()?.id
     }
     DisposableEffect(Unit) { onDispose { if (busy != null) vm.cancelSpeech() } }
 
@@ -172,16 +161,14 @@ fun EnterCaptionsPage(vm: EditorViewModel) {
                                 // the voice is fetched once, then the captions are made
                                 afterDownload = true
                                 busy = "Downloading the voice" to 0f
-                                runCatching {
-                                    downloadSpeechModel(m.id, m.family, listener(scope, vm, { busy = it }) {
-                                        refresh++
-                                        if (afterDownload) {
-                                            afterDownload = false
-                                            busy = null
-                                            make()
-                                        }
-                                    })
-                                }.onFailure { busy = null; afterDownload = false; vm.message = it.userMessage }
+                                vm.downloadSpeechModel(m.id, m.family, listener(scope, vm, { busy = it }) {
+                                    refresh++
+                                    if (afterDownload) {
+                                        afterDownload = false
+                                        busy = null
+                                        make()
+                                    }
+                                })
                             } else {
                                 make()
                             }
@@ -278,7 +265,7 @@ private fun listener(
     vm: EditorViewModel,
     onBusy: (Pair<String, Float>?) -> Unit,
     onFetched: () -> Unit,
-): SpeechListener = object : SpeechListener {
+): EditorProcessingCallbacks = object : EditorProcessingCallbacks {
     override fun onProgress(fraction: Float, stage: String) {
         scope.launch(Dispatchers.Main) {
             onBusy(
@@ -292,18 +279,8 @@ private fun listener(
         }
     }
 
-    override fun onDone(result: TimelineView?) {
-        scope.launch(Dispatchers.Main) {
-            if (result != null) {
-                onBusy(null)
-                vm.applyView(result)
-                vm.panel = null
-                vm.message = "Captions added"
-            } else {
-                // a download finished
-                onFetched()
-            }
-        }
+    override fun onCompleted() {
+        scope.launch(Dispatchers.Main) { onFetched() }
     }
 
     override fun onFailed(message: String) {

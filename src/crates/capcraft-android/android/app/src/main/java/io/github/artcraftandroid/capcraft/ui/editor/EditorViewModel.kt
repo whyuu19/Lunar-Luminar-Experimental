@@ -252,6 +252,19 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         viewModelScope.launch { runCatching { editorCoordinator.cancelSpeech() }.onFailure { fail(it) } }
     }
 
+    suspend fun speechModels(kind: SpeechModelCatalog): List<SpeechModelPresentation> =
+        editorCoordinator.speechModels(kind)
+
+    suspend fun availableVoices(): List<VoicePresentation> =
+        editorCoordinator.availableVoices()
+
+    fun downloadSpeechModel(modelId: String, family: String, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.downloadSpeechModel(modelId, family, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not download the speech model") }
+        }
+    }
+
     fun enterCaptionsSpoken(text: String, atMicroseconds: Long, modelId: String, voiceId: Int, callbacks: EditorProcessingCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.enterCaptionsSpoken(text, atMicroseconds, modelId, voiceId, bridgeProcessingCallbacks(callbacks)) }
