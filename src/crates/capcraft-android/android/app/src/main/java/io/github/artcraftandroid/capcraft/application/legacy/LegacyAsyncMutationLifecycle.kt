@@ -190,6 +190,19 @@ internal class LegacyAsyncMutationLifecycle(
         failureEvidence: MutationFailureEvidence? = null,
     ) {
         if (!registry.claimFailure(request.transactionId)) return
+        try {
+            failClaimed(request, reason, failureEvidence)
+        } finally {
+            registry.finishTerminal(request.transactionId)
+        }
+    }
+
+    /** Closes a request whose terminal failure claim was reserved before serialized reconciliation. */
+    fun failClaimed(
+        request: EditorMutationExecutionRequest,
+        reason: String,
+        failureEvidence: MutationFailureEvidence? = null,
+    ) {
         boundary.fail(
             request = request,
             reason = reason,
@@ -204,6 +217,19 @@ internal class LegacyAsyncMutationLifecycle(
         failureEvidence: MutationFailureEvidence? = null,
     ) {
         if (!registry.cancel(request)) return
+        try {
+            cancelClaimed(request, reason, failureEvidence)
+        } finally {
+            registry.finishTerminal(request.transactionId)
+        }
+    }
+
+    /** Closes a request whose cancellation has been reserved before serialized reconciliation. */
+    fun cancelClaimed(
+        request: EditorMutationExecutionRequest,
+        reason: String?,
+        failureEvidence: MutationFailureEvidence? = null,
+    ) {
         boundary.cancel(
             request = request,
             reason = reason,
