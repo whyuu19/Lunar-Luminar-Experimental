@@ -81,9 +81,20 @@ The pinned Rust source now carries explicit split lineage through the full nativ
 
 Source commits include `60be90b` (Outcome contract), `7634251` (SplitClips lineage), `b7a1d21` / `8ee3b02` (MobileSession result API), and `5190361` (public re-export), plus default-initializer updates across command modules.
 
-## Remaining integration work
+## Kotlin integration applied
 
-- Wire the generated UniFFI `splitWithLineage` method into the Android application-layer timeline mutation path and pass its mappings to the strict bridge validator. The Kotlin binding is generated during the Android build; no generated binding was hand-edited.
-- Ensure the bridge validates every actual created tail exactly once, with a unique source, and rejects missing, duplicate, stale, or unexpected mappings.
-- Preserve existing UI and undo/redo ownership; no visual UI change is part of this identity-contract patch.
+- `LegacyTimelineExecutionAdapter` now calls the generated UniFFI `splitWithLineage` API for every Split batch and converts each native `(sourceClipId, createdTailClipId)` record into an explicit typed lineage entry. It no longer fabricates single-source lineage from `TimelineView.createdId`.
+- `LegacyTimelineCommandBridge` validates that each source is requested and unique, each mapping contains exactly one original plus one newly created tail, every created ID is mapped exactly once, no removed IDs appear, and the legacy `createdId` selection hint belongs to the set of returned tails. A no-op Split is accepted only with no mappings, no created IDs, and no createdId.
+- `LegacyEditorCoordinator` routes Split through the adapter and retains only receipts accepted by the bridge. The native session still owns actual edits and Undo/Redo; the canonical workspace is not yet authoritative and the receipt is not yet used to commit canonical history.
+- The generated Kotlin binding is produced by UniFFI during the Android build; no generated binding was hand-edited.
+
+## Import overlay recovery
+
+The successful upstream materialization exposed an exclusion gap: `rsync --delete` removed 24 Lunar-owned Kotlin files under the app's `application`, `domain`, and related source paths. Those files were restored from the pre-import commit `fc763686f965d5a8d63f94a14a7207884add22c2`. The import workflow now excludes Lunar-owned `application/**`, `domain/**`, `infrastructure/**`, `LunarLuminarApplication.kt`, and `NativeContext.kt`, as well as the patched native command/session files. This prevents future refreshes from deleting the application architecture or overwriting the native lineage patch.
+
+## Remaining Phase 2 work
+
+- Consume accepted native receipts in a deliberate reconciliation step instead of only retaining the latest valid receipt.
+- Migrate physical mutation and undo/redo ownership to canonical domain commands without diverging native media state or clip IDs.
+- Preserve the existing editor UI; no visual changes are part of this integration.
 - No build, test, APK run, benchmark, or CI verification was run. Executable verification remains reserved for Phase 11.
