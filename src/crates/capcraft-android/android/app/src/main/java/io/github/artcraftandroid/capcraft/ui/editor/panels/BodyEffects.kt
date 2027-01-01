@@ -72,7 +72,7 @@ fun BodyEffectsPanel(vm: EditorViewModel) {
     }
     val scope = rememberCoroutineScope()
     val current = remember(vm.timeline?.revision, clip.id) {
-        runCatching { vm.session?.extra(BODY)?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.optJSONObject(clip.id)?.optString("kind") }
+        runCatching { vm.readTimelineExtra(BODY)?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.optJSONObject(clip.id)?.optString("kind") }
             .getOrNull().orEmpty()
     }
     var progress by remember { mutableStateOf<Pair<String, Float>?>(null) }
