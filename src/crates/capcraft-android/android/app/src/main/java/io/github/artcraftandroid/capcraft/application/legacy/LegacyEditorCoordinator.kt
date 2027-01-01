@@ -52,6 +52,9 @@ class LegacyEditorCoordinator(
     var legacySession: MobileSession? = null
         private set
 
+    override val hasActiveSession: Boolean
+        get() = legacySession != null
+
     var legacyTimeline: TimelineView? = null
         private set
 
@@ -373,6 +376,19 @@ class LegacyEditorCoordinator(
 
     fun publishSelection(value: String?) {
         mutableState.value = mutableState.value.copy(selectedClipId = value)
+    }
+
+    /** Executes the remaining raw panel payloads inside the legacy adapter only. */
+    override suspend fun applyTransitionalPanelCommand(payload: String, gestureId: String?) {
+        val active = legacySession ?: return
+        val updated = withContext(Threads.commands) { active.apply(payload, gestureId) }
+        legacyTimeline = updated
+        mutableState.value = mutableState.value.copy(
+            timeline = updated.toPresentation(),
+            canUndo = updated.canUndo,
+            canRedo = updated.canRedo,
+            userMessage = null,
+        )
     }
 
     override suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation> {

@@ -18,9 +18,12 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface EditorCoordinator {
     val state: StateFlow<EditorWorkspaceState>
+    val hasActiveSession: Boolean
 
     suspend fun open(request: OpenEditorWorkspace)
     suspend fun dispatch(intent: EditorIntent)
+    /** Transitional raw panel payload bridge; replace with typed mutations as panels migrate. */
+    suspend fun applyTransitionalPanelCommand(payload: String, gestureId: String? = null)
     suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation>
     fun readTimelineExtra(key: String): String?
     suspend fun setLinkage(enabled: Boolean)

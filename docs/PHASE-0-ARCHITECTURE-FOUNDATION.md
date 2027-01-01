@@ -314,3 +314,12 @@ The editor application contract now exposes narrow operations for overlay-box pr
 Preview and export adapter construction is now owned by the legacy coordinator, removing the ViewModel's need to supply its borrowed `MobileSession` directly to those adapters. The remaining `MobileSession` borrow is private and confined to the temporary generic `edit` bridge. Existing UI state, panel routes, messages, selection behavior, and media-file preparation remain unchanged.
 
 A source inspection also corrected the missing line separator between the AutoCut and AddShape branches in the legacy mutation dispatcher. No runtime/build verification has been performed; all builds, tests, device checks, and CI remain deferred to Phase 11.
+
+
+## 20. ViewModel session boundary reduction
+
+The generic edit lambda was only used by the remaining raw panel-command bridge. That lambda and the `MobileSession` import/borrow have been removed from `EditorViewModel`. The UI's existing `command(JSONObject)` entry point remains temporarily intact, but it serializes the payload and calls `EditorCoordinator.applyTransitionalPanelCommand`; only `LegacyEditorCoordinator` now invokes `MobileSession.apply` for this path and publishes the updated presentation state.
+
+The coordinator exposes `hasActiveSession` separately from the presentation state's logical `isOpen` flag. This preserves the old guard behavior across `close()` and final `release()`, where a session may remain allocated briefly after the workspace is no longer presented. No panel layout or callback contract was changed.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

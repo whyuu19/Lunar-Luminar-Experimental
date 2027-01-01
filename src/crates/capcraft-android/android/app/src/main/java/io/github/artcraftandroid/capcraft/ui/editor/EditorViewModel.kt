@@ -11,7 +11,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.capcraft.core.ClipView
-import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.core.RowView
 import io.github.artcraftandroid.capcraft.core.TimelineView
@@ -31,9 +30,7 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
-import io.github.artcraftandroid.capcraft.application.legacy.LegacyPreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
-import io.github.artcraftandroid.capcraft.application.legacy.LegacyExportCoordinator
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -137,7 +134,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     val hasSession: Boolean
-        get() = editorCoordinator.state.value.isOpen
+        get() = editorCoordinator.hasActiveSession
 
     suspend fun saveCover() {
         val snapshot = timelinePresentation ?: return
@@ -151,10 +148,6 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Owns session lifecycle and playback; remaining edit calls borrow through this adapter. */
     private val editorCoordinator = LegacyEditorCoordinator(path)
-
-    /** Temporary borrowed session for the remaining generic legacy edit bridge only. */
-    private val borrowedLegacySession: MobileSession?
-        get() = editorCoordinator.legacySession
 
     private val timelineState = mutableStateOf<TimelineView?>(null)
     private val timelinePresentationState = mutableStateOf<TimelinePresentation?>(null)
@@ -429,20 +422,6 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Runs an edit on the engine's thread and shows the result. */
-    fun edit(select: ((TimelineView) -> String?)? = null, block: MobileSession.() -> TimelineView) {
-        val s = borrowedLegacySession ?: return
-        viewModelScope.launch {
-            val result = withContext(Threads.commands) { runCatching { s.block() } }
-            result.onSuccess { v ->
-                timeline = v
-                if (select != null) selected = select(v)
-                if (selected != null && clip(selected!!) == null) selected = null
-                scheduleSave()
-            }.onFailure { fail(it) }
-        }
-    }
-
     /** Undoes one step, or redoes one ([back] false), and says which, as the reference does ("Undo: Split"). */
     fun step(back: Boolean) {
         if (!hasSession) return
@@ -695,7 +674,16 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Temporary raw-command bridge for panels not yet migrated to typed EditorMutation values. */
     fun command(json: JSONObject, gesture: String? = null) {
-        edit { apply(json.toString(), gesture) }
+        if (!hasSession) return
+        viewModelScope.launch {
+            runCatching {
+                editorCoordinator.applyTransitionalPanelCommand(json.toString(), gesture)
+            }.onSuccess {
+                timeline = editorCoordinator.legacyTimeline
+                if (selected != null && clip(selected!!) == null) selected = null
+                scheduleSave()
+            }.onFailure { fail(it) }
+        }
     }
 
     /** Ends a slider drag through the application coordinator. */
