@@ -1,0 +1,79 @@
+# Phase 2 — Timeline Engine
+
+**Status:** Core implementation complete at source level; application/UI command binding remains open  
+**Started:** 2027-01-01  
+**Branch:** `main`  
+**Depends on:** Phase 1 Project Core  
+**Verification policy:** no build, test execution, APK run, benchmark, or CI before Phase 11
+
+## 1. Objective
+
+Make timeline editing deterministic and frame-accurate while keeping `ProjectWorkspace` as the only owner of canonical project state. The engine evaluates timeline data; it does not decode media, render frames, or depend on Android/Compose types.
+
+## 2. Implemented source
+
+### Exact timebase
+
+Path: `domain/time/TimelineTimebase.kt`
+
+- Rational frame rates are normalized (for example, 60000/2002 becomes 30000/1001).
+- Timeline positions and durations remain non-negative integer frames.
+- Frame-boundary to microsecond conversion uses exact integer arithmetic and rounds down.
+- Microseconds to nearest frame rounds to the nearest integer, with exact half-frame values rounded upward.
+- Explicit floor and ceiling time-to-frame conversions are available for interval containment.
+- Frame-duration conversion is calculated from the two converted boundaries, avoiding a separate floating-point duration path.
+- BigInteger intermediates detect values outside the supported Long range rather than silently overflowing.
+
+### Queries and evaluation
+
+Path: `domain/timeline/TimelineQueries.kt`
+
+- Ordered track, track clip, and stable-ID clip lookups.
+- Half-open frame-range representation `[start, endExclusive)`; adjacent clips do not both own a boundary frame.
+- Track-scoped or project-wide intersecting-clip queries.
+- Timeline-frame to source-frame and source-microsecond mapping at normal 1× playback speed.
+- Active layer evaluation at a requested frame, including track order, track kind, mute state, source frame, and source timestamp.
+- Hidden tracks and disabled clips are excluded. Muted tracks remain represented for downstream audio routing.
+- Timeline extent is derived from the maximum end-exclusive clip boundary.
+- Main-video track order 0 remains the bottom/background compositing layer; higher track order values are evaluated above it.
+
+### Editing operations and policies
+
+Path: `domain/timeline/TimelineEditor.kt`
+
+- Insert, move, trim-start, trim-end, split, delete, and duplicate.
+- Start trimming adjusts both timeline start and source start, preserving the clip's source-to-timeline offset. End trimming changes the end-exclusive duration.
+- Split preserves continuous source mapping across the two resulting clips and requires a strict interior split frame.
+- Deterministic snapping to other clip starts/ends and caller-supplied targets (such as playhead/markers), with configurable frame tolerance and stable tie-breaking.
+- Overlap policies: ALLOW, REJECT (for collisions involving the edited clip), and RIPPLE_FORWARD. Ripple keeps edited anchors fixed and shifts colliding clips forward in stable order; unresolved protected-anchor conflicts are rejected.
+- Locked tracks reject mutation. Missing targets, invalid positions, duplicate IDs, and arithmetic overflow return structured failures.
+- Multi-clip operations submit one atomic `ReplaceTrackClips` command to `ProjectWorkspace`; split/ripple each create one revision and one undo/redo history entry.
+- Results include the canonical snapshot, changed clip IDs, and snapping resolution for presentation.
+
+## 3. Canonical state and undo/redo
+
+All successful timeline mutations are applied through `ProjectWorkspace.dispatch`. `ReplaceTrackClips` replaces one track's immutable clip list as a single revision-aware project command. Existing snapshot-backed `ProjectHistory` therefore covers every supported timeline operation without a second timeline database or operation-specific undo stack.
+
+## 4. Deliberate boundaries and remaining integration
+
+- This phase introduces no Android, Compose, coroutine, media decoder, renderer, or native pointer dependencies into the timeline domain.
+- Source-time mapping currently uses 1× frame correspondence; speed curves, reverse playback, and variable-frame-rate source indexing belong to later feature/media phases.
+- Timeline editing APIs are available for the application command coordinator. Wiring each preserved timeline gesture/action to the new workspace and publishing its presentation result remains an application integration item; no UI layout or visible design was changed in this phase.
+- Durable project storage remains Phase 9.
+- Executable verification remains Phase 11.
+
+## 5. Source-level closure criteria
+
+| Area | Status |
+|---|---|
+| Rational frame/time conversion policy | Implemented |
+| Track/clip queries and frame-range evaluation | Implemented |
+| Source-time mapping | Implemented (1×) |
+| Insert/move/trim/split/delete/duplicate | Implemented |
+| Snapping and overlap policies | Implemented |
+| Atomic canonical mutations | Implemented |
+| Undo/redo ownership | Reuses ProjectWorkspace / ProjectHistory |
+| Application/UI action binding and visible state publication | Open integration item |
+| Build/test/CI/device verification | Deferred to Phase 11 |
+
+No build, test, Gradle task, APK, benchmark, or CI workflow was executed. Completion here refers only to source implementation; application/UI binding and executable validation are not claimed.

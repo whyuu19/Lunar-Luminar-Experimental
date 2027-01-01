@@ -445,6 +445,18 @@ Phase 1 is **Complete at source level**. The durable platform store is intention
 - Undo/redo works for the supported edit operations.
 - Timeline UI does not maintain a competing project state.
 
+**Current execution status (2027-01-01)**
+
+The source-level Timeline Engine core is implemented:
+- The central timebase now exposes documented floor, nearest/half-up, and ceiling conversions plus exact frame-duration conversion.
+- `domain/timeline` provides ordered track/clip queries, half-open frame-range evaluation, active-layer descriptors, and 1× source-frame/time mapping.
+- `TimelineEditor` implements insert, move, start/end trim, split, delete, and duplicate.
+- Snapping supports clip boundaries and caller-provided playhead/marker targets with deterministic tie-breaking.
+- ALLOW, REJECT, and RIPPLE_FORWARD overlap policies are available.
+- Each successful edit dispatches one atomic `ReplaceTrackClips` command through `ProjectWorkspace`, preserving canonical state and the existing undo/redo history.
+
+The UI layout was not changed. Binding preserved UI actions to the new timeline workspace and publishing the resulting presentation state remains an application integration item, so Phase 2 is **core-complete at source level but not fully closed**. See `docs/PHASE-2-TIMELINE-ENGINE.md`.
+
 ### Phase 3 — Media Engine
 
 **Goal:** establish reliable media ingestion and bounded decoding.
@@ -697,7 +709,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 - **Architecture direction:** agreed.
 - **README roadmap:** this document.
-- **Implementation roadmap:** Phase 0 — Complete; Phase 1 — Complete (source-level Project Core); Phase 2 is next.
+- **Implementation roadmap:** Phase 0 — Complete; Phase 1 — Complete (source-level Project Core); Phase 2 — core source complete, UI/application binding open; Phase 3 is next after Phase 2 integration closure.
 - **New engine modules:** not yet implemented as a complete replacement. The canonical Project Core and session-command handoff contracts are established; engine implementations follow in Phases 2–8.
 - **Legacy UI coupling:** the UI package has zero direct imports/references to `capcraft.core` or `capcraft.engine` in the 57-file source scan. `EditorViewModel` exposes immutable application presentation values and semantic ports; application composition selects the transitional adapters. `LegacyEditorCoordinator`, `LegacyProjectLibraryAdapter`, `LegacyPreviewCoordinator`, `LegacyExportCoordinator`, and related adapters remain intentionally transitional implementation details under `application/legacy`, ready to be replaced by the new modules.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
@@ -708,7 +720,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 |---|---|---|
 | 0 | Architecture foundation and legacy decoupling | **Complete** — app-owned presentation/ports, UI legacy dependency scan clean (57 Kotlin files), session/catalog/media/preview/export adapters isolated, and close/release/cancellation ownership documented |
 | 1 | Project Core | **Complete** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, workspace aggregate, engine command adapter, project factory, and atomic document-store repository contract; durable platform storage remains Phase 9 |
-| 2 | Timeline Engine | Planned |
+| 2 | Timeline Engine | Core source complete; UI/application binding open |
 | 3 | Media Engine | Planned |
 | 4 | Animation Engine | Planned |
 | 5 | 2D Compositing Engine | Planned |

@@ -3,10 +3,8 @@ package io.github.artcraftandroid.capcraft.domain.time
 import java.math.BigInteger
 
 /**
- * A frame rate stored as an exact rational number.
- *
- * Use [of] so equivalent rates are normalized (for example, 60000/2002 becomes 30000/1001).
- * Floating-point frame rates are presentation values only and must not be used as timeline truth.
+ * Exact rational frame rate. Equivalent fractions are normalized at construction time.
+ * Floating-point framesPerSecond is presentation-only and must never define timeline truth.
  */
 data class RationalFrameRate private constructor(
     val numerator: Long,
@@ -36,30 +34,26 @@ data class RationalFrameRate private constructor(
     }
 }
 
-/** Zero-based, non-negative timeline frame position. */
+/** Zero-based, non-negative timeline or source frame position. */
 @JvmInline
 value class FramePosition(val value: Long) : Comparable<FramePosition> {
-    init {
-        require(value >= 0L) { "Frame position cannot be negative." }
-    }
-
+    init { require(value >= 0L) { "Frame position cannot be negative." } }
     override fun compareTo(other: FramePosition): Int = value.compareTo(other.value)
 }
 
 /** A strictly positive frame count. */
 @JvmInline
 value class FrameDuration(val value: Long) {
-    init {
-        require(value > 0L) { "Frame duration must be positive." }
-    }
+    init { require(value > 0L) { "Frame duration must be positive." } }
 }
 
 /**
- * The single conversion authority between timeline frames and microseconds.
+ * Centralized frame/time conversion policy.
  *
- * Frame-to-time conversion rounds down. Time-to-frame conversion rounds to the nearest frame,
- * with half-frame values rounded upward. All intermediate arithmetic is integer-based to avoid
- * floating-point drift and uses BigInteger to detect values outside the supported Long range.
+ * Frame boundary -> microseconds: floor, using exact integer arithmetic.
+ * Microseconds -> nearest frame: nearest integer, with exact half-frame values rounded upward.
+ * Explicit floor/ceiling conversions are available when a caller needs interval containment.
+ * BigInteger intermediates prevent silent overflow; an unsupported Long result throws.
  */
 class TimelineTimebase(val frameRate: RationalFrameRate) {
     fun frameToMicroseconds(position: FramePosition): Long {
@@ -69,6 +63,13 @@ class TimelineTimebase(val frameRate: RationalFrameRate) {
         return numerator.divide(BigInteger.valueOf(frameRate.numerator)).longValueExact()
     }
 
+    /** Duration between two frame boundaries, preserving the boundary-floor policy. */
+    fun frameDurationToMicroseconds(start: FramePosition, duration: FrameDuration): Long {
+        val end = FramePosition(Math.addExact(start.value, duration.value))
+        return Math.subtractExact(frameToMicroseconds(end), frameToMicroseconds(start))
+    }
+
+    /** Nearest frame; exact half-frame values round upward. */
     fun microsecondsToFrame(microseconds: Long): FramePosition {
         require(microseconds >= 0L) { "Timeline time cannot be negative." }
         val scaled = BigInteger.valueOf(microseconds)
@@ -76,6 +77,30 @@ class TimelineTimebase(val frameRate: RationalFrameRate) {
         val denominator = MICROSECONDS_PER_SECOND.multiply(BigInteger.valueOf(frameRate.denominator))
         val rounded = scaled.add(denominator.divide(TWO)).divide(denominator)
         return FramePosition(rounded.longValueExact())
+    }
+
+    /** Greatest frame boundary not later than the supplied time. */
+    fun microsecondsToFrameFloor(microseconds: Long): FramePosition {
+        require(microseconds >= 0L) { "Timeline time cannot be negative." }
+        val scaled = BigInteger.valueOf(microseconds)
+            .multiply(BigInteger.valueOf(frameRate.numerator))
+        val denominator = MICROSECONDS_PER_SECOND.multiply(BigInteger.valueOf(frameRate.denominator))
+        return FramePosition(scaled.divide(denominator).longValueExact())
+    }
+
+    /** Least frame boundary not earlier than the supplied time. */
+    fun microsecondsToFrameCeiling(microseconds: Long): FramePosition {
+        require(microseconds >= 0L) { "Timeline time cannot be negative." }
+        val scaled = BigInteger.valueOf(microseconds)
+            .multiply(BigInteger.valueOf(frameRate.numerator))
+        val denominator = MICROSECONDS_PER_SECOND.multiply(BigInteger.valueOf(frameRate.denominator))
+        val quotientAndRemainder = scaled.divideAndRemainder(denominator)
+        val roundedUp = if (quotientAndRemainder[1] == BigInteger.ZERO) {
+            quotientAndRemainder[0]
+        } else {
+            quotientAndRemainder[0].add(BigInteger.ONE)
+        }
+        return FramePosition(roundedUp.longValueExact())
     }
 
     private companion object {

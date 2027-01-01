@@ -27,6 +27,8 @@ sealed interface ProjectCommand {
     data class RemoveClip(val trackId: TrackId, val clipId: ClipId, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
     data class SetClipTransform(val clipId: ClipId, val transform: Transform2D, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
     data class SetProjectProperties(val properties: Map<String, ProjectValue>, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
+    /** Atomic timeline batch used by TimelineEditor so multi-clip edits have one history entry. */
+    data class ReplaceTrackClips(val trackId: TrackId, val clips: List<TimelineClipSnapshot>, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
 }
 
 data class ProjectHistoryEntry(val commandId: String, val before: ProjectSnapshot, val after: ProjectSnapshot)
@@ -113,6 +115,17 @@ object ProjectCommandProcessor {
                     project.copy(tracks = tracks)
                 }
                 is ProjectCommand.SetProjectProperties -> project.copy(properties = command.properties)
+                is ProjectCommand.ReplaceTrackClips -> {
+                    val track = project.tracks.firstOrNull { it.id == command.trackId }
+                        ?: error("Target track does not exist.")
+                    require(!track.isLocked) { "Target track is locked." }
+                    require(command.clips.map { it.id }.distinct().size == command.clips.size) {
+                        "A track cannot contain duplicate clip IDs."
+                    }
+                    project.copy(tracks = project.tracks.map {
+                        if (it.id == command.trackId) it.copy(clips = command.clips) else it
+                    })
+                }
             }
         }.getOrElse {
             return ProjectCommandOutcome.Rejected("project.command.rejected", it.message ?: "Command was rejected.")
