@@ -121,6 +121,7 @@ class LegacyEditorCoordinator(
     private val animationMutationExecutor = LegacyAnimationMutationExecutor()
     private val clipStateMutationExecutor = LegacyClipStateMutationExecutor()
     private val batchMutationExecutor = LegacyBatchMutationExecutor()
+    private val settingsMutationExecutor = LegacySettingsMutationExecutor()
 
     /** Latest typed mutation transaction; evidence completeness is carried by the transaction itself. */
     internal var lastMutationTransaction: EditorMutationTransaction? = null
