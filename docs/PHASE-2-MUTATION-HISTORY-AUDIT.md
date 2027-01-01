@@ -1,0 +1,135 @@
+# Phase 2 — Native mutation and history ownership audit
+
+**Status:** Source audit completed for the principal Kotlin mutation dispatcher, the result-bearing adapter, and the native session transaction helpers. This is an inventory and migration design, not a declaration that every path has been exhaustively traced through every UI caller. Canonical Undo/Redo migration remains blocked.
+
+**Scope:** `LegacyEditorCoordinator.applyMutation`, `LegacyTimelineExecutionAdapter`, `LegacyTimelineCommandBridge`, `MobileSession` transaction helpers and representative native command modules in the pinned source tree.
+
+## Executive conclusion
+
+Do **not** transfer Undo/Redo ownership to `ProjectWorkspace` yet.
+
+The five operations routed through `LegacyTimelineExecutionAdapter` are Split, Duplicate, Trim, Move, and Delete. They produce a before/after receipt and can be reconciled into the canonical mirror when the bridge accepts it. They do not represent the whole mutation surface.
+
+The main dispatcher still executes many other timeline-affecting operations directly on `MobileSession`: property patches and batches, keyframes and animation batches, speed/speed curves, audio reattachment, transforms, timeline extras, caption entry/import, range cuts, cutout strokes, video-quality patches, restacking, backgrounds, loudness matching, media placement/replacement/reverse, canvas and collage operations, text/shape/layer placement, main/overlay conversion, audio extraction, freeze, and main-track fill operations. Some composite flows call multiple session methods and publish only the final `TimelineView`.
+
+Consequently, the canonical workspace is a **partial shadow mirror**. A non-adapter mutation triggers `synchronize`, which replaces the snapshot and clears canonical shadow history. Native `MobileSession` remains the physical mutation and user-facing history authority.
+
+## Verified source facts
+
+### Kotlin routing boundary
+
+The coordinator's result-bearing adapter branch handles exactly:
+- `SplitClips`
+- `DuplicateClip`
+- `TrimClip`
+- `MoveClip`
+- `DeleteClips`
+
+All other `EditorMutation` branches in the inspected dispatcher bypass that adapter and call `MobileSession` or `applyLegacyPayload` directly. The coordinator then calls canonical `synchronize(updated.toPresentation())` whenever no accepted adapter receipt was retained. This is why shadow history is cleared after those paths.
+
+The adapter receipt includes operation, typed mutation, before and after `TimelineView`, created/removed clip-ID sets, backend-created ID, and explicit lineage. The bridge's `ReplaceTimelineState` reconciliation is deliberately constrained to the existing track identity/configuration set; it is not a general project/asset/track mutation importer.
+
+### Native transaction and gesture semantics
+
+The native session source documents and implements these important boundaries:
+
+1. `MobileSession.run(commands)` locks the session and delegates to `apply_all_with_outcome`, then increments the session revision and returns a new view.
+2. `apply_all_with_outcome` converts multiple commands into one `Command::Batch`, applies the command within a gesture name, then may apply main-lane packing and linked-clip follow-up moves under that same gesture. The returned outcome is the primary command outcome; packing/linkage outcomes are not merged into a complete public receipt.
+3. The main-lane packing and linkage follow-up are performed after the primary command succeeds. Their errors are currently ignored at those call sites. This must be treated as a transaction/consistency concern for future ownership migration, not assumed to be a fully reported atomic receipt.
+4. `place_many` may separately apply lane insertion, placement commands, and follow-up commands under one gesture, then ends the gesture. It is one user history group, but the intermediate native calls are not exposed as one canonical command receipt.
+5. Duplicate on main and overlay/effect rows is a multi-command gesture: create the clip, copy its look, then end the gesture.
+6. `cut_ranges` performs multiple split/remove operations under one gesture. A range cut is therefore a compound history unit, not equivalent to a sequence of unrelated user-visible undo entries.
+7. `add_sticker` similarly combines lane creation, clip creation, trim, and transform under one gesture.
+
+The engine's session comment states that each operation is one undo step and that adding a lane plus placing a clip is folded into one gesture. The implementation has explicit `end_gesture` boundaries for compound flows. A future canonical history model must preserve these user-visible grouping boundaries, not merely count calls to `MobileSession`.
+
+## Mutation inventory from the inspected coordinator
+
+| Mutation family | Current route | Canonical receipt/reconciliation |
+|---|---|---|
+| Split / duplicate / trim / move / delete | `LegacyTimelineExecutionAdapter` | Yes, conditional on bridge acceptance |
+| Single clip property patch | `applyLegacyPayload` → native apply | No; full resnapshot |
+| Track mute | `applyLegacyPayload` → native apply | No; full resnapshot |
+| Multi-clip property batch | `MobileSession.applyBatch` | No; full resnapshot |
+| Main-track reorder | Native `reorderMain` | No; full resnapshot |
+| Arrange / restack / layer reach | Direct native methods | No; full resnapshot |
+| Keyframe toggle / set / animation batch | Direct native methods or apply/applyBatch | No; full resnapshot |
+| Speed / speed curve | Native apply payload | No; full resnapshot |
+| Audio reattach / loudness match | Direct native methods or payload | No; full resnapshot |
+| Rotation / transform / timeline extras | Native apply payload | No; full resnapshot |
+| Caption entry / import / auto split | Direct native methods | No; full resnapshot |
+| Cut timeline range | Native compound range-cut method | No; full resnapshot |
+| Cutout stroke / video quality | Native payload or batch | No; full resnapshot |
+| Clip/project background / canvas size | Direct native methods | No; full resnapshot |
+| Add media to main / overlay / audio / sticker | Import then native placement | No; full resnapshot |
+| Replace media / reverse | Direct native methods | No; full resnapshot |
+| Collage / AutoCut creation | Multi-call composite native flow | No; full resnapshot |
+| Add shape / text / effect layer | Native placement helpers | No; full resnapshot |
+| Move clip to overlay / main | Direct native conversion methods | No; full resnapshot |
+| Extract audio / freeze frame | Direct native methods | No; full resnapshot |
+| Set main clips fill | Native property batch | No; full resnapshot |
+| Async processing callbacks that publish a new timeline | Processing method then `publishLegacyTimeline` | No; snapshot replacement |
+
+This table describes the coordinator routing observed in source; it does not claim every listed operation has been traced to every internal Rust command arm.
+
+## Concrete blockers and risks
+
+### 1. Incomplete adapter coverage
+
+A large part of the dispatcher bypasses the result-bearing adapter. Migrating history now would leave those operations with no canonical command entry or reliable inverse.
+
+### 2. Incomplete transaction receipt
+
+The current receipt covers clip identity and timeline snapshots for five operations. It does not express:
+- created/deleted/modified track identities;
+- imported or changed media assets;
+- project format/canvas changes;
+- all clip property/effect/keyframe mutations as typed field deltas;
+- main-lane packing and linked-clip side effects as separately attributed changes;
+- whether a compound operation completed all substeps or partially failed.
+
+### 3. Native compound history grouping
+
+A single user action may consist of several native calls grouped by a gesture. Conversely, a direct `applyBatch` may be one command batch. Canonical history must model the user operation boundary and its full resulting state, not mirror low-level method call count.
+
+### 4. Side effects and ignored follow-up failures
+
+Native `apply_all_with_outcome` runs main-lane packing and linked-clip follow-up after the primary command, under the same gesture. The follow-up results are not currently combined into the primary outcome and their errors are ignored. A canonical receipt must either capture the final authoritative state plus complete transaction status or the native API must make rollback/failure semantics explicit.
+
+### 5. Asset and project metadata ownership
+
+Imports, media replacement, canvas changes, backgrounds, collage metadata, and timeline extras can mutate state outside the current timeline-only replacement command. `ReplaceTimelineState` intentionally rejects structural track changes and does not reconcile the full project/media bin. It must not be widened casually to hide these missing contracts.
+
+### 6. Undo/Redo dual-stack divergence
+
+The canonical workspace can hold shadow entries for accepted five-operation receipts, but native Undo/Redo is still invoked by the coordinator. Native history changes trigger full mirror synchronization and clear the canonical journal. The two histories are not aligned and must never be presented as interchangeable.
+
+## Recommended migration sequence
+
+1. **Keep native history authoritative.** Do not change UI Undo/Redo routing or expose canonical history as the user-facing source.
+2. **Build a complete mutation catalogue.** For every `EditorMutation`, map the UI entry point, coordinator branch, Kotlin binding, MobileSession method, Rust command(s), implicit side effects, gesture start/end, and error behavior. Include non-dispatch processing callbacks and import/bin mutations where they affect the project.
+3. **Define a transaction envelope.** It should contain before/after project-level snapshots (not just timeline rows), typed requested intent, actual applied/rejected outcome, created/removed/modified clip and track identities, asset changes, side effects, gesture/transaction ID, and rollback status. Native-generated identities must be explicit.
+4. **Route every mutation through one application boundary.** The boundary may delegate to native during transition, but direct coordinator-to-session mutation calls should be removed only after equivalent adapters and receipts exist. Keep read/playback/export methods separate from mutations.
+5. **Preserve gesture grouping.** One user gesture or composite action must map to one canonical history entry. Explicitly cover range cuts, duplicate-with-style-copy, lane-create-and-place, sticker placement, collage creation, AutoCut, and multi-property batches.
+6. **Make native side effects observable.** Main-lane packing and linkage changes must be included in the transaction result. Replace ignored follow-up failures with an explicit failure/rollback or a clearly represented partial-commit outcome.
+7. **Reconcile the full project.** Add revision-checked commands for track lifecycle/order/configuration, media-bin/assets, project format/background/timeline extras, and all canonical clip properties. Keep strict validation and stable identity rules.
+8. **Introduce a single history coordinator only after parity.** During a controlled transition, every mutation and undo/redo must update both representations from one transaction result. Do not allow independent stacks to accept separate user actions.
+9. **Phase 11 verification gate.** Only after all development phases are complete: compile, run unit/integration tests, test native/canonical round-trips and undo/redo across every mutation family, verify failure rollback, then run CI/device/APK checks. Until then, source-only review is allowed and no executable verification is performed.
+
+## Acceptance criteria before canonical Undo/Redo migration
+
+- Every mutating `EditorMutation` and every non-dispatch project mutation has a documented route and owner.
+- No timeline/project mutation bypasses the transaction boundary.
+- Receipts capture full project state effects, including tracks, assets, metadata, packing and linkage.
+- Every created identity and every lineage relationship is explicit; no inference from list order or ID deltas.
+- One user action/gesture maps to exactly one canonical history entry.
+- Native and canonical revisions advance coherently, including no-op and failure cases.
+- Native follow-up side effects cannot fail silently after a primary mutation commits.
+- Undo and redo restore identical full project state, not merely the visible clip rows.
+- Rejected transactions leave both native and canonical state unchanged, or return an explicit recoverable partial-commit result.
+- All executable checks remain deferred until Phase 11.
+
+## Verification boundary
+
+This audit used repository source inspection only. No build, Gradle task, test, APK, benchmark, device check, or CI run was performed. It does not certify compilation or runtime behavior.
+
