@@ -947,7 +947,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.removeFlicker", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.removeFlicker(clipId, enabled, speechMutationListener(request, callbacks))
+                active.removeFlicker(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1025,7 +1025,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.stabilize", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.stabilize(clipId, level.toUInt(), speechMutationListener(request, callbacks))
+                active.stabilize(clipId, level.toUInt(), asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1045,7 +1045,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.removeBackground", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.removeBackground(clipId, enabled, speechMutationListener(request, callbacks))
+                active.removeBackground(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1070,7 +1070,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.autoCaptions")
         try {
             withContext(Threads.commands) {
-                active.autoCaptions(modelId, replaceExisting, speechMutationListener(request, callbacks))
+                active.autoCaptions(modelId, replaceExisting, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1090,7 +1090,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.autoLyrics")
         try {
             withContext(Threads.commands) {
-                active.autoLyrics(modelId, replaceExisting, speechMutationListener(request, callbacks))
+                active.autoLyrics(modelId, replaceExisting, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1112,7 +1112,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.speakText")
         try {
             withContext(Threads.commands) {
-                active.speakText(text, atMicroseconds, modelId, voiceIndex, speechMutationListener(request, callbacks))
+                active.speakText(text, atMicroseconds, modelId, voiceIndex, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1133,7 +1133,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.textToSpeech", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.textToSpeech(clipId, modelId, voiceIndex, speechMutationListener(request, callbacks))
+                active.textToSpeech(clipId, modelId, voiceIndex, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1195,7 +1195,7 @@ class LegacyEditorCoordinator(
         }
         try {
             withContext(Threads.commands) {
-                downloadSpeechModel(modelId, family, speechMutationListener(request, callbacks))
+                downloadSpeechModel(modelId, family, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             request?.let { cancelAsyncMutation(it, cancelled.message) }
@@ -1227,7 +1227,7 @@ class LegacyEditorCoordinator(
                     atMicroseconds,
                     modelId,
                     selectedVoice,
-                    speechMutationListener(request, callbacks),
+                    asyncMutationListeners.speech(request, callbacks),
                 )
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1276,7 +1276,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.readSmartStrokes", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.readSmartStrokes(clipId, speechMutationListener(request, callbacks))
+                active.readSmartStrokes(clipId, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1292,7 +1292,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.bodyEffect", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.bodyEffect(clipId, kind, speechMutationListener(request, callbacks))
+                active.bodyEffect(clipId, kind, asyncMutationListeners.speech(request, callbacks))
                 publishLegacyTimeline(active.view())
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1309,7 +1309,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.isolateVoice", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.isolateVoice(clipId, enabled, speechMutationListener(request, callbacks))
+                active.isolateVoice(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1339,7 +1339,7 @@ class LegacyEditorCoordinator(
             withContext(Threads.commands) {
                 active.motionBlur(
                     clipId, blur.toUInt(), blend.toUInt(), direction.toUInt(), times.toUInt(),
-                    speechMutationListener(request, callbacks),
+                    asyncMutationListeners.speech(request, callbacks),
                 )
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1361,7 +1361,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.enhance", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.enhance(clipId, enabled, speechMutationListener(request, callbacks))
+                active.enhance(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
