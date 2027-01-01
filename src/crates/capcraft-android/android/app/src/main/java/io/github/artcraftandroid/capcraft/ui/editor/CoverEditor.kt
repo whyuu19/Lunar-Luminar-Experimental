@@ -35,11 +35,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.Motion
-import io.github.artcraftandroid.capcraft.engine.Media
-import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.clock
-import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -49,6 +45,7 @@ import io.github.artcraftandroid.capcraft.ui.common.MediaPick
 import io.github.artcraftandroid.capcraft.ui.editor.panels.CapSlider
 import io.github.artcraftandroid.capcraft.ui.editor.panels.Tabs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -85,19 +82,22 @@ fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     fun pickAlbum() = MediaPick.open(MediaKinds.IMAGE, multiple = false) { uris ->
         scope.launch {
-            album = withContext(Threads.preview) { runCatching { croppedTo(context, uris.first(), t.width, t.height) }.getOrNull() } ?: album
+            album = withContext(Dispatchers.IO) { runCatching { croppedTo(context, uris.first(), t.width, t.height) }.getOrNull() } ?: album
             tab = 1
         }
     }
     BackHandler(onBack = onClose)
 
     LaunchedEffect(at) {
-        val s = vm.session ?: return@LaunchedEffect
-        val w = 720
-        val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
-        picture = withContext(Threads.preview) {
-            runCatching { s.frame(at, w.toUInt(), h.coerceAtLeast(2).toUInt(), Motion.STILL).toBitmap()?.asImageBitmap() }.getOrNull()
-        } ?: picture
+        if (!vm.hasOpenSession) return@LaunchedEffect
+        val width = 720
+        val height = (width * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
+        picture = vm.renderPreviewFrame(
+            atMicroseconds = at,
+            width = width,
+            height = height.coerceAtLeast(2),
+            motion = io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.STILL,
+        )?.asImageBitmap() ?: picture
     }
 
     Column(Modifier.fillMaxSize().background(Palette.Black).statusBarsPadding().navigationBarsPadding()) {
@@ -110,11 +110,11 @@ fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
             Box(
                 Modifier.padding(end = 12.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Accent)
                     .clickable {
-                        val s = vm.session ?: return@clickable
+                        if (!vm.hasOpenSession) return@clickable
                         val chosen = album
                         if (tab == 1 && chosen != null) {
                             scope.launch {
-                                withContext(Threads.preview) { Media.saveCover(vm.path, chosen) }
+                                vm.saveCoverBitmap(chosen)
                                 vm.coverAt = -1
                                 runCatching { java.io.File(vm.path, "cover-time.txt").writeText("-1") }
                                 vm.message = "Cover saved"
@@ -123,13 +123,9 @@ fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
                             return@clickable
                         }
                         scope.launch {
-                            withContext(Threads.preview) {
-                                runCatching {
-                                    val w = 480
-                                    val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
-                                    s.frame(at, w.toUInt(), h.coerceAtLeast(2).toUInt(), Motion.STILL).toBitmap()?.let { Media.saveCover(vm.path, it) }
-                                }
-                            }
+                            val width = 480
+                            val height = (width * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
+                            vm.saveCoverFrame(at, width, height.coerceAtLeast(2))
                             vm.coverAt = at
                             runCatching { java.io.File(vm.path, "cover-time.txt").writeText(at.toString()) }
                             vm.message = "Cover saved"
