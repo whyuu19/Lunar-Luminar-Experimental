@@ -76,7 +76,14 @@ val HSL_KEYS = HSL_BANDS.flatMap { (band, _) -> listOf("${band}_hue", "${band}_s
  * into; [params] are the knobs as they stand.
  */
 @Composable
-fun ColumnScope.HslSheet(params: JSONObject, set: (Map<String, Double?>, String?) -> Unit, done: () -> Unit, close: () -> Unit) {
+fun ColumnScope.HslSheet(
+    params: JSONObject,
+    set: (Map<String, Double?>, String?) -> Unit,
+    done: () -> Unit,
+    cancel: () -> Unit,
+    close: () -> Unit,
+) {
+    val cancelNow by rememberUpdatedState(cancel)
     var band by remember { mutableIntStateOf(0) }
     val (key, hue) = HSL_BANDS[band]
     SheetHead("HSL", onReset = { set(HSL_KEYS.associateWith { null }, null) }, onClose = close)
@@ -113,6 +120,10 @@ fun ColumnScope.HslSheet(params: JSONObject, set: (Map<String, Double?>, String?
                         held = null
                         done()
                     },
+                    onCancel = {
+                        held = null
+                        cancelNow()
+                    },
                     title = label,
                     track = tracks[i],
                 )
@@ -136,9 +147,16 @@ private val DISC = (0..12).map { i -> Color.hsv(((i * 30f) + 90f) % 360f, 0.85f,
  * the slider under it - the engine's lift, gamma and gain.
  */
 @Composable
-fun ColumnScope.WheelsSheet(params: JSONObject, set: (Map<String, Double?>, String?) -> Unit, done: () -> Unit, close: () -> Unit) {
+fun ColumnScope.WheelsSheet(
+    params: JSONObject,
+    set: (Map<String, Double?>, String?) -> Unit,
+    done: () -> Unit,
+    cancel: () -> Unit,
+    close: () -> Unit,
+) {
     val setNow by rememberUpdatedState(set)
     val doneNow by rememberUpdatedState(done)
+    val cancelNow by rememberUpdatedState(cancel)
     SheetHead("Color wheel", onReset = { set(WHEEL_KEYS.associateWith { null }, null) }, onClose = close)
     Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         WHEELS.forEach { (wheel, label) ->
@@ -158,19 +176,26 @@ fun ColumnScope.WheelsSheet(params: JSONObject, set: (Map<String, Double?>, Stri
                                 val reach = v.getDistance()
                                 return if (reach > 1f) v / reach else v
                             }
-                            var p = at(down.position)
-                            live = p
-                            setNow(mapOf("$wheel.x" to p.x.toDouble(), "$wheel.y" to p.y.toDouble()), "adjust-wheel-$wheel")
-                            while (true) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                p = at(change.position)
+                            var completed = false
+                            try {
+                                var p = at(down.position)
                                 live = p
                                 setNow(mapOf("$wheel.x" to p.x.toDouble(), "$wheel.y" to p.y.toDouble()), "adjust-wheel-$wheel")
-                                change.consume()
+                                while (true) {
+                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        completed = true
+                                        break
+                                    }
+                                    p = at(change.position)
+                                    live = p
+                                    setNow(mapOf("$wheel.x" to p.x.toDouble(), "$wheel.y" to p.y.toDouble()), "adjust-wheel-$wheel")
+                                    change.consume()
+                                }
+                            } finally {
+                                live = null
+                                if (completed) doneNow() else cancelNow()
                             }
-                            live = null
-                            doneNow()
                         }
                     },
                 ) {
@@ -193,6 +218,10 @@ fun ColumnScope.WheelsSheet(params: JSONObject, set: (Map<String, Double?>, Stri
                     onDone = {
                         master = null
                         doneNow()
+                    },
+                    onCancel = {
+                        master = null
+                        cancelNow()
                     },
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
@@ -265,7 +294,14 @@ private fun curveAt(p: List<Offset>, m: List<Float>, x: Float): Float {
  * square adds a point, a drag moves the nearest, and a point dragged out over its neighbour goes.
  */
 @Composable
-fun ColumnScope.GraphsSheet(params: JSONObject, set: (Map<String, Double?>, String?) -> Unit, done: () -> Unit, close: () -> Unit) {
+fun ColumnScope.GraphsSheet(
+    params: JSONObject,
+    set: (Map<String, Double?>, String?) -> Unit,
+    done: () -> Unit,
+    cancel: () -> Unit,
+    close: () -> Unit,
+) {
+    val cancelNow by rememberUpdatedState(cancel)
     var which by remember { mutableIntStateOf(0) }
     val (curve, tint) = CURVES[which]
     // the points being dragged, shown before the engine has them
@@ -318,27 +354,34 @@ fun ColumnScope.GraphsSheet(params: JSONObject, set: (Map<String, Double?>, Stri
                     write(shape, "adjust-curve")
                 }
                 var gone = false
-                while (index >= 0) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    val p = unit(change.position)
-                    val last = shape.size - 1
-                    val x = when (index) {
-                        0 -> 0f
-                        last -> 1f
-                        else -> p.x
+                var completed = index < 0
+                try {
+                    while (index >= 0) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            completed = true
+                            break
+                        }
+                        val p = unit(change.position)
+                        val last = shape.size - 1
+                        val x = when (index) {
+                            0 -> 0f
+                            last -> 1f
+                            else -> p.x
+                        }
+                        // a middle point carried past a neighbour is taken away
+                        gone = index in 1 until last && (x <= shape[index - 1].x || x >= shape[index + 1].x)
+                        val moved = shape.toMutableList().also { it[index] = Offset(x.coerceIn(0f, 1f), p.y) }
+                        val shown = if (gone) moved.filterIndexed { i, _ -> i != index } else moved
+                        live = shown
+                        write(shown, "adjust-curve")
+                        if (!gone) shape = moved
+                        change.consume()
                     }
-                    // a middle point carried past a neighbour is taken away
-                    gone = index in 1 until last && (x <= shape[index - 1].x || x >= shape[index + 1].x)
-                    val moved = shape.toMutableList().also { it[index] = Offset(x.coerceIn(0f, 1f), p.y) }
-                    val shown = if (gone) moved.filterIndexed { i, _ -> i != index } else moved
-                    live = shown
-                    write(shown, "adjust-curve")
-                    if (!gone) shape = moved
-                    change.consume()
+                } finally {
+                    live = null
+                    if (completed) doneNow() else cancelNow()
                 }
-                live = null
-                doneNow()
             }
         },
     ) {

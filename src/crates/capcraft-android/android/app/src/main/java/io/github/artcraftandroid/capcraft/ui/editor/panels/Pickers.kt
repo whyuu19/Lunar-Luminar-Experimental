@@ -888,15 +888,30 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
         }
         when (sheet) {
             HSL -> {
-                HslSheet(plus, { values, gesture -> setKeys(PLUS, values, gesture) }, { vm.endGesture() }) { sheet = null }
+                HslSheet(
+                    plus,
+                    { values, gesture -> setKeys(PLUS, values, gesture) },
+                    { vm.endGesture() },
+                    { vm.endGesture(cancelled = true) },
+                ) { sheet = null }
                 return@run
             }
             GRAPHS -> {
-                GraphsSheet(adjust, { values, gesture -> setKeys(ADJUST, values, gesture) }, { vm.endGesture() }) { sheet = null }
+                GraphsSheet(
+                    adjust,
+                    { values, gesture -> setKeys(ADJUST, values, gesture) },
+                    { vm.endGesture() },
+                    { vm.endGesture(cancelled = true) },
+                ) { sheet = null }
                 return@run
             }
             WHEELS -> {
-                WheelsSheet(adjust, { values, gesture -> setKeys(ADJUST, values, gesture) }, { vm.endGesture() }) { sheet = null }
+                WheelsSheet(
+                    adjust,
+                    { values, gesture -> setKeys(ADJUST, values, gesture) },
+                    { vm.endGesture() },
+                    { vm.endGesture(cancelled = true) },
+                ) { sheet = null }
                 return@run
             }
         }
