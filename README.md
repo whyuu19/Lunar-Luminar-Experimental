@@ -1144,3 +1144,20 @@ Timeline-native failure snapshots and partial track/clip evidence are now owned 
 The active panel paths for package catalogs, font metadata, auto-adjustment analysis, and effect preview no longer call core/native helpers directly. They use ViewModel/application ports and immutable presentation records. Local drawing, sound-effect, sticker, and font-file work uses coroutine dispatchers rather than engine worker dispatchers.
 
 The phase remains open for the final source audit and an explicit external-file retention/cleanup policy. Canonical Undo/Redo restores the complete native project document, but external files are intentionally not deleted on undo because redo and project reuse may still reference them. No build, test, Gradle, APK, benchmark, device check, or CI was run.
+
+
+### Phase 2 — implementation closeout (2027-01-02)
+
+<badge>Complete at source level</badge>
+
+The Phase 2 architecture and mutation migration are complete in source:
+
+- All 50 typed mutation variants have dispatcher/executor routes and use the canonical full-project transaction boundary.
+- Canonical ProjectWorkspace history owns Undo/Redo; native session history is cleared after reconciliation.
+- UI gesture IDs are generated at interaction boundaries, correlated through terminal events, and queued in callback invocation order.
+- The editor UI tree uses application/ViewModel ports and immutable presentation types; no direct core/native session types or engine dispatchers remain in the UI.
+- Compound/async mutation evidence, source-path/resource identities, and failure uncertainty are recorded.
+- Project asset writes use safe temporary-file/rename patterns or isolated temporary imports. Undo/Redo retains project files; project deletion/trash lifecycle handles eventual removal.
+- Save and cover persistence failures are surfaced rather than silently ignored.
+
+This is a source-level implementation closeout only. As requested, executable verification (build, tests, Gradle, APK, device checks, and CI) remains deferred to Phase 11.
