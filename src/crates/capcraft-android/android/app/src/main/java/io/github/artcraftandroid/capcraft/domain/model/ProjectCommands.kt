@@ -272,6 +272,10 @@ sealed interface ProjectHistoryOutcome {
 
 /** Snapshot-backed undo/redo. Restored content always receives a new, increasing revision. */
 class ProjectHistory {
+    private companion object {
+        const val MAX_HISTORY_ENTRIES = 200
+    }
+
     private data class Frame(var entry: ProjectHistoryEntry, var expectedRevision: Long)
     private val undoFrames = mutableListOf<Frame>()
     private val redoFrames = mutableListOf<Frame>()
@@ -304,6 +308,9 @@ class ProjectHistory {
             previous.expectedRevision = entry.after.revision
         } else {
             undoFrames += Frame(entry, entry.after.revision)
+            if (undoFrames.size > MAX_HISTORY_ENTRIES) {
+                undoFrames.removeAt(0)
+            }
         }
         redoFrames.clear()
     }
