@@ -250,3 +250,24 @@ This section supersedes the earlier Phase 2 audit statements that native `Mobile
 - Async terminal callbacks only notify their UI completion handlers after the canonical transaction has been published. If coordinator release drains a terminal claim while a callback is queued, that callback is suppressed rather than publishing stale UI state.
 
 These additions remain source-level changes. They do not close the remaining UI feature/presentation-port inventory or the full executor/backend separation work, and no executable verification was run. Phase 2 remains **IN PROGRESS**; all builds, tests, Gradle, APK, benchmarks, device checks, and CI remain deferred to Phase 11.
+
+
+## Follow-up — active UI port cleanup and gesture ordering (2027-01-02)
+
+The latest source pass found and removed several remaining UI-to-core read paths:
+
+- Effect/package shelves now request PackagePresentation through EditorViewModel.packages() rather than importing the core PackageInfo type and calling the native package catalog directly.
+- Font metadata now comes through EditorCoordinator.fontFaces() via the ViewModel. Compose font-file loading remains off the main thread.
+- Smart-adjustment and video-quality analysis now use the configured ThumbnailCoordinator through a ViewModel method instead of calling native still-frame helpers from panels.
+- Effect preview tiles now use PreviewCoordinator.renderMediaFrame() rather than invoking the native session frame method from the panel.
+- Voiceover package selection uses application presentation records; voiceover destination naming no longer imports the engine's file helper.
+- Drawing, sound-effect, sticker, and font file/render work no longer imports the engine's Threads dispatcher. Local work uses coroutine dispatchers; session/preview/package/font metadata stays behind application ports.
+- Transcript timestamp display is formatted in the UI module rather than importing the engine clock helper.
+
+Gesture intent ordering was tightened: begin, mutation-update, and end/cancel launches start undispatched before awaiting the shared FIFO mutex. This ensures each UI callback queues its intent in invocation order instead of relying on scheduler launch order. Direct project/resource and async operations without pointer gestures now declare ATOMIC history boundaries rather than UNMAPPED.
+
+The ViewModel's clip-transform read now honours its requested timestamp. Obsolete coordinator bookkeeping and an unused raw legacy-payload helper were removed. The diagnostic transaction journal is capped at 64 recent entries because its records can retain full project snapshots; it is not the Undo/Redo authority.
+
+A static source-marker comparison found references for all 50 declared EditorMutation variants across the dispatcher and specialized executors. This confirms route references only; it is not compilation or runtime proof.
+
+**Still open:** exact external-file/derived-asset lifecycle and rollback evidence for operations whose generated files live outside the canonical native project document; final end-to-end audit of every active feature entrypoint; and Phase 2 exit review. Phase 2 remains **IN PROGRESS**. No build, test, Gradle, APK, benchmark, device check, or CI was run; executable verification remains deferred to Phase 11.
