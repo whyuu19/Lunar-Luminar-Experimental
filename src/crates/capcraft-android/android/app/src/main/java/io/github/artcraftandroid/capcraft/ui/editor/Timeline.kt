@@ -538,7 +538,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier) {
                             3 -> {
                                 val shown = trim?.third ?: trimDelta
                                 trim = null
-                                if (shown != 0L) vm.edit { trim(handle!!.first, handle.second, shown) }
+                                if (shown != 0L) vm.trimClip(handle!!.first, handle.second, shown)
                             }
                             5 -> {
                                 val d = drag
@@ -734,7 +734,7 @@ private fun dropClip(vm: EditorViewModel, rows: List<RowView>, d: Drag, pxPerUs:
             t += c.durationUs
         }
         val from = row.clips.indexOfFirst { it.id == clip.id }
-        if (index != from) vm.edit { reorderMain(clip.id, index.toUInt()) }
+        if (index != from) vm.reorderMainClip(clip.id, index)
         return
     }
     // rows of the same kind the finger passed over
