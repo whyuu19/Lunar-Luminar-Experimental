@@ -277,6 +277,9 @@ class LegacyEditorCoordinator(
      */
     private suspend fun applyMutation(mutation: EditorMutation) {
         check(!released) { "The editor coordinator has been released." }
+        check(!asyncMutationRegistry.hasProjectPending()) {
+            "Finish or cancel the active processing task before editing the project."
+        }
         val active = legacySession ?: error("No editor session is open.")
         // The active UI still has a few direct legacy edit paths. Refresh from that same session
         // before every typed coordinator mutation so receipts never reconcile against stale UI data.
@@ -883,6 +886,10 @@ class LegacyEditorCoordinator(
             io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
         action: suspend () -> T,
     ): T = mutationDispatchMutex.withLock {
+        check(!released) { "The editor coordinator has been released." }
+        check(!asyncMutationRegistry.hasProjectPending()) {
+            "Finish or cancel the active processing task before editing project resources."
+        }
         val request = newCoordinatorMutationRequest(operationId, origin, targetIds) ?: return@withLock action()
         val active = legacySession ?: return@withLock action()
         val bridge = canonicalTimelineBridge ?: error("The active project has no canonical history workspace.")
@@ -1041,6 +1048,10 @@ class LegacyEditorCoordinator(
         operationId: String,
         targetIds: Set<String> = emptySet(),
     ): EditorMutationExecutionRequest = mutationDispatchMutex.withLock {
+        check(!released) { "The editor coordinator has been released." }
+        check(!asyncMutationRegistry.hasProjectPending()) {
+            "Another project processing task is already active."
+        }
         // Capture the request baseline only between synchronous mutations. The actual long-running
         // native operation remains asynchronous and is reconciled against the latest baseline when
         // its terminal callback arrives.
