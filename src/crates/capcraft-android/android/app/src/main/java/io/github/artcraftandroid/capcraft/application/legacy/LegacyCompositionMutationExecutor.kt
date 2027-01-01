@@ -351,23 +351,53 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.SetBackgroundImage -> withContext(Threads.commands) {
                 val background = JSONObject().put("kind", "image").put("path", mutation.sourcePath).toString()
-                if (mutation.clipId != null) active.setClipBackground(mutation.clipId, background)
-                else active.setBackground(background)
+                (if (mutation.clipId != null) active.setClipBackground(mutation.clipId, background)
+                else active.setBackground(background)).also {
+                    recordSideEffects(
+                        listOf(
+                            compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                                mutation.clipId?.let(::setOf) ?: emptySet(),
+                                if (mutation.clipId != null) "clip background image applied" else "project background image applied",
+                            ),
+                        ),
+                    )
+                }
             }
             is EditorMutation.SetCanvasSize -> withContext(Threads.commands) {
                 require(mutation.width >= 2 && mutation.height >= 2) {
                     "Canvas dimensions must be at least 2 × 2."
                 }
                 val resized = active.setCanvas(mutation.width.toUInt(), mutation.height.toUInt())
-                if (mutation.reapplyCollageLayout) {
+                (if (mutation.reapplyCollageLayout) {
                     active.collage()?.let { active.layCollage(resized, it.ids, it.layout) } ?: resized
                 } else {
                     resized
+                }).also {
+                    recordSideEffects(
+                        listOf(
+                            compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                                emptySet(),
+                                "canvas resized to ${mutation.width}x${mutation.height}",
+                            ),
+                        ),
+                    )
                 }
             }
             is EditorMutation.SetCollageLayout -> withContext(Threads.commands) {
                 val collage = active.collage() ?: error("This project has no collage layout.")
-                active.layCollage(active.view(), collage.ids, mutation.layout)
+                active.layCollage(active.view(), collage.ids, mutation.layout).also {
+                    recordSideEffects(
+                        listOf(
+                            compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                                collage.ids.toSet(),
+                                "collage layout ${mutation.layout} applied to the listed clips",
+                            ),
+                        ),
+                    )
+                }
             }
             is EditorMutation.ImportCaptions -> withContext(Threads.commands) {
                 active.importCaptions(mutation.contents)
