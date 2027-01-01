@@ -305,10 +305,10 @@ private fun ChromaSlider(
                 if (set != null) set(it) else setChroma(vm, clipId, "chroma-$key") { put(key, it.toDouble()) }
             }, {
                 held = null
-                vm.endGesture()
+                vm.endGesture("chroma-$key")
             }, Modifier.weight(1f), onStart = { vm.beginGesture("chroma-$key") }, onCancel = {
                 held = null
-                vm.endGesture(cancelled = true)
+                vm.endGesture("chroma-$key", cancelled = true)
             })
         } else {
             Canvas(Modifier.weight(1f).height(32.dp)) {
