@@ -116,6 +116,7 @@ class LegacyEditorCoordinator(
     private val timelineExecutionAdapter = LegacyTimelineExecutionAdapter()
     private val mutationExecutionBoundary = EditorMutationExecutionBoundary()
     private val playbackCoordinator = LegacyPlaybackCoordinator()
+    private val historyCoordinator = LegacyHistoryCoordinator()
 
     /** Latest typed mutation transaction; evidence completeness is carried by the transaction itself. */
     internal var lastMutationTransaction: EditorMutationTransaction? = null
@@ -923,19 +924,24 @@ class LegacyEditorCoordinator(
     private suspend fun applyHistoryStep(undo: Boolean) {
         val active = legacySession ?: return
         val result = withContext(Threads.commands) {
-            val name = if (undo) active.undoName() else active.redoName()
-            val updated = if (undo) active.undo() else active.redo()
-            name to updated
+            historyCoordinator.step(
+                undo = undo,
+                readUndoName = { active.undoName() },
+                readRedoName = { active.redoName() },
+                undoNative = { active.undo() },
+                redoNative = { active.redo() },
+            )
         }
-        legacyTimeline = result.second
-        // Native history remains authoritative. Re-snapshotting after native Undo/Redo clears the
-        // canonical shadow journal so the two independent history stacks cannot be mistaken as aligned.
-        canonicalTimelineBridge?.synchronize(result.second.toPresentation())
+        val timeline = result.timeline
+        val presentation = timeline.toPresentation()
+        legacyTimeline = timeline
+        // Native history remains authoritative; do not imply the canonical shadow journal is aligned.
+        canonicalTimelineBridge?.synchronize(presentation)
         mutableState.value = mutableState.value.copy(
-            timeline = result.second.toPresentation(),
-            canUndo = result.second.canUndo,
-            canRedo = result.second.canRedo,
-            userMessage = result.first.takeIf(String::isNotEmpty)?.let {
+            timeline = presentation,
+            canUndo = timeline.canUndo,
+            canRedo = timeline.canRedo,
+            userMessage = result.actionName.takeIf(String::isNotEmpty)?.let {
                 (if (undo) "Undo: " else "Redo: ") + it
             },
         )
