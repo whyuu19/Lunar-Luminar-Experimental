@@ -24,13 +24,13 @@ internal class LegacyTimelineMutationCoordinator(
         canonicalBridge: LegacyTimelineCommandBridge?,
     ): Execution {
         val result = executionAdapter.execute(session, before, mutation)
-        val reconciled = canonicalBridge?.reconcile(result) == true
-        if (!reconciled) {
-            canonicalBridge?.synchronize(result.timeline.toPresentation())
-        }
+        // The bridge validates receipt freshness and explicit lineage, but full native-project
+        // capture and canonical history dispatch happen once in LegacyEditorCoordinator after the
+        // command has completed. Avoid adding an incomplete timeline-only history entry here.
+        val accepted = canonicalBridge?.accepts(result) == true
         return Execution(
             timeline = result.timeline,
-            acceptedReceipt = result.takeIf { reconciled },
+            acceptedReceipt = result.takeIf { accepted },
         )
     }
 }
