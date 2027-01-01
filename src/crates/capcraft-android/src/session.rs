@@ -508,6 +508,34 @@ impl MobileSession {
         Self::view_of(&self.lock())
     }
 
+    /// The complete native project model, including unplaced assets and empty tracks.
+    ///
+    /// The app keeps this opaque document alongside its typed ProjectSnapshot so a canonical
+    /// history entry can restore every native field without reconstructing it from the timeline UI.
+    pub fn project_json(&self) -> Result<String, MobileError> {
+        let state = self.lock();
+        serde_json::to_string(state.session.project())
+            .map_err(|error| MobileError::Failed(format!("could not snapshot project: {error}")))
+    }
+
+    /// Restores a complete native project from the application's canonical history snapshot.
+    ///
+    /// Native history is reset intentionally; the application-owned ProjectWorkspace supplies
+    /// Undo/Redo from this point so two independent history stacks cannot diverge.
+    pub fn restore_project_json(&self, project_json: String) -> Result<TimelineView, MobileError> {
+        let project: concat_project::model::Project = serde_json::from_str(&project_json)
+            .map_err(|error| MobileError::Failed(format!("canonical project snapshot is invalid: {error}")))?;
+        if project.timelines.is_empty() {
+            return Err(MobileError::Failed("canonical project snapshot has no timeline".to_owned()));
+        }
+        let mut state = self.lock();
+        state.session.replace_project(project);
+        state.names = crate::history::Names::new(&state.session);
+        state.flat = None;
+        state.scrubbed.clear();
+        Ok(Self::changed(&mut state, None))
+    }
+
     /// Applies one engine command given as JSON. With `gesture` named, the
     /// commands sent under the same name (a slider being dragged) fold into
     /// one undo step until [`MobileSession::end_gesture`].
