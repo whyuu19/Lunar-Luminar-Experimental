@@ -47,6 +47,32 @@ data class EditorWorkspaceState(
 )
 
 /**
+ * JSON-compatible immutable values used by command contracts. Platform JSON types stay in adapters.
+ */
+sealed interface EditorValue {
+    data class ObjectValue(val fields: Map<String, EditorValue>) : EditorValue
+    data class ArrayValue(val items: List<EditorValue>) : EditorValue
+    data class StringValue(val value: String) : EditorValue
+    data class NumberValue(val value: Double) : EditorValue
+    data class BooleanValue(val value: Boolean) : EditorValue
+    data object NullValue : EditorValue
+}
+
+/** Typed editor mutations accepted by the application coordinator. */
+sealed interface EditorMutation {
+    data class UpdateClipProperties(
+        val clipId: String,
+        val properties: EditorValue.ObjectValue,
+        val gestureId: String? = null,
+    ) : EditorMutation
+
+    data class SetTrackMuted(val trackId: String, val muted: Boolean) : EditorMutation
+    data class ReattachAudio(val clipId: String) : EditorMutation
+    data class SetClipRotation(val clipId: String, val rotationDegrees: Double) : EditorMutation
+    data class SetTimelineExtra(val key: String, val value: EditorValue?) : EditorMutation
+}
+
+/**
  * UI intents are deliberately semantic rather than backend JSON. Feature phases will extend this
  * sealed hierarchy with typed operations as the canonical command model is implemented.
  */
@@ -59,4 +85,6 @@ sealed interface EditorIntent {
     data class SelectClip(val clipId: String?) : EditorIntent
     data object Save : EditorIntent
     data object PlaybackTick : EditorIntent
+    data class ApplyMutation(val mutation: EditorMutation) : EditorIntent
+    data object EndGesture : EditorIntent
 }

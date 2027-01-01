@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Transitional application adapter for the previous editor session.
@@ -85,11 +87,70 @@ class LegacyEditorCoordinator(
                 publishPlaying(false)
             }
             EditorIntent.PlaybackTick -> refreshPlaybackClock()
+            is EditorIntent.ApplyMutation -> applyMutation(intent.mutation)
+            EditorIntent.EndGesture -> withContext(Threads.commands) {
+                legacySession?.endGesture() ?: error("No editor session is open.")
+            }
             EditorIntent.Undo -> applyHistoryStep(undo = true)
             EditorIntent.Redo -> applyHistoryStep(undo = false)
             is EditorIntent.SelectClip -> publishSelection(intent.clipId)
             EditorIntent.Save -> save()
         }
+    }
+
+    /** Applies typed application mutations through the temporary legacy backend adapter. */
+    private suspend fun applyMutation(mutation: EditorMutation) {
+        val payload = when (mutation) {
+            is EditorMutation.UpdateClipProperties -> JSONObject()
+                .put("op", "updateClip")
+                .put("clipId", mutation.clipId)
+                .put("patch", mutation.properties.toJsonObject())
+            is EditorMutation.SetTrackMuted -> JSONObject()
+                .put("op", "setTrackFlag")
+                .put("trackId", mutation.trackId)
+                .put("flag", "muted")
+                .put("value", mutation.muted)
+            is EditorMutation.ReattachAudio -> JSONObject()
+                .put("op", "reattachAudio")
+                .put("clipId", mutation.clipId)
+            is EditorMutation.SetClipRotation -> JSONObject()
+                .put("op", "setClipTransform")
+                .put("clipId", mutation.clipId)
+                .put("rotation", mutation.rotationDegrees)
+            is EditorMutation.SetTimelineExtra -> JSONObject()
+                .put("op", "setTimelineExtra")
+                .put("key", mutation.key)
+                .put("value", mutation.value?.toJsonValue() ?: JSONObject.NULL)
+        }
+
+        val active = legacySession ?: error("No editor session is open.")
+        val gestureId = (mutation as? EditorMutation.UpdateClipProperties)?.gestureId
+        val updated = withContext(Threads.commands) {
+            active.apply(payload.toString(), gestureId)
+        }
+        legacyTimeline = updated
+        mutableState.value = mutableState.value.copy(
+            timeline = updated.toPresentation(),
+            canUndo = updated.canUndo,
+            canRedo = updated.canRedo,
+            userMessage = null,
+        )
+    }
+
+    private fun EditorValue.ObjectValue.toJsonObject(): JSONObject =
+        JSONObject().also { result ->
+            fields.forEach { (key, value) -> result.put(key, value.toJsonValue()) }
+        }
+
+    private fun EditorValue.toJsonValue(): Any = when (this) {
+        is EditorValue.ObjectValue -> toJsonObject()
+        is EditorValue.ArrayValue -> JSONArray().also { result ->
+            items.forEach { result.put(it.toJsonValue()) }
+        }
+        is EditorValue.StringValue -> value
+        is EditorValue.NumberValue -> value
+        is EditorValue.BooleanValue -> value
+        EditorValue.NullValue -> JSONObject.NULL
     }
 
     private suspend fun applyHistoryStep(undo: Boolean) {

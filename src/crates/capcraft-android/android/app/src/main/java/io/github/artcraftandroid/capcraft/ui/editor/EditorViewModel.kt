@@ -27,6 +27,8 @@ import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKin
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
+import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
@@ -722,20 +724,55 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** A GIF's pictures per second. */
     var gifFps by mutableStateOf(10)
 
-    /** Applies one engine command; with [gesture] named, moves under it fold into one undo step. */
+    /** Temporary raw-command bridge for panels not yet migrated to typed EditorMutation values. */
     fun command(json: JSONObject, gesture: String? = null) {
         edit { apply(json.toString(), gesture) }
     }
 
-    /** Ends a slider drag: the next move is a new undo step. */
+    /** Ends a slider drag through the application coordinator. */
     fun endGesture() {
-        val s = session ?: return
-        viewModelScope.launch(Threads.commands) { runCatching { s.endGesture() } }
+        viewModelScope.launch {
+            runCatching { editorCoordinator.dispatch(EditorIntent.EndGesture) }
+                .onFailure { fail(it) }
+        }
     }
 
-    /** Changes clip properties: [patch] holds the engine's field names (volume, opacity, flipH...). */
+    /** Routes clip-property changes through the typed application mutation boundary. */
     fun patch(clipId: String, patch: JSONObject, gesture: String? = null) {
-        command(JSONObject().put("op", "updateClip").put("clipId", clipId).put("patch", patch), gesture)
+        dispatchMutation(
+            EditorMutation.UpdateClipProperties(
+                clipId = clipId,
+                properties = patch.toEditorObjectValue(),
+                gestureId = gesture,
+            ),
+        )
+    }
+
+    private fun dispatchMutation(mutation: EditorMutation) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.dispatch(EditorIntent.ApplyMutation(mutation)) }
+                .onSuccess {
+                    timeline = editorCoordinator.legacyTimeline
+                    scheduleSave()
+                }
+                .onFailure { fail(it) }
+        }
+    }
+
+    private fun JSONObject.toEditorObjectValue(): EditorValue.ObjectValue =
+        EditorValue.ObjectValue(keys().asSequence().associateWith { key -> get(key).toEditorValue() })
+
+    private fun JSONArray.toEditorArrayValue(): EditorValue.ArrayValue =
+        EditorValue.ArrayValue((0 until length()).map { get(it).toEditorValue() })
+
+    private fun Any?.toEditorValue(): EditorValue = when (this) {
+        null, JSONObject.NULL -> EditorValue.NullValue
+        is JSONObject -> toEditorObjectValue()
+        is JSONArray -> toEditorArrayValue()
+        is String -> EditorValue.StringValue(this)
+        is Number -> EditorValue.NumberValue(toDouble())
+        is Boolean -> EditorValue.BooleanValue(this)
+        else -> EditorValue.StringValue(toString())
     }
 
     private var beatsRead: Pair<ULong?, Map<String, List<Double>>> = null to emptyMap()
@@ -786,7 +823,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val all = JSONObject()
         beats.forEach { (id, list) -> if (id != mediaId) all.put(id, org.json.JSONArray(list)) }
         if (!marks.isNullOrEmpty()) all.put(mediaId, org.json.JSONArray(marks.sorted()))
-        command(JSONObject().put("op", "setTimelineExtra").put("key", BEATS).put("value", if (all.length() == 0) JSONObject.NULL else all))
+        dispatchMutation(EditorMutation.SetTimelineExtra(BEATS, if (all.length() == 0) null else all.toEditorObjectValue()))
     }
 
     /** Puts the sound package [id] on [clip]'s sound, or takes it off, saying which. */
@@ -814,9 +851,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     fun toggleMainSound() {
         val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
-        command(
-            JSONObject().put("op", "setTrackFlag").put("trackId", main.trackId).put("flag", "muted").put("value", !main.muted),
-        )
+        dispatchMutation(EditorMutation.SetTrackMuted(main.trackId, !main.muted))
         message = if (main.muted) "Clip audio on" else "Clip audio muted"
     }
 
@@ -833,7 +868,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Takes [clip]'s extracted sound back into it, the sound's track clip gone. */
-    fun recoverAudio(clip: ClipView) = command(JSONObject().put("op", "reattachAudio").put("clipId", clip.id))
+    fun recoverAudio(clip: ClipView) {
+        dispatchMutation(EditorMutation.ReattachAudio(clip.id))
+    }
 
     /** The project's linkage note: the main clips whose followers stay put. */
     private fun linkageNote(): JSONObject =
@@ -854,7 +891,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         for (i in 0 until ids.length()) ids.optString(i).let { if (it == clip.id) had = true else next.put(it) }
         if (!had) next.put(clip.id)
         if (next.length() == 0) note.remove("unlinked") else note.put("unlinked", next)
-        command(JSONObject().put("op", "setTimelineExtra").put("key", LINKAGE_EXTRA).put("value", if (note.length() == 0) JSONObject.NULL else note))
+        dispatchMutation(EditorMutation.SetTimelineExtra(LINKAGE_EXTRA, if (note.length() == 0) null else note.toEditorObjectValue()))
         message = if (had) "Linked to this clip" else "Unlinked from this clip"
     }
 
@@ -869,7 +906,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val now = clipJson(clip.id)?.optDouble("rotation", 0.0) ?: 0.0
         var next = now + 90.0
         if (next > 180.0) next -= 360.0
-        command(JSONObject().put("op", "setClipTransform").put("clipId", clip.id).put("rotation", next))
+        dispatchMutation(EditorMutation.SetClipRotation(clip.id, next))
     }
 
     fun replace(clip: ClipView, uri: Uri) {

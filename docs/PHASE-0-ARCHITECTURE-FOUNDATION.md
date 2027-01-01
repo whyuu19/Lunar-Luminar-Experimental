@@ -237,3 +237,21 @@ The ViewModel still borrows `legacySession` for feature editing methods that hav
 - The ViewModel no longer calls `MobileSession.open`, playback clock/control functions (`play`, `pause`, `seek`, `positionUs`, `isPlaying`, `clearPlayback`), history methods, or session destruction directly.
 - No UI layout, panel composition, timeline geometry, playback cadence, or preview request behavior was intentionally changed.
 - This migration has not been built or executed. Build, tests, device verification, benchmarks, and CI remain deferred to Phase 11.
+
+
+## 14. Typed editor mutation boundary (incremental migration)
+
+The editor application contract now defines backend-neutral `EditorValue` and `EditorMutation` types. The first migrated mutation group covers:
+
+- `UpdateClipProperties` with immutable nested values and optional gesture grouping.
+- `SetTrackMuted` for track audio state.
+- `ReattachAudio` for restoring extracted audio.
+- `SetClipRotation` for clip transform rotation.
+- `SetTimelineExtra` for metadata such as beat marks and linkage notes.
+- `EndGesture` for closing an undo grouping at the end of a user drag.
+
+`EditorIntent.ApplyMutation` and `EditorIntent.EndGesture` route these operations through `EditorCoordinator`. The transitional adapter alone translates typed values into the previous backend's JSON command shape. The ViewModel no longer constructs backend operation payloads for the migrated operations.
+
+The public `command(JSONObject)` remains an explicitly temporary bridge for panels whose command vocabulary has not yet been migrated. Import/media/feature operations also still use transitional session access. Phase 0 remains In Progress.
+
+Source review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
