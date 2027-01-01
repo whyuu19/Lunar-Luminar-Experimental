@@ -351,6 +351,18 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    fun cutTranscriptRange(startUs: Long, endUs: Long) {
+        dispatchMutation(EditorMutation.CutTimelineRange(startUs, endUs))
+    }
+
+    fun removeTranscriptPauses(minimumSilenceUs: Long, lines: List<TranscriptLineData>) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.removeTranscriptPauses(minimumSilenceUs, lines) }
+                .onSuccess { transcript = it }
+                .onFailure(::fail)
+        }
+    }
+
     fun currentCollage(): io.github.artcraftandroid.capcraft.application.editor.CollagePresentation? =
         editorCoordinator.readCollage()
 
@@ -1401,7 +1413,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     var recording by mutableStateOf(false)
 
     /** The transcript heard for this project, kept while it is open; null until one is made. */
-    var transcript: List<io.github.artcraftandroid.capcraft.core.TranscriptLine>? by mutableStateOf(null)
+    var transcript: List<TranscriptLineData>? by mutableStateOf(null)
 
     /** Silences the timeline's sound through the application media control port. */
     fun setMuted(muted: Boolean) {
