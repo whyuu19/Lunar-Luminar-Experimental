@@ -471,9 +471,22 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
                     setStrength(v.toDouble())
                 }
             },
+            onStart = {
+                vm.beginGesture(
+                    when (which) {
+                        "noise" -> "quality-noise"
+                        "hd" -> "quality-sharpen"
+                        else -> "quality-strength"
+                    },
+                )
+            },
             onDone = {
                 held = null
                 vm.endGesture()
+            },
+            onCancel = {
+                held = null
+                vm.endGesture(cancelled = true)
             },
         )
     }

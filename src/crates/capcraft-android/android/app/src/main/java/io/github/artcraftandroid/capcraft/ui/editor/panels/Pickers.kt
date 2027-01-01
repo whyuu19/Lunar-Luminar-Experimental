@@ -383,6 +383,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
                         vm.patch(clip.id, JSONObject().put("videoEffects", chain), gesture = "strength")
                     }
                 },
+                onStart = { vm.beginGesture("strength") },
                 onDone = { vm.endGesture() },
                     onCancel = { vm.endGesture(cancelled = true) },
             )
@@ -455,6 +456,7 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
                         held = snapped.toFloat()
                         setKnob(vm, clipId, p.id, knob.key, snapped, "effect-${knob.key}")
                     },
+                    onStart = { vm.beginGesture("effect-${knob.key}") },
                     onDone = {
                         held = null
                         vm.endGesture()
@@ -891,6 +893,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                 HslSheet(
                     plus,
                     { values, gesture -> setKeys(PLUS, values, gesture) },
+                    { vm.beginGesture(it) },
                     { vm.endGesture() },
                     { vm.endGesture(cancelled = true) },
                 ) { sheet = null }
@@ -900,6 +903,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                 GraphsSheet(
                     adjust,
                     { values, gesture -> setKeys(ADJUST, values, gesture) },
+                    { vm.beginGesture(it) },
                     { vm.endGesture() },
                     { vm.endGesture(cancelled = true) },
                 ) { sheet = null }
@@ -909,6 +913,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                 WheelsSheet(
                     adjust,
                     { values, gesture -> setKeys(ADJUST, values, gesture) },
+                    { vm.beginGesture(it) },
                     { vm.endGesture() },
                     { vm.endGesture(cancelled = true) },
                 ) { sheet = null }
@@ -930,6 +935,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                         strength = v
                         putFound(base, v, "adjust-smart")
                     },
+                    onStart = { vm.beginGesture("adjust-smart") },
                     onDone = { vm.endGesture() },
                     onCancel = { vm.endGesture(cancelled = true) },
                     modifier = narrow,
@@ -945,6 +951,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                     value = if (abs(v - knob.default) < (knob.max - knob.min) * 0.02f) knob.default else v
                     setKeys(knob.pkg, mapOf(knob.key to value.toDouble()), "adjust-${knob.key}")
                 },
+                onStart = { vm.beginGesture("adjust-${knob.key}") },
                 onDone = { vm.endGesture() },
                     onCancel = { vm.endGesture(cancelled = true) },
                 modifier = narrow,

@@ -306,7 +306,7 @@ private fun ChromaSlider(
             }, {
                 held = null
                 vm.endGesture()
-            }, Modifier.weight(1f), onCancel = {
+            }, Modifier.weight(1f), onStart = { vm.beginGesture("chroma-$key") }, onCancel = {
                 held = null
                 vm.endGesture(cancelled = true)
             })

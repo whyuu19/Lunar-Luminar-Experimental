@@ -123,6 +123,7 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
                             held = snapped.toFloat()
                             setKnob(vm, clip.id, p.id, knob.key, snapped, "effect-${knob.key}")
                         },
+                        onStart = { vm.beginGesture("effect-${knob.key}") },
                         onDone = {
                             held = null
                             vm.endGesture()

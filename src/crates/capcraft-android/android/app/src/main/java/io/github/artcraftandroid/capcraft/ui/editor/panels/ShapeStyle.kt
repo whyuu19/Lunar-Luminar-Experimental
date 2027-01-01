@@ -86,6 +86,7 @@ fun ShapeStylePanel(vm: EditorViewModel) {
                         thickness = v
                         change("shape-outline") { put("strokeWidth", v / 100.0 * MAX_OUTLINE) }
                     },
+                    onStart = { vm.beginGesture("shape-outline") },
                     onDone = {
                         thickness = null
                         vm.endGesture()

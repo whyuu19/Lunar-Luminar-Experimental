@@ -79,10 +79,12 @@ val HSL_KEYS = HSL_BANDS.flatMap { (band, _) -> listOf("${band}_hue", "${band}_s
 fun ColumnScope.HslSheet(
     params: JSONObject,
     set: (Map<String, Double?>, String?) -> Unit,
+    begin: (String) -> Unit,
     done: () -> Unit,
     cancel: () -> Unit,
     close: () -> Unit,
 ) {
+    val beginNow by rememberUpdatedState(begin)
     val cancelNow by rememberUpdatedState(cancel)
     var band by remember { mutableIntStateOf(0) }
     val (key, hue) = HSL_BANDS[band]
@@ -116,6 +118,7 @@ fun ColumnScope.HslSheet(
                         held = v
                         set(mapOf("${key}_$part" to v.roundToInt().toDouble()), "adjust-hsl-$key-$part")
                     },
+                    onStart = { beginNow("adjust-hsl-$key-$part") },
                     onDone = {
                         held = null
                         done()
@@ -150,11 +153,13 @@ private val DISC = (0..12).map { i -> Color.hsv(((i * 30f) + 90f) % 360f, 0.85f,
 fun ColumnScope.WheelsSheet(
     params: JSONObject,
     set: (Map<String, Double?>, String?) -> Unit,
+    begin: (String) -> Unit,
     done: () -> Unit,
     cancel: () -> Unit,
     close: () -> Unit,
 ) {
     val setNow by rememberUpdatedState(set)
+    val beginNow by rememberUpdatedState(begin)
     val doneNow by rememberUpdatedState(done)
     val cancelNow by rememberUpdatedState(cancel)
     SheetHead("Color wheel", onReset = { set(WHEEL_KEYS.associateWith { null }, null) }, onClose = close)
@@ -178,6 +183,7 @@ fun ColumnScope.WheelsSheet(
                             }
                             var completed = false
                             try {
+                                beginNow("adjust-wheel-$wheel")
                                 var p = at(down.position)
                                 live = p
                                 setNow(mapOf("$wheel.x" to p.x.toDouble(), "$wheel.y" to p.y.toDouble()), "adjust-wheel-$wheel")
@@ -215,6 +221,7 @@ fun ColumnScope.WheelsSheet(
                         master = v
                         setNow(mapOf("$wheel.m" to v.toDouble()), "adjust-wheel-$wheel-m")
                     },
+                    onStart = { beginNow("adjust-wheel-$wheel-m") },
                     onDone = {
                         master = null
                         doneNow()
@@ -297,10 +304,12 @@ private fun curveAt(p: List<Offset>, m: List<Float>, x: Float): Float {
 fun ColumnScope.GraphsSheet(
     params: JSONObject,
     set: (Map<String, Double?>, String?) -> Unit,
+    begin: (String) -> Unit,
     done: () -> Unit,
     cancel: () -> Unit,
     close: () -> Unit,
 ) {
+    val beginNow by rememberUpdatedState(begin)
     val cancelNow by rememberUpdatedState(cancel)
     var which by remember { mutableIntStateOf(0) }
     val (curve, tint) = CURVES[which]
@@ -352,8 +361,11 @@ fun ColumnScope.GraphsSheet(
                         shape.add(at)
                         shape = shape.sortedBy { it.x }.toMutableList()
                         index = shape.indexOf(at)
+                        beginNow("adjust-curve")
                         live = shape.toList()
                         write(shape, "adjust-curve")
+                    } else if (index >= 0) {
+                        beginNow("adjust-curve")
                     }
                     var gone = false
                     completed = index < 0
