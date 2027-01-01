@@ -57,22 +57,28 @@ internal class LegacyTimelineCommandBridge(
     }
 
     /** Stable project identity and mirror revision for application transaction metadata. */
+    @get:Synchronized
     internal val projectId: ProjectId
         get() = workspace.snapshot.id
 
+    @get:Synchronized
     internal val snapshot: ProjectSnapshot
         get() = workspace.snapshot
 
+    @get:Synchronized
     internal val canonicalRevision: Long
         get() = workspace.snapshot.revision
 
+    @get:Synchronized
     internal val canUndo: Boolean
         get() = workspace.canUndo
 
+    @get:Synchronized
     internal val canRedo: Boolean
         get() = workspace.canRedo
 
     /** Full native document state is retained inside the canonical snapshot for lossless restore. */
+    @Synchronized
     fun currentNativeProjectJson(): String? =
         (workspace.snapshot.properties[NATIVE_PROJECT_JSON_PROPERTY] as? ProjectValue.StringValue)?.value
 
@@ -80,6 +86,7 @@ internal class LegacyTimelineCommandBridge(
      * Re-baselines the canonical workspace after a legacy-side change that bypassed a mutation
      * transaction. This deliberately clears history rather than retaining entries against stale state.
      */
+    @Synchronized
     fun synchronize(presentation: TimelinePresentation, nativeProjectJson: String) {
         // A normal typed mutation already reconciled its own receipt. Replacing an identical
         // projection and identical full native state would only advance a synthetic revision.
@@ -110,6 +117,7 @@ internal class LegacyTimelineCommandBridge(
      * The typed snapshot is useful to domain queries; the opaque native payload preserves all
      * media, fonts, tracks, clip effects, backgrounds and other fields not projected into the UI.
      */
+    @Synchronized
     fun recordNativeMutation(
         presentation: TimelinePresentation,
         nativeProjectJson: String,
@@ -148,6 +156,7 @@ internal class LegacyTimelineCommandBridge(
     }
 
     /** Restores a canonical snapshot and returns its complete native payload. */
+    @Synchronized
     fun undoNativeProjectJson(): String? {
         val outcome = workspace.undo()
         val restored = (outcome as? ProjectHistoryOutcome.Restored)?.snapshot ?: return null
@@ -155,6 +164,7 @@ internal class LegacyTimelineCommandBridge(
     }
 
     /** Restores the next canonical history snapshot and returns its complete native payload. */
+    @Synchronized
     fun redoNativeProjectJson(): String? {
         val outcome = workspace.redo()
         val restored = (outcome as? ProjectHistoryOutcome.Restored)?.snapshot ?: return null
@@ -162,6 +172,7 @@ internal class LegacyTimelineCommandBridge(
     }
 
     /** Aligns the UI read projection after native restoration without touching canonical history. */
+    @Synchronized
     fun acceptRestoredPresentation(presentation: TimelinePresentation) {
         sourcePresentation = presentation
         timebase = TimelineTimebase(
@@ -174,6 +185,7 @@ internal class LegacyTimelineCommandBridge(
      * mirror identity set and its reported ID delta matches the actual before/after snapshots.
      * This validates receipt freshness and bookkeeping; it deliberately does not infer lineage.
      */
+    @Synchronized
     fun accepts(result: LegacyTimelineExecutionAdapter.Result): Boolean {
         val currentIds = sourcePresentation.rows.asSequence()
             .flatMap { it.clips.asSequence() }
