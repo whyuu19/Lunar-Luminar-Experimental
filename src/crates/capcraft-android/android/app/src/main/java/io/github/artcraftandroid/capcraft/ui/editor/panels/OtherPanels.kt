@@ -550,28 +550,18 @@ private fun AnimGlyph(
 @Composable
 fun BackgroundPanel(vm: EditorViewModel, tab: Int) {
     var current by remember { mutableStateOf<JSONObject?>(null) }
-    val s = vm.session
     val main = vm.timeline?.rows?.firstOrNull { it.kind == io.github.artcraftandroid.capcraft.core.RowKind.MAIN }
     val target = vm.selectedClip?.takeIf { c -> main?.clips?.any { it.id == c.id } == true }
         ?: main?.clips?.firstOrNull { vm.playhead >= it.startUs && vm.playhead < it.startUs + it.durationUs }
         ?: main?.clips?.lastOrNull()
     val targetId = target?.id
     androidx.compose.runtime.LaunchedEffect(vm.timeline?.revision, targetId) {
-        current = s?.let { session ->
-            kotlinx.coroutines.withContext(io.github.artcraftandroid.capcraft.engine.Threads.commands) {
-                runCatching {
-                    (if (targetId != null) session.clipBackground(targetId) else session.background()).takeIf { it.isNotBlank() }?.let { JSONObject(it) }
-                }.getOrNull()
-            }
-        }
+        current = vm.readBackgroundJson(targetId)?.let(::JSONObject)
     }
     // on the clip, none being a choice of its own; the whole project when there is no clip yet
-    fun set(json: JSONObject?) = vm.edit {
-        if (targetId != null) setClipBackground(targetId, (json ?: JSONObject().put("kind", "none")).toString()) else setBackground(json?.toString() ?: "")
-    }
+    fun set(json: JSONObject?) = vm.setBackgroundJson(targetId, json?.toString())
     fun applyToAll() {
-        val chosen = current
-        vm.edit { setBackground(chosen?.toString() ?: "") }
+        vm.setProjectBackgroundJson(current?.toString())
         vm.message = "Applied to all"
     }
     val kind = current?.optString("kind")
