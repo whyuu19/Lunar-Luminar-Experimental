@@ -49,17 +49,24 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
     private fun normalizeMove(mutation: EditorMutation.MoveClip): EditorMutation {
         val located = TimelineQueries.findClip(workspace.snapshot, ClipId(mutation.clipId))
             ?: return mutation
-        // Cross-track moves need a two-track atomic command; leave those to the compatibility
-        // adapter until that domain command is introduced rather than pretending they are atomic.
-        if (located.track.id != TrackId(mutation.trackId)) return mutation
+        val destinationTrackId = TrackId(mutation.trackId)
         val start = timebase.microsecondsToFrame(mutation.startMicroseconds.coerceAtLeast(0L))
-        val result = editor.moveClip(
-            trackId = located.track.id,
-            clipId = located.clip.id,
-            newStart = start,
-            overlapPolicy = TimelineOverlapPolicy.ALLOW,
-        ).requireApplied()
-        val normalized = result.snapshot.tracks.first { it.id == located.track.id }
+        val result = if (located.track.id == destinationTrackId) {
+            editor.moveClip(
+                trackId = located.track.id,
+                clipId = located.clip.id,
+                newStart = start,
+                overlapPolicy = TimelineOverlapPolicy.ALLOW,
+            ).requireApplied()
+        } else {
+            editor.moveClipToTrack(
+                sourceTrackId = located.track.id,
+                destinationTrackId = destinationTrackId,
+                clipId = located.clip.id,
+                newStart = start,
+            ).requireApplied()
+        }
+        val normalized = result.snapshot.tracks.first { it.id == destinationTrackId }
             .clips.first { it.id == located.clip.id }
         return mutation.copy(startMicroseconds = timebase.frameToMicroseconds(normalized.timelineStart))
     }
