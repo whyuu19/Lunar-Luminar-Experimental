@@ -611,7 +611,7 @@ class LegacyEditorCoordinator(
         val request = newCoordinatorMutationRequest(operationId, origin, targetIds) ?: return action()
         return mutationExecutionBoundary.execute(
             request = request,
-            onTransaction = { lastMutationTransaction = it },
+            onTransaction = ::recordMutationTransaction,
         ) {
             val value = action()
             EditorMutationExecutionCompletion(
@@ -662,7 +662,7 @@ class LegacyEditorCoordinator(
     private val asyncMutationLifecycle = LegacyAsyncMutationLifecycle(
         registry = asyncMutationRegistry,
         boundary = mutationExecutionBoundary,
-        onTransaction = { lastMutationTransaction = it },
+        onTransaction = ::recordMutationTransaction,
     )
 
     private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) =
@@ -1176,7 +1176,7 @@ class LegacyEditorCoordinator(
             origin = MutationOrigin.SYSTEM,
         )
         if (request != null && asyncMutationRegistry.register(request)) {
-            mutationExecutionBoundary.begin(request) { lastMutationTransaction = it }
+            mutationExecutionBoundary.begin(request, ::recordMutationTransaction)
         }
         try {
             withContext(Threads.commands) {
@@ -1465,7 +1465,7 @@ class LegacyEditorCoordinator(
             mutationExecutionBoundary.fail(
                 request = request,
                 reason = "The editor coordinator was released before a terminal native callback; final side effects are unknown.",
-                onTransaction = { lastMutationTransaction = it },
+                onTransaction = ::recordMutationTransaction,
             )
         }
         // Saving after close could recreate a project that close intentionally deleted.
