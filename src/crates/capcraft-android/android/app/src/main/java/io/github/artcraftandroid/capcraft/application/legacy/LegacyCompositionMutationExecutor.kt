@@ -416,7 +416,15 @@ internal class LegacyCompositionMutationExecutor {
                             details = mapOf("step" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("collage overlay clip created")),
                         )
                     }
-                    active.layCollage(view, clipIds, 0).also {
+                    active.layCollage(view, clipIds, 0).also { resultView ->
+                        val createdTrackIds = resultView.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        if (createdTrackIds.isNotEmpty()) {
+                            knownEffects += compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
+                                createdTrackIds,
+                                "new collage track identities created",
+                            )
+                        }
                         knownEffects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
                             kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
                             status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
@@ -583,8 +591,18 @@ internal class LegacyCompositionMutationExecutor {
                 val beforeTimeline = active.view()
                 try {
                     active.extractAudio(mutation.clipId).also { view ->
+                        val createdTrackIds = view.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
                         val detachedClipId = view.createdId.takeIf(String::isNotBlank)
                         val effects = buildList {
+                            if (createdTrackIds.isNotEmpty()) {
+                                add(
+                                    compoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
+                                        createdTrackIds,
+                                        "new audio lane identities created for the extracted sound",
+                                    ),
+                                )
+                            }
                             add(
                                 compoundEffect(
                                     io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
