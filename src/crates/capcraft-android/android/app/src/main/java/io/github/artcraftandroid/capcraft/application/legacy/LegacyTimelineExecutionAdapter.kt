@@ -18,6 +18,18 @@ import kotlinx.coroutines.withContext
 internal class LegacyTimelineExecutionAdapter {
     enum class Operation { SPLIT, DUPLICATE, TRIM, MOVE, DELETE }
 
+    enum class LineageKind { SPLIT, DUPLICATE }
+
+    /**
+     * Explicit backend-declared identity relationship. Result IDs are identities returned by
+     * the backend for the logical output(s), never inferred from set differences.
+     */
+    data class ClipLineage(
+        val kind: LineageKind,
+        val sourceClipId: String,
+        val resultClipIds: Set<String>,
+    )
+
     data class Result(
         val operation: Operation,
         val mutation: EditorMutation,
@@ -25,6 +37,8 @@ internal class LegacyTimelineExecutionAdapter {
         val timeline: TimelineView,
         val createdClipIds: Set<String>,
         val removedClipIds: Set<String>,
+        /** Empty until the native backend exposes explicit parent/result identity metadata. */
+        val lineage: List<ClipLineage> = emptyList(),
     )
 
     suspend fun execute(
