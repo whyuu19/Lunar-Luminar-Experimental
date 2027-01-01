@@ -206,6 +206,20 @@ impl Session {
         self.editor.project()
     }
 
+    /// Installs a complete project state supplied by the application history owner.
+    ///
+    /// Native undo/redo is reset by Editor::replace_project; the caller's canonical project
+    /// workspace is responsible for subsequent history steps.
+    pub fn replace_project(&mut self, project: Project) {
+        let video = project.active().video;
+        self.editor.replace_project(project);
+        self.settings.width = video.width;
+        self.settings.height = video.height;
+        self.settings.rate_num = video.rate_num;
+        self.settings.rate_den = video.rate_den;
+        self.settings.canvas = video.canvas;
+    }
+
     /// Whether there is something to undo.
     pub fn can_undo(&self) -> bool {
         self.editor.can_undo()
