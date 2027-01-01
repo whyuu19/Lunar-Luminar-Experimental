@@ -827,16 +827,17 @@ class LegacyEditorCoordinator(
     }
 
     private fun speechMutationListener(
-        request: EditorMutationExecutionRequest,
+        request: EditorMutationExecutionRequest?,
         callbacks: EditorProcessingCallbacks,
     ): SpeechListener = object : SpeechListener {
         override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
         override fun onDone(result: TimelineView?) {
-            completeAsyncMutation(request, result)
+            if (request != null) completeAsyncMutation(request, result)
+            else result?.let(::publishLegacyTimeline)
             callbacks.onCompleted()
         }
         override fun onFailed(message: String) {
-            failAsyncMutation(request, message)
+            request?.let { failAsyncMutation(it, message) }
             callbacks.onFailed(message)
         }
     }
@@ -1347,15 +1348,28 @@ class LegacyEditorCoordinator(
         family: String,
         callbacks: EditorProcessingCallbacks,
     ) {
-        withContext(Threads.commands) {
-            downloadSpeechModel(modelId, family, object : SpeechListener {
-                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-                override fun onDone(result: TimelineView?) {
-                    result?.let(::publishLegacyTimeline)
-                    callbacks.onCompleted()
-                }
-                override fun onFailed(message: String) = callbacks.onFailed(message)
-            })
+        // Model downloads are application-wide resources, not project edits. When an editor is
+        // active, retain SYSTEM-origin observability without treating the model as a project asset.
+        val request = newCoordinatorMutationRequest(
+            operationId = "editor.system.downloadSpeechModel",
+            origin = MutationOrigin.SYSTEM,
+        )
+        if (request != null) {
+            activeAsyncMutationRequests[request.transactionId] = request
+            mutationExecutionBoundary.begin(request) { lastMutationTransaction = it }
+        }
+        try {
+            withContext(Threads.commands) {
+                downloadSpeechModel(modelId, family, speechMutationListener(request, callbacks))
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            request?.let { cancelAsyncMutation(it, cancelled.message) }
+            throw cancelled
+        } catch (failure: Exception) {
+            request?.let {
+                failAsyncMutation(it, failure.message ?: "Speech model download failed before completion.")
+            }
+            throw failure
         }
     }
 
