@@ -1012,3 +1012,20 @@ On successful dispatch, the transaction records a timeline-projection evidence o
 On failure or cancellation, the original exception/cancellation is rethrown. The boundary records unavailable post-state evidence, unknown possible side effects, and a conservative partial/cancelled outcome; it does not claim rollback.
 
 **Scope limit:** this first vertical slice covers the sealed `EditorMutation` dispatcher only. Direct `EditorCoordinator` operations such as mute/linkage, project resource imports, and asynchronous processing callbacks that publish timeline changes remain outside this boundary and are the next integration surface. Native `MobileSession` remains the sole user-facing Undo/Redo authority. No UI changed, and no build/test/CI/device/APK verification was run; all verification remains deferred until Phase 11.
+
+
+### Phase 2 — direct coordinator and asynchronous mutation coverage
+
+The application mutation boundary now also covers the project-scoped coordinator methods that sit outside the sealed `EditorMutation` dispatcher:
+
+- Synchronous coordinator operations: track mute/linkage settings while a project session is active, media URI import into the project directory, look import/removal while a project session is active, font import, and transcript-pause removal.
+- Callback-driven processing operations: smooth slow motion, flicker removal, auto reframe, stabilization, background removal, auto captions, auto lyrics, text speech generation, clip text-to-speech, spoken captions, smart-stroke processing, body effects, voice isolation, motion blur, enhancement, object tracking, and camera tracking.
+- Cancellation methods now correlate with their operation IDs and close the corresponding pending transaction as `Cancelled` after the native cancellation call succeeds.
+
+The boundary now has an explicit asynchronous lifecycle: `InProgress` at dispatch, then `Applied`, `PartiallyApplied`, or `Cancelled` when a terminal callback or cancellation result is observed. Callback results publish only to the project/session that created the transaction. A callback received after cancellation is recorded as `PartiallyApplied` and its timeline is still published when the same session remains active, since native cancellation does not prove that already-running work was rolled back. A stale callback from a released or replaced session is ignored. Pending work at coordinator release is recorded as uncertain/partial rather than falsely marked cancelled.
+
+Evidence remains deliberately conservative. Coordinator resource operations record an unavailable full-project snapshot plus a typed side-effect kind. Processing callbacks record a timeline projection only when a timeline is actually returned; clip/asset identity deltas and the complete set of native processing side effects remain unavailable. A resource/catalog operation invoked without an active editor session retains its existing behavior but cannot be assigned a project identity by this project-scoped boundary.
+
+Read-only operations such as transcription, beat detection, and catalog queries are not represented as project mutations. Global speech-model downloads, save/close persistence lifecycle, and resource operations executed outside an active project session remain separate application/resource lifecycle work rather than canonical edit-history entries.
+
+**Still blocked:** native gesture correlation remains `UNMAPPED`; complete asset/track/property deltas and native packing/linkage side effects are not yet delivered; there is no verified rollback receipt for partial native work. Native `MobileSession` remains the sole Undo/Redo authority. UI unchanged. No build/test/CI/APK/device verification was run; all verification remains deferred until Phase 11.
