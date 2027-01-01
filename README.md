@@ -1071,3 +1071,8 @@ Static source re-reads confirmed that the active `EditorScreen` no longer refere
 `BasicPanel` now delegates transform changes and reset to `EditorViewModel.setTransformProperty()` and `resetClipTransform()`. Keyframe-vs-static behavior, normalized key position, batch reset payload, and gesture-group forwarding live in the ViewModel instead of the Compose panel. This removes BasicPanel's direct `vm.command(JSONObject(...))` mutation construction.
 
 The actions still execute through the ViewModel's legacy `command/apply` bridge. They are not yet dispatched through the active `EditorCoordinator` or covered by the coordinator transaction boundary. No build, tests, Gradle tasks, APK run, benchmark, device check, or CI was run; executable verification remains deferred to Phase 11.
+### Phase 2 — Speed panel semantic actions (2027-01-01)
+
+`PanelHost` now calls `EditorViewModel.setClipSpeed()` and `setClipSpeedCurve()` instead of constructing the native `setClipSpeed` / `setClipSpeedCurve` JSON payloads in the composable. The speed slider keeps its existing native gesture key, and curve presets pass immutable point pairs (or `null` to clear) to the ViewModel.
+
+These are still transitional ViewModel methods that call the legacy apply path. They are not yet dispatched through the active `EditorCoordinator` transaction boundary. Phase 2 remains open; no build, test, Gradle, APK, benchmark, device check, or CI was run.
