@@ -198,6 +198,7 @@ data class MutationSideEffect(
 }
 
 sealed interface MutationOutcome {
+    data object InProgress : MutationOutcome
     data object Applied : MutationOutcome
     data class Rejected(val reason: String) : MutationOutcome {
         init { require(reason.isNotBlank()) }
