@@ -122,6 +122,11 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             if (lineage.sourceClipId !in beforeIds || lineage.resultClipIds.isEmpty()) return@all false
             if (!seenSources.add(lineage.sourceClipId)) return@all false
             if (!lineage.resultClipIds.all { it in afterIds }) return@all false
+            if (lineage.resultClipIds.any { it !in result.createdClipIds && it != lineage.sourceClipId }) return@all false
+            if (result.backendCreatedClipId == null ||
+                result.backendCreatedClipId !in lineage.resultClipIds ||
+                result.backendCreatedClipId !in result.createdClipIds
+            ) return@all false
             when (lineage.kind) {
                 LegacyTimelineExecutionAdapter.LineageKind.SPLIT ->
                     result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT &&
