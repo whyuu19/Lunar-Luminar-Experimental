@@ -430,20 +430,7 @@ class LegacyEditorCoordinator(
             val successSideEffects = when {
                 lastCompositionMutationSideEffects.isNotEmpty() -> lastCompositionMutationSideEffects
                 acceptedReceipt != null -> acceptedReceipt.toAppliedSideEffects()
-                else -> listOf(
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
-                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
-                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
-                        affectedIds = (
-                            identityDelta.createdClips + identityDelta.removedClips + identityDelta.modifiedClips
-                        ).map { it.value }.toSet(),
-                        details = mapOf(
-                            "nativeSnapshot" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
-                                "The complete native project state was captured after successful mutation execution.",
-                            ),
-                        ),
-                    ),
-                )
+                else -> mutation.legacyAppliedSideEffects(identityDelta)
             }
             EditorMutationExecutionCompletion(
                 value = Unit,
