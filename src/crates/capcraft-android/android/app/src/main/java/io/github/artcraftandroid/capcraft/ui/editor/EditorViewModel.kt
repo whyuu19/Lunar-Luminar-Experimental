@@ -960,6 +960,19 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.SplitClips(listOf(clipId), atMicroseconds))
     }
 
+    fun moveClip(clipId: String, trackId: String, startMicroseconds: Long) {
+        if (clipId.isBlank() || startMicroseconds < 0L) return
+        dispatchMutation(EditorMutation.MoveClip(clipId, trackId, startMicroseconds))
+    }
+
+    fun setLastingText(clipId: String) {
+        if (clipId.isNotBlank()) dispatchMutation(EditorMutation.SetLastingText(clipId))
+    }
+
+    fun autoSplitText(clipId: String) {
+        if (clipId.isNotBlank()) dispatchMutation(EditorMutation.AutoSplitText(clipId))
+    }
+
     /** Trims the leading or trailing edge by the supplied timeline delta. */
     fun trimClip(clipId: String, leadingEdge: Boolean, deltaMicroseconds: Long) {
         if (clipId.isBlank() || deltaMicroseconds == 0L) return
