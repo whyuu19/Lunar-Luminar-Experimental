@@ -167,6 +167,8 @@ class LegacyEditorCoordinator(
     /** Executes typed application operations through the temporary legacy backend adapter. */
     private suspend fun applyMutation(mutation: EditorMutation) {
         val active = legacySession ?: error("No editor session is open.")
+        // A receipt belongs only to the mutation currently being dispatched.
+        lastTimelineExecutionResult = null
         // Timeline gestures pass through the frame-accurate domain engine before the transitional
         // adapter forwards the normalized command to the existing media/session backend.
         val normalizedMutation = canonicalTimelineBridge?.normalize(mutation) ?: mutation
@@ -468,7 +470,11 @@ class LegacyEditorCoordinator(
             }
         }
         legacyTimeline = updated
-        canonicalTimelineBridge?.synchronize(updated.toPresentation())
+        // Accepted timeline receipts have already updated the canonical mirror atomically.
+        // Other legacy mutations still require a full resnapshot and intentionally clear shadow history.
+        if (lastTimelineExecutionResult == null) {
+            canonicalTimelineBridge?.synchronize(updated.toPresentation())
+        }
         mutableState.value = mutableState.value.copy(
             timeline = updated.toPresentation(),
             canUndo = updated.canUndo,
