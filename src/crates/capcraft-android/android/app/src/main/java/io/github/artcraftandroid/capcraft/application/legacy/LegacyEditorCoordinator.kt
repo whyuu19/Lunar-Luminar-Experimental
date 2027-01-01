@@ -348,7 +348,10 @@ class LegacyEditorCoordinator(
                             presentation = partialPresentation,
                             nativeProjectJson = partialProjectJson,
                             historyGroupId = null,
-                        ) ?: bridge.snapshot
+                        ) ?: run {
+                            bridge.synchronize(partialPresentation, partialProjectJson)
+                            bridge.snapshot
+                        }
                         active.clearNativeHistory()
                         legacyTimeline = partialTimeline
                         mutableState.value = mutableState.value.copy(
