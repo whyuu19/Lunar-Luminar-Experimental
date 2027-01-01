@@ -72,7 +72,7 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
     var job by remember { mutableStateOf<Job>(Job.Idle) }
     var refresh by remember { mutableIntStateOf(0) }
     // captions made before, which new ones replace unless this is unticked
-    val existing = remember(vm.timeline?.revision) { runCatching { vm.session?.captionCount()?.toInt() }.getOrNull() ?: 0 }
+    val existing = remember(vm.timeline?.revision) { runCatching { vm.readCaptionCount() }.getOrNull() ?: 0 }
     var replace by remember { mutableStateOf(true) }
     // with no title to read, the words are typed here (text to audio)
     var words by remember { mutableStateOf("") }
