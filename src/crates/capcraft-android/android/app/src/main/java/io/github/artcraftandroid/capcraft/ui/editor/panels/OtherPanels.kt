@@ -51,12 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import io.github.artcraftandroid.capcraft.ui.Glyph
-import io.github.artcraftandroid.capcraft.core.PackageInfo
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
+import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineClock
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import java.io.File
@@ -680,10 +680,10 @@ fun VoiceoverPanel(vm: EditorViewModel) {
     var file by remember { mutableStateOf<File?>(null) }
     var startedAt by remember { mutableLongStateOf(0L) }
     var enhance by remember { mutableStateOf(false) }
-    var voice by remember { mutableStateOf<PackageInfo?>(null) }
+    var voice by remember { mutableStateOf<PackagePresentation?>(null) }
     var choosingVoice by remember { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
-    val voices = rememberPackages("audio").filter { it.id !in CLEANER_IDS }
+    val voices = rememberPackages(vm, "audio").filter { it.id !in CLEANER_IDS }
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }

@@ -47,10 +47,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.PackageInfo
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
-import io.github.artcraftandroid.capcraft.core.packages
 import kotlinx.coroutines.Dispatchers
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
@@ -68,9 +67,9 @@ import org.json.JSONObject
 
 /** The engine's packages of [kind], loaded once. */
 @Composable
-fun rememberPackages(kind: String): List<PackageInfo> {
+fun rememberPackages(vm: EditorViewModel, kind: String): List<PackagePresentation> {
     val list by produceState(PackageCache.get(kind) ?: emptyList(), kind, PackageCache.version.intValue) {
-        value = PackageCache.get(kind) ?: withContext(Dispatchers.IO) { packages(kind) }.also { PackageCache.put(kind, it) }
+        value = PackageCache.get(kind) ?: withContext(Dispatchers.IO) { vm.packages(kind) }.also { PackageCache.put(kind, it) }
     }
     return list
 }
@@ -150,7 +149,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     var searching by remember { mutableStateOf(false) }
     val query = if (kind == "filter") ownQuery else outerQuery
     // the colour-correction packages belong to Adjust, not to the filter shelf
-    val all = rememberPackages(kind).filter {
+    val all = rememberPackages(vm, kind).filter {
         when (kind) {
             // the colour-correction packages belong to Adjust, not to the filter shelf
             "filter" -> it.id != "concat.adjust" && it.category != "Adjust"
@@ -178,7 +177,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
         category == 0 -> all
         else -> all.filter { it.category == categories.getOrNull(category) }
     }
-    val clip = vm.selectedClip
+    val clip = vm.selectedClipPresentation
     val layerSelected = clip?.kind == "layer"
     val onClip = target == Panel.Target.Clip && clip != null && !layerSelected
     val ids = remember(all) { all.map { it.id }.toSet() }
@@ -774,7 +773,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
             } else {
                 0L
             }
-            val all = withContext(Threads.thumbnails) {
+            val all = withContext(Dispatchers.IO) {
                 runCatching { vm.previewCoordinator.renderMediaFrame(at, c.mediaId, 160, 160)?.let(::autoAdjustments) }.getOrNull()
             }
             reading = false

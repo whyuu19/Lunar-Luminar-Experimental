@@ -17,6 +17,7 @@ import io.github.artcraftandroid.capcraft.application.editor.presentation.Timeli
 import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceServices
+import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
@@ -182,6 +183,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
 
     suspend fun fontFaces(): List<FontFacePresentation> = editorCoordinator.fontFaces()
+
+    suspend fun packages(kind: String): List<PackagePresentation> = editorCoordinator.packages(kind)
 
     fun cancelSmoothSlowMotion() {
         viewModelScope.launch { runCatching { editorCoordinator.cancelSmoothSlowMotion() }.onFailure { fail(it) } }

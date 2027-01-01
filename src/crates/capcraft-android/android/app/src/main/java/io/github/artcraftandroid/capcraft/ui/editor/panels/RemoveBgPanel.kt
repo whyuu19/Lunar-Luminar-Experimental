@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
@@ -84,7 +85,7 @@ internal fun clipShape(vm: EditorViewModel, clip: TimelineClipPresentation): Flo
  * its width and height: back through the clip's place on the frame ([b]), its straightening and
  * its crop ([shape], from [clipShape]). Null off the clip.
  */
-internal fun sourcePoint(b: PreviewOverlayBoxPresentation, shape: FloatArray, clip: ClipView, p: Offset, w: Float, h: Float): Offset? {
+internal fun sourcePoint(b: PreviewOverlayBoxPresentation, shape: FloatArray, clip: TimelineClipPresentation, p: Offset, w: Float, h: Float): Offset? {
     val cx = (b.cx * w).toFloat()
     val cy = (b.cy * h).toFloat()
     val a = Math.toRadians(-b.rotation).toFloat()
@@ -248,8 +249,8 @@ private fun setFeather(vm: EditorViewModel, clipId: String, amount: Double, gest
  */
 @Composable
 fun ChromaPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
-    val chroma: JSONObject? = remember(clip.json) {
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val chroma: JSONObject? = remember(vm.timeline?.revision) {
         vm.clipJson(clip.id)?.optJSONArray("videoEffects")?.let { chain ->
             (0 until chain.length()).map { chain.getJSONObject(it) }.firstOrNull { it.optString("id") == CHROMA }
         }
@@ -329,7 +330,7 @@ private fun ChromaSlider(
  */
 @Composable
 fun ChromaSurface(vm: EditorViewModel, modifier: Modifier) {
-    val clip = vm.selectedClip ?: return
+    val clip = vm.selectedClipPresentation ?: return
     val at = ChromaPick.at ?: return
     val playhead = vm.playhead
     val box by produceState<PreviewOverlayBoxPresentation?>(null, vm.hasSession, vm.timeline?.revision, playhead, clip.id) {

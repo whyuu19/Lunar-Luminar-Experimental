@@ -762,7 +762,7 @@ private fun WordArtTab(vm: EditorViewModel, clipId: String?, style: JSONObject, 
         return
     }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val faces = rememberFontFaces().toMap()
+    val faces = rememberFontFaces(vm).toMap()
     var kind by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf<String?>(null) }
     var keptTab by remember { mutableStateOf(false) }

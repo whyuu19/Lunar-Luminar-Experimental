@@ -11,6 +11,8 @@ import io.github.artcraftandroid.capcraft.core.setMuted as legacySetMuted
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.FontFacePresentation
+import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
+import io.github.artcraftandroid.capcraft.application.editor.PackageParameterPresentation
 import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
@@ -43,6 +45,7 @@ import io.github.artcraftandroid.capcraft.core.cancelStabilize as legacyCancelSt
 import io.github.artcraftandroid.capcraft.core.cancelSmoothSlowMotion as legacyCancelSmoothSlowMotion
 import io.github.artcraftandroid.capcraft.core.cancelDeflicker as legacyCancelDeflicker
 import io.github.artcraftandroid.capcraft.core.fontFaces as legacyFontFaces
+import io.github.artcraftandroid.capcraft.core.packages as legacyPackages
 import io.github.artcraftandroid.capcraft.core.detectBeats as legacyDetectBeats
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.clearPlayback
@@ -646,6 +649,27 @@ class LegacyEditorCoordinator(
 
     override suspend fun fontFaces(): List<FontFacePresentation> = withContext(Threads.thumbnails) {
         legacyFontFaces().map { face -> FontFacePresentation(face.family, face.path) }
+    }
+
+    override suspend fun packages(kind: String): List<PackagePresentation> = withContext(Threads.thumbnails) {
+        legacyPackages(kind).map { item ->
+            PackagePresentation(
+                id = item.id,
+                name = item.name,
+                category = item.category,
+                intensity = item.intensity,
+                params = item.params.map { parameter ->
+                    PackageParameterPresentation(
+                        key = parameter.key,
+                        label = parameter.label,
+                        min = parameter.min,
+                        max = parameter.max,
+                        step = parameter.step,
+                        default = parameter.default,
+                    )
+                },
+            )
+        }
     }
 
     override suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
