@@ -58,7 +58,10 @@ All successful timeline mutations are applied through `ProjectWorkspace.dispatch
 
 - This phase introduces no Android, Compose, coroutine, media decoder, renderer, or native pointer dependencies into the timeline domain.
 - Source-time mapping currently uses 1× frame correspondence; speed curves, reverse playback, and variable-frame-rate source indexing belong to later feature/media phases.
-- Timeline editing APIs are available for the application command coordinator. Wiring each preserved timeline gesture/action to the new workspace and publishing its presentation result remains an application integration item; no UI layout or visible design was changed in this phase.
+- Preserved Move, Trim, Split, Duplicate, and Delete intents now enter `LegacyTimelineCommandBridge`. It reconstructs a temporary canonical frame workspace from the immutable timeline presentation and routes those intents through `TimelineEditor` before the compatibility adapter forwards them to the active legacy session.
+- Move and trim values are normalized back to the selected rational frame grid. Split, duplicate, and delete are checked against the domain timeline model before the existing backend performs the media/session mutation.
+- The existing adapter then publishes the refreshed immutable `TimelinePresentation` to Compose. No UI layout or visible design was changed.
+- **Remaining boundary:** the legacy session still performs the physical/native mutation and owns the UI-facing undo/redo history. The temporary bridge is not yet the persistent canonical workspace. Cross-track moves also remain on the compatibility path because the domain needs an atomic two-track transfer command.
 - Durable project storage remains Phase 9.
 - Executable verification remains Phase 11.
 
@@ -72,7 +75,8 @@ All successful timeline mutations are applied through `ProjectWorkspace.dispatch
 | Insert/move/trim/split/delete/duplicate | Implemented |
 | Snapping and overlap policies | Implemented |
 | Atomic canonical mutations | Implemented |
-| Undo/redo ownership | Reuses ProjectWorkspace / ProjectHistory |
+| Domain undo/redo support | Reuses ProjectWorkspace / ProjectHistory |
+| UI undo/redo ownership | Legacy adapter pending canonical backend migration |
 | UI intent routing and visible presentation refresh | Implemented through compatibility bridge |
 | Canonical workspace as physical mutation/history owner | Open; legacy backend remains active |
 | Atomic cross-track transfer | Open; two-track domain command required |

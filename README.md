@@ -720,7 +720,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 |---|---|---|
 | 0 | Architecture foundation and legacy decoupling | **Complete** — app-owned presentation/ports, UI legacy dependency scan clean (57 Kotlin files), session/catalog/media/preview/export adapters isolated, and close/release/cancellation ownership documented |
 | 1 | Project Core | **Complete** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, workspace aggregate, engine command adapter, project factory, and atomic document-store repository contract; durable platform storage remains Phase 9 |
-| 2 | Timeline Engine | Core source complete; UI/application binding open |
+| 2 | Timeline Engine | Core + UI compatibility bridge; canonical backend/history open |
 | 3 | Media Engine | Planned |
 | 4 | Animation Engine | Planned |
 | 5 | 2D Compositing Engine | Planned |
