@@ -43,11 +43,17 @@ object Media {
 
     /** Saves a project's cover picture (a JPEG beside its document). */
     fun saveCover(projectPath: String, bitmap: Bitmap) {
-        runCatching {
-            val file = File(projectPath, "cover.jpg")
-            val tmp = File(projectPath, "cover.jpg.tmp")
-            FileOutputStream(tmp).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-            tmp.renameTo(file)
+        val file = File(projectPath, "cover.jpg")
+        val temporary = File(projectPath, "cover.jpg.tmp")
+        try {
+            FileOutputStream(temporary).use {
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it)) {
+                    "Could not encode the project cover."
+                }
+            }
+            check(temporary.renameTo(file)) { "Could not save the project cover." }
+        } finally {
+            temporary.delete()
         }
     }
 
