@@ -37,7 +37,9 @@ internal class LegacyTimelineExecutionAdapter {
         val timeline: TimelineView,
         val createdClipIds: Set<String>,
         val removedClipIds: Set<String>,
-        /** Empty until the native backend exposes explicit parent/result identity metadata. */
+        /** UniFFI TimelineView.createdId: explicit ID minted by the native command, when any. */
+        val backendCreatedClipId: String?,
+        /** Relationships grounded in the backend's explicit createdId contract. */
         val lineage: List<ClipLineage> = emptyList(),
     )
 
@@ -77,6 +79,29 @@ internal class LegacyTimelineExecutionAdapter {
 
         val afterIds = updated.rows.asSequence().flatMap { it.clips.asSequence() }
             .map { it.id }.toSet()
+        val createdId = updated.createdId.takeIf { it.isNotBlank() }
+        val lineage = when {
+            operation == Operation.DUPLICATE &&
+                mutation is EditorMutation.DuplicateClip &&
+                createdId != null &&
+                createdId in afterIds &&
+                mutation.clipId in beforeIds &&
+                mutation.clipId in afterIds ->
+                listOf(ClipLineage(LineageKind.DUPLICATE, mutation.clipId, setOf(createdId)))
+            operation == Operation.SPLIT &&
+                mutation is EditorMutation.SplitClips &&
+                mutation.clipIds.size == 1 &&
+                createdId != null &&
+                createdId in afterIds &&
+                mutation.clipIds.single() in beforeIds &&
+                mutation.clipIds.single() in afterIds ->
+                listOf(ClipLineage(
+                    LineageKind.SPLIT,
+                    mutation.clipIds.single(),
+                    setOf(mutation.clipIds.single(), createdId),
+                ))
+            else -> emptyList()
+        }
         Result(
             operation = operation,
             mutation = mutation,
@@ -84,6 +109,8 @@ internal class LegacyTimelineExecutionAdapter {
             timeline = updated,
             createdClipIds = afterIds - beforeIds,
             removedClipIds = beforeIds - afterIds,
+            backendCreatedClipId = createdId,
+            lineage = lineage,
         )
     }
 }
