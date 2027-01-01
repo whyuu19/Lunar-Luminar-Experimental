@@ -132,8 +132,11 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                     result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT &&
                         result.mutation is EditorMutation.SplitClips &&
                         lineage.sourceClipId in result.mutation.clipIds &&
-                        lineage.resultClipIds.size >= 2 &&
-                        lineage.resultClipIds.any { it in result.createdClipIds }
+                        lineage.resultClipIds.size == 2 &&
+                        result.removedClipIds.isEmpty() &&
+                        result.backendCreatedClipId != null &&
+                        result.createdClipIds == setOf(result.backendCreatedClipId) &&
+                        lineage.resultClipIds == setOf(lineage.sourceClipId, result.backendCreatedClipId)
                 LegacyTimelineExecutionAdapter.LineageKind.DUPLICATE ->
                     result.operation == LegacyTimelineExecutionAdapter.Operation.DUPLICATE &&
                         result.mutation is EditorMutation.DuplicateClip &&
