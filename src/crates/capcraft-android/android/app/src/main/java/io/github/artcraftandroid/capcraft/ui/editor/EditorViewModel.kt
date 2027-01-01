@@ -13,8 +13,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.capcraft.CapCraftApplication
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
-import io.github.artcraftandroid.capcraft.application.editor.ClipTransformPresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorTimelineReadCoordinator
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
 import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.MobileSession
@@ -142,10 +142,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     val hasOpenSession: Boolean
         get() = session != null
 
+    suspend fun readPreviewOverlayBoxes(
+        atMicroseconds: Long,
+    ): List<PreviewOverlayBoxPresentation> = timelineReadCoordinator.clipTransformsAt(atMicroseconds)
+
     suspend fun readClipTransform(
         clipId: String,
         atMicroseconds: Long,
-    ): ClipTransformPresentation? = timelineReadCoordinator.clipTransformAt(clipId, atMicroseconds)
+    ): PreviewOverlayBoxPresentation? = timelineReadCoordinator.clipTransformAt(clipId, atMicroseconds)
 
     suspend fun renderPreviewFrame(
         atMicroseconds: Long,
