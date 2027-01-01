@@ -622,15 +622,10 @@ class LegacyEditorCoordinator(
             )
         }
         legacyTimeline = updated
-        // Accepted timeline receipts have already updated the canonical mirror atomically.
-        // Other legacy mutations still require a full resnapshot and intentionally clear shadow history.
-        if (lastTimelineExecutionResult == null) {
-            canonicalTimelineBridge?.synchronize(updated.toPresentation())
-        }
+        // Canonical full-project history is recorded once by applyMutation after this executor
+        // returns. Do not create a second timeline-only entry or reset the canonical journal here.
         mutableState.value = mutableState.value.copy(
             timeline = updated.toPresentation(),
-            canUndo = updated.canUndo,
-            canRedo = updated.canRedo,
             userMessage = null,
         )
     }
@@ -787,9 +782,14 @@ class LegacyEditorCoordinator(
         targetIds: Set<String> = emptySet(),
     ): EditorMutationExecutionRequest? {
         val active = legacySession ?: return null
-        val before = legacyTimeline ?: withContext(Threads.commands) { active.view() }
-        val bridge = canonicalTimelineBridge
-            ?: LegacyTimelineCommandBridge(before.toPresentation()).also { canonicalTimelineBridge = it }
+        val (before, nativeProjectJson) = withContext(Threads.commands) {
+            active.view() to active.projectJson()
+        }
+        val bridge = canonicalTimelineBridge?.also {
+            it.synchronize(before.toPresentation(), nativeProjectJson)
+        } ?: LegacyTimelineCommandBridge(before.toPresentation(), nativeProjectJson).also {
+            canonicalTimelineBridge = it
+        }
         return EditorMutationExecutionRequest(
             transactionId = UUID.randomUUID().toString(),
             projectId = bridge.projectId,
@@ -950,8 +950,19 @@ class LegacyEditorCoordinator(
             canonicalTimelineBridge = null
             lastTimelineExecutionResult = null
         }
-        else if (canonicalTimelineBridge == null) canonicalTimelineBridge = LegacyTimelineCommandBridge(value.toPresentation())
-        else canonicalTimelineBridge?.synchronize(value.toPresentation())
+        else {
+            val active = legacySession
+            val nativeProjectJson = active?.let { session ->
+                runCatching { session.projectJson() }.getOrNull()
+            }
+            if (nativeProjectJson != null) {
+                if (canonicalTimelineBridge == null) {
+                    canonicalTimelineBridge = LegacyTimelineCommandBridge(value.toPresentation(), nativeProjectJson)
+                } else {
+                    canonicalTimelineBridge?.synchronize(value.toPresentation(), nativeProjectJson)
+                }
+            }
+        }
         mutableState.value = mutableState.value.copy(
             timeline = value?.toPresentation(),
             canUndo = value?.canUndo ?: false,
