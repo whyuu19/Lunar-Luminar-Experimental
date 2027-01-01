@@ -73,7 +73,9 @@ All successful timeline mutations are applied through `ProjectWorkspace.dispatch
 | Snapping and overlap policies | Implemented |
 | Atomic canonical mutations | Implemented |
 | Undo/redo ownership | Reuses ProjectWorkspace / ProjectHistory |
-| Application/UI action binding and visible state publication | Open integration item |
+| UI intent routing and visible presentation refresh | Implemented through compatibility bridge |
+| Canonical workspace as physical mutation/history owner | Open; legacy backend remains active |
+| Atomic cross-track transfer | Open; two-track domain command required |
 | Build/test/CI/device verification | Deferred to Phase 11 |
 
-No build, test, Gradle task, APK, benchmark, or CI workflow was executed. Completion here refers only to source implementation; application/UI binding and executable validation are not claimed.
+No build, test, Gradle task, APK, benchmark, or CI workflow was executed. The compatibility bridge is source-integrated but not a full backend replacement; canonical undo/redo ownership, cross-track atomic transfer, and executable validation remain open.

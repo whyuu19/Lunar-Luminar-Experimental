@@ -159,25 +159,30 @@ class LegacyEditorCoordinator(
     /** Executes typed application operations through the temporary legacy backend adapter. */
     private suspend fun applyMutation(mutation: EditorMutation) {
         val active = legacySession ?: error("No editor session is open.")
-        val updated = when (mutation) {
+        // Timeline gestures pass through the frame-accurate domain engine before the transitional
+        // adapter forwards the normalized command to the existing media/session backend.
+        val normalizedMutation = legacyTimeline?.let { timeline ->
+            LegacyTimelineCommandBridge(timeline.toPresentation()).normalize(mutation)
+        } ?: mutation
+        val updated = when (normalizedMutation) {
             is EditorMutation.UpdateClipProperties -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "updateClip")
-                    .put("clipId", mutation.clipId)
-                    .put("patch", mutation.properties.toJsonObject()),
-                mutation.gestureId,
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("patch", normalizedMutation.properties.toJsonObject()),
+                normalizedMutation.gestureId,
             )
             is EditorMutation.SetTrackMuted -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "setTrackFlag")
-                    .put("trackId", mutation.trackId)
+                    .put("trackId", normalizedMutation.trackId)
                     .put("flag", "muted")
-                    .put("value", mutation.muted),
+                    .put("value", normalizedMutation.muted),
             )
             is EditorMutation.UpdateClipPropertiesBatch -> withContext(Threads.commands) {
-                require(mutation.updates.isNotEmpty()) { "At least one clip update is required." }
+                require(normalizedMutation.updates.isNotEmpty()) { "At least one clip update is required." }
                 val batch = JSONArray()
-                mutation.updates.forEach { update ->
+                normalizedMutation.updates.forEach { update ->
                     batch.put(JSONObject().put("op", "updateClip")
                         .put("clipId", update.clipId)
                         .put("patch", update.properties.toJsonObject()))
@@ -185,41 +190,41 @@ class LegacyEditorCoordinator(
                 active.applyBatch(batch.toString())
             }
             is EditorMutation.SplitClips -> withContext(Threads.commands) {
-                require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to split." }
-                active.split(mutation.clipIds, mutation.atMicroseconds)
+                require(normalizedMutation.clipIds.isNotEmpty()) { "Choose at least one clip to split." }
+                active.split(normalizedMutation.clipIds, normalizedMutation.atMicroseconds)
             }
             is EditorMutation.DuplicateClip -> withContext(Threads.commands) {
-                active.duplicate(mutation.clipId)
+                active.duplicate(normalizedMutation.clipId)
             }
             is EditorMutation.TrimClip -> withContext(Threads.commands) {
-                active.trim(mutation.clipId, mutation.leadingEdge, mutation.deltaMicroseconds)
+                active.trim(normalizedMutation.clipId, normalizedMutation.leadingEdge, normalizedMutation.deltaMicroseconds)
             }
             is EditorMutation.ReorderMainClip -> withContext(Threads.commands) {
-                require(mutation.targetIndex >= 0) { "The target main-track position is invalid." }
-                active.reorderMain(mutation.clipId, mutation.targetIndex.toUInt())
+                require(normalizedMutation.targetIndex >= 0) { "The target main-track position is invalid." }
+                active.reorderMain(normalizedMutation.clipId, normalizedMutation.targetIndex.toUInt())
             }
             is EditorMutation.MoveClip -> withContext(Threads.commands) {
-                active.moveClip(mutation.clipId, mutation.trackId, mutation.startMicroseconds)
+                active.moveClip(normalizedMutation.clipId, normalizedMutation.trackId, normalizedMutation.startMicroseconds)
             }
             is EditorMutation.ArrangeClip -> withContext(Threads.commands) {
-                active.arrange(mutation.clipId, mutation.targetClipId, mutation.above)
+                active.arrange(normalizedMutation.clipId, normalizedMutation.targetClipId, normalizedMutation.above)
             }
             is EditorMutation.SetLayerReach -> withContext(Threads.commands) {
-                active.setReach(mutation.clipId, mutation.everyVideo)
+                active.setReach(normalizedMutation.clipId, normalizedMutation.everyVideo)
             }
             is EditorMutation.ToggleClipKeyframe -> withContext(Threads.commands) {
-                active.toggleKeyframe(mutation.clipId, mutation.atMicroseconds)
+                active.toggleKeyframe(normalizedMutation.clipId, normalizedMutation.atMicroseconds)
             }
             is EditorMutation.SetLastingText -> withContext(Threads.commands) {
-                active.lastingText(mutation.clipId)
+                active.lastingText(normalizedMutation.clipId)
             }
             is EditorMutation.AutoSplitText -> withContext(Threads.commands) {
-                active.autoSplitText(mutation.clipId)
+                active.autoSplitText(normalizedMutation.clipId)
             }
             is EditorMutation.SetClipKeyframes -> withContext(Threads.commands) {
-                require(mutation.updates.isNotEmpty()) { "At least one keyframe update is required." }
+                require(normalizedMutation.updates.isNotEmpty()) { "At least one keyframe update is required." }
                 val batch = JSONArray()
-                mutation.updates.forEach { update ->
+                normalizedMutation.updates.forEach { update ->
                     val command = JSONObject().put("op", "setClipKey")
                         .put("clipId", update.clipId)
                         .put("property", update.property)
@@ -228,28 +233,28 @@ class LegacyEditorCoordinator(
                     update.ease?.let { command.put("ease", JSONArray(it)) }
                     batch.put(command)
                 }
-                active.apply(batch.toString(), mutation.gestureId)
+                active.apply(batch.toString(), normalizedMutation.gestureId)
             }
             is EditorMutation.SetClipSpeed -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "setClipSpeed")
-                    .put("clipId", mutation.clipId)
-                    .put("speed", mutation.speed),
-                mutation.gestureId,
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("speed", normalizedMutation.speed),
+                normalizedMutation.gestureId,
             )
             is EditorMutation.SetClipSpeedCurve -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "setClipSpeedCurve")
-                    .put("clipId", mutation.clipId)
-                    .put("curve", mutation.curve.toJsonValue()),
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("curve", normalizedMutation.curve.toJsonValue()),
             )
             is EditorMutation.ApplyClipAnimation -> withContext(Threads.commands) {
                 val batch = JSONArray()
-                mutation.clearKeyProperties.forEach { property ->
+                normalizedMutation.clearKeyProperties.forEach { property ->
                     batch.put(JSONObject().put("op", "clearClipKeys")
-                        .put("clipId", mutation.clipId).put("property", property))
+                        .put("clipId", normalizedMutation.clipId).put("property", property))
                 }
-                mutation.keyframes.forEach { update ->
+                normalizedMutation.keyframes.forEach { update ->
                     val command = JSONObject().put("op", "setClipKey")
                         .put("clipId", update.clipId)
                         .put("property", update.property)
@@ -258,103 +263,103 @@ class LegacyEditorCoordinator(
                     update.ease?.let { command.put("ease", JSONArray(it)) }
                     batch.put(command)
                 }
-                mutation.clipProperties?.let { properties ->
+                normalizedMutation.clipProperties?.let { properties ->
                     batch.put(JSONObject().put("op", "updateClip")
-                        .put("clipId", mutation.clipId)
+                        .put("clipId", normalizedMutation.clipId)
                         .put("patch", properties.toJsonObject()))
                 }
                 batch.put(JSONObject().put("op", "setTimelineExtra")
-                    .put("key", mutation.timelineExtraKey)
-                    .put("value", mutation.timelineExtraValue.toJsonValue()))
+                    .put("key", normalizedMutation.timelineExtraKey)
+                    .put("value", normalizedMutation.timelineExtraValue.toJsonValue()))
                 active.applyBatch(batch.toString())
             }
             is EditorMutation.ReattachAudio -> applyLegacyPayload(
                 active,
-                JSONObject().put("op", "reattachAudio").put("clipId", mutation.clipId),
+                JSONObject().put("op", "reattachAudio").put("clipId", normalizedMutation.clipId),
             )
             is EditorMutation.SetClipRotation -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "setClipTransform")
-                    .put("clipId", mutation.clipId)
-                    .put("rotation", mutation.rotationDegrees),
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("rotation", normalizedMutation.rotationDegrees),
             )
             is EditorMutation.SetTimelineExtra -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "setTimelineExtra")
-                    .put("key", mutation.key)
-                    .put("value", mutation.value?.toJsonValue() ?: JSONObject.NULL),
+                    .put("key", normalizedMutation.key)
+                    .put("value", normalizedMutation.value?.toJsonValue() ?: JSONObject.NULL),
             )
             is EditorMutation.EnterCaptions -> withContext(Threads.commands) {
-                active.enterCaptions(mutation.text, mutation.atMicroseconds)
+                active.enterCaptions(normalizedMutation.text, normalizedMutation.atMicroseconds)
             }
             is EditorMutation.CutTimelineRange -> withContext(Threads.commands) {
-                require(mutation.startMicroseconds >= 0L && mutation.endMicroseconds > mutation.startMicroseconds) {
+                require(normalizedMutation.startMicroseconds >= 0L && normalizedMutation.endMicroseconds > normalizedMutation.startMicroseconds) {
                     "The selected transcript range is invalid."
                 }
-                active.cutRange(mutation.startMicroseconds, mutation.endMicroseconds)
+                active.cutRange(normalizedMutation.startMicroseconds, normalizedMutation.endMicroseconds)
             }
             is EditorMutation.AddCutoutStroke -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "addCutoutStroke")
-                    .put("clipId", mutation.clipId)
-                    .put("stroke", JSONObject(mutation.strokeJson)),
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("stroke", JSONObject(normalizedMutation.strokeJson)),
             )
             is EditorMutation.ApplyVideoQualitySettings -> withContext(Threads.commands) {
                 val batch = JSONArray()
                     .put(JSONObject().put("op", "updateClip")
-                        .put("clipId", mutation.clipId)
-                        .put("patch", JSONObject().put("videoEffects", mutation.videoEffects.toJsonArray())))
+                        .put("clipId", normalizedMutation.clipId)
+                        .put("patch", JSONObject().put("videoEffects", normalizedMutation.videoEffects.toJsonArray())))
                     .put(JSONObject().put("op", "setTimelineExtra")
-                        .put("key", mutation.timelineExtraKey)
-                        .put("value", mutation.timelineExtraValue.toJsonValue()))
-                active.apply(batch.toString(), mutation.gestureId)
+                        .put("key", normalizedMutation.timelineExtraKey)
+                        .put("value", normalizedMutation.timelineExtraValue.toJsonValue()))
+                active.apply(batch.toString(), normalizedMutation.gestureId)
             }
             is EditorMutation.DeleteClips -> withContext(Threads.commands) {
-                require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
-                active.delete(mutation.clipIds)
+                require(normalizedMutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
+                active.delete(normalizedMutation.clipIds)
             }
             is EditorMutation.RestackClip -> withContext(Threads.commands) {
-                active.restack(mutation.clipId, mutation.amount)
+                active.restack(normalizedMutation.clipId, normalizedMutation.amount)
             }
             is EditorMutation.SetClipBackground -> withContext(Threads.commands) {
-                active.setClipBackground(mutation.clipId, mutation.backgroundJson)
+                active.setClipBackground(normalizedMutation.clipId, normalizedMutation.backgroundJson)
             }
             is EditorMutation.SetProjectBackground -> withContext(Threads.commands) {
-                active.setBackground(mutation.backgroundJson)
+                active.setBackground(normalizedMutation.backgroundJson)
             }
             is EditorMutation.SetClipLoudnessMatch -> withContext(Threads.commands) {
-                active.matchLoudness(mutation.clipId, mutation.enabled)
+                active.matchLoudness(normalizedMutation.clipId, normalizedMutation.enabled)
             }
             is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
-                val assetIds = mutation.sourcePaths.map { active.import(it).id }
-                active.addToMain(assetIds, mutation.positionUs)
+                val assetIds = normalizedMutation.sourcePaths.map { active.import(it).id }
+                active.addToMain(assetIds, normalizedMutation.positionUs)
             }
             is EditorMutation.AddOverlayFromPath -> withContext(Threads.commands) {
-                active.addOverlay(active.import(mutation.sourcePath).id, mutation.positionUs)
+                active.addOverlay(active.import(normalizedMutation.sourcePath).id, normalizedMutation.positionUs)
             }
             is EditorMutation.AddAudioFromPath -> withContext(Threads.commands) {
-                active.addAudio(active.importSound(mutation.sourcePath).id, mutation.positionUs)
+                active.addAudio(active.importSound(normalizedMutation.sourcePath).id, normalizedMutation.positionUs)
             }
             is EditorMutation.AddStickerFromPath -> withContext(Threads.commands) {
-                active.addSticker(active.import(mutation.sourcePath).id, mutation.positionUs, mutation.durationUs)
+                active.addSticker(active.import(normalizedMutation.sourcePath).id, normalizedMutation.positionUs, normalizedMutation.durationUs)
             }
             is EditorMutation.ReplaceClipMedia -> withContext(Threads.commands) {
-                active.replaceMedia(mutation.clipId, mutation.sourcePath)
+                active.replaceMedia(normalizedMutation.clipId, normalizedMutation.sourcePath)
             }
             is EditorMutation.ReverseClip -> withContext(Threads.commands) {
-                active.reverse(mutation.clipId)
+                active.reverse(normalizedMutation.clipId)
             }
             is EditorMutation.SetBackgroundImage -> withContext(Threads.commands) {
-                val background = JSONObject().put("kind", "image").put("path", mutation.sourcePath).toString()
-                if (mutation.clipId != null) active.setClipBackground(mutation.clipId, background)
+                val background = JSONObject().put("kind", "image").put("path", normalizedMutation.sourcePath).toString()
+                if (normalizedMutation.clipId != null) active.setClipBackground(normalizedMutation.clipId, background)
                 else active.setBackground(background)
             }
             is EditorMutation.SetCanvasSize -> withContext(Threads.commands) {
-                require(mutation.width >= 2 && mutation.height >= 2) {
+                require(normalizedMutation.width >= 2 && normalizedMutation.height >= 2) {
                     "Canvas dimensions must be at least 2 × 2."
                 }
-                val resized = active.setCanvas(mutation.width.toUInt(), mutation.height.toUInt())
-                if (mutation.reapplyCollageLayout) {
+                val resized = active.setCanvas(normalizedMutation.width.toUInt(), normalizedMutation.height.toUInt())
+                if (normalizedMutation.reapplyCollageLayout) {
                     active.collage()?.let { active.layCollage(resized, it.ids, it.layout) } ?: resized
                 } else {
                     resized
@@ -362,14 +367,14 @@ class LegacyEditorCoordinator(
             }
             is EditorMutation.SetCollageLayout -> withContext(Threads.commands) {
                 val collage = active.collage() ?: error("This project has no collage layout.")
-                active.layCollage(active.view(), collage.ids, mutation.layout)
+                active.layCollage(active.view(), collage.ids, normalizedMutation.layout)
             }
             is EditorMutation.ImportCaptions -> withContext(Threads.commands) {
-                active.importCaptions(mutation.contents)
+                active.importCaptions(normalizedMutation.contents)
             }
             is EditorMutation.CreateCollageFromPaths -> withContext(Threads.commands) {
-                require(mutation.sourcePaths.isNotEmpty()) { "Choose at least one photo for the collage." }
-                val media = mutation.sourcePaths.take(9).map { active.import(it) }
+                require(normalizedMutation.sourcePaths.isNotEmpty()) { "Choose at least one photo for the collage." }
+                val media = normalizedMutation.sourcePaths.take(9).map { active.import(it) }
                 var view = active.addToMain(listOf(media.first().id), 0L)
                 val clipIds = mutableListOf(
                     view.rows.first { it.kind == RowKind.MAIN }.clips.first().id,
@@ -383,8 +388,8 @@ class LegacyEditorCoordinator(
                 active.layCollage(view, clipIds, 0)
             }
             is EditorMutation.CreateAutoCutFromPaths -> withContext(Threads.commands) {
-                require(mutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
-                val mediaIds = mutation.sourcePaths.take(20).map { active.import(it).id }
+                require(normalizedMutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
+                val mediaIds = normalizedMutation.sourcePaths.take(20).map { active.import(it).id }
                 var view = active.addToMain(mediaIds, 0L)
                 val mainOrder = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
                 mainOrder.forEachIndexed { index, clipId ->
@@ -436,25 +441,25 @@ class LegacyEditorCoordinator(
                 view
             }
             is EditorMutation.AddShape -> withContext(Threads.commands) {
-                active.addShape(mutation.positionUs, mutation.styleJson, mutation.name)
+                active.addShape(normalizedMutation.positionUs, normalizedMutation.styleJson, normalizedMutation.name)
             }
             is EditorMutation.AddText -> withContext(Threads.commands) {
-                active.addText(mutation.positionUs, mutation.durationUs, mutation.styleJson)
+                active.addText(normalizedMutation.positionUs, normalizedMutation.durationUs, normalizedMutation.styleJson)
             }
             is EditorMutation.AddLayer -> withContext(Threads.commands) {
-                active.addLayer(mutation.effectId, mutation.name, mutation.positionUs, mutation.durationUs)
+                active.addLayer(normalizedMutation.effectId, normalizedMutation.name, normalizedMutation.positionUs, normalizedMutation.durationUs)
             }
             is EditorMutation.MoveClipToOverlay -> withContext(Threads.commands) {
-                active.toOverlay(mutation.clipId)
+                active.toOverlay(normalizedMutation.clipId)
             }
             is EditorMutation.MoveClipToMain -> withContext(Threads.commands) {
-                active.toMain(mutation.clipId)
+                active.toMain(normalizedMutation.clipId)
             }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
-                active.extractAudio(mutation.clipId)
+                active.extractAudio(normalizedMutation.clipId)
             }
             is EditorMutation.FreezeClip -> withContext(Threads.commands) {
-                active.freeze(mutation.clipId, mutation.positionUs)
+                active.freeze(normalizedMutation.clipId, normalizedMutation.positionUs)
             }
             is EditorMutation.SetMainClipsFill -> withContext(Threads.commands) {
                 val main = legacyTimeline?.rows?.firstOrNull { it.kind == RowKind.MAIN }
@@ -463,7 +468,7 @@ class LegacyEditorCoordinator(
                 main.clips.forEach { clip ->
                     batch.put(JSONObject().put("op", "setClipTransform")
                         .put("clipId", clip.id)
-                        .put("scale", if (mutation.fill) 1.0 else 1.0))
+                        .put("scale", if (normalizedMutation.fill) 1.0 else 1.0))
                 }
                 if (batch.length() == 0) active.view() else active.applyBatch(batch.toString())
             }
