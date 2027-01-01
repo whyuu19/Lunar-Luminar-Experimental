@@ -616,9 +616,15 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
                 val beforeTimeline = active.view()
+                val beforeMediaIds = beforeTimeline.rows.flatMap { it.clips }
+                    .map { it.mediaId }.filter(String::isNotBlank).toSet()
                 try {
                     active.extractAudio(mutation.clipId).also { view ->
                         val createdTrackIds = view.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        val createdMediaIds = view.rows.flatMap { it.clips }
+                            .map { it.mediaId }
+                            .filter { it.isNotBlank() && it !in beforeMediaIds }
+                            .toSet()
                         val detachedClipId = view.createdId.takeIf(String::isNotBlank)
                         val effects = buildList {
                             if (createdTrackIds.isNotEmpty()) {
@@ -651,6 +657,23 @@ internal class LegacyCompositionMutationExecutor {
                                         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
                                         emptySet(),
                                         "audio extraction completed but the detached clip identity was not returned",
+                                    ),
+                                )
+                            }
+                            if (createdMediaIds.isNotEmpty()) {
+                                add(
+                                    compoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                        createdMediaIds,
+                                        "new detached audio media asset identities observed",
+                                    ),
+                                )
+                            } else {
+                                add(
+                                    uncertainCompoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                        detachedClipId?.let { setOf(it) } ?: emptySet(),
+                                        "audio extraction completed but its derived media identity could not be distinguished",
                                     ),
                                 )
                             }
