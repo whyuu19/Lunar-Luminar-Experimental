@@ -21,6 +21,8 @@ interface EditorCoordinator {
 
     suspend fun open(request: OpenEditorWorkspace)
     suspend fun dispatch(intent: EditorIntent)
+    suspend fun addFontFromPath(sourcePath: String): String
+    suspend fun exportCaptionsSrt(): String
     suspend fun save()
     suspend fun close()
 }

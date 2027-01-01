@@ -327,6 +327,28 @@ class LegacyEditorCoordinator(
         mutableState.value = mutableState.value.copy(selectedClipId = value)
     }
 
+    override suspend fun addFontFromPath(sourcePath: String): String {
+        val active = legacySession ?: error("No editor session is open.")
+        val (family, updated) = withContext(Threads.commands) {
+            val importedFamily = active.addFont(sourcePath).firstOrNull()?.family
+                ?: error("The selected file did not contain a usable font.")
+            importedFamily to active.view()
+        }
+        legacyTimeline = updated
+        mutableState.value = mutableState.value.copy(
+            timeline = updated.toPresentation(),
+            canUndo = updated.canUndo,
+            canRedo = updated.canRedo,
+            userMessage = null,
+        )
+        return family
+    }
+
+    override suspend fun exportCaptionsSrt(): String {
+        val active = legacySession ?: error("No editor session is open.")
+        return withContext(Threads.commands) { active.captionsSrt() }
+    }
+
     override suspend fun save() {
         withContext(Threads.commands) { runCatching { legacySession?.save() } }
     }

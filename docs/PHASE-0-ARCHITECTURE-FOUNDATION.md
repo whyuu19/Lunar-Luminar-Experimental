@@ -263,7 +263,7 @@ Extended `EditorMutation` with application-level operations for adding prepared 
 
 The ViewModel remains responsible for Android URI access and copying selected files into the project area. The coordinator owns importing those prepared paths into the editing session and performing the actual timeline mutations. Updated timeline presentation, selected clip IDs, busy feedback, and save scheduling continue through the existing ViewModel state surface.
 
-Remaining direct session access is now concentrated in font import, caption export/readback, and panel-specific legacy editing blocks. Collage and AutoCut have been moved behind explicit composite mutations: the Android edge copies the selected URIs into project-local paths, while the coordinator adapter owns importing those paths, assembling the timeline, and applying the layout/trimming/transition sequence. These workflows are represented as named application operations rather than being hidden behind a generic untyped call.
+Remaining direct session access is now concentrated in panel-specific legacy editing blocks. Collage and AutoCut have been moved behind explicit composite mutations: the Android edge copies the selected URIs into project-local paths, while the coordinator adapter owns importing those paths, assembling the timeline, and applying the layout/trimming/transition sequence. Font import and SRT caption readback now use explicit coordinator operations, keeping session access and command serialization inside the adapter.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
 
@@ -279,5 +279,18 @@ The `EditorViewModel` now performs only Android URI-to-project-file preparation,
 - AutoCut imports at most twenty prepared paths, adds them to the main track, applies the existing per-kind/per-position trim policy, and applies the existing alternating transition identifiers as one batch.
 
 The existing UI entry points, limits, success feedback, collage panel opening, photo-project behavior, transition sequence, and save scheduling are preserved. The operation boundary is explicit and can later be reimplemented against the new engine without exposing session or JSON types to the ViewModel.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 17. Font import and caption export queries
+
+Added two typed coordinator operations:
+- `addFontFromPath(sourcePath)` imports a prepared project-local font path and returns the imported family name.
+- `exportCaptionsSrt()` reads the current project captions as SubRip text.
+
+`LegacyEditorCoordinator` performs both operations on the command dispatcher. Font import refreshes and publishes the updated timeline snapshot, history flags, and presentation state; the ViewModel schedules persistence and forwards the family name to the existing UI callback. Caption export returns plain text to the ViewModel, which retains the existing filename prompt and document-writing flow.
+
+`EditorViewModel` no longer accesses the legacy session directly for these two workflows. Android URI copying and writing the user-selected output document remain at the platform boundary.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

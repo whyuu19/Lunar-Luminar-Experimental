@@ -687,14 +687,14 @@ No build/test/CI success may be claimed before the relevant checks have actually
 - **README roadmap:** this document.
 - **Implementation roadmap:** Phase 0 is In Progress; foundational domain/timebase/engine API contracts are committed.
 - **New engine modules:** not yet implemented as a complete replacement.
-- **Legacy UI coupling:** Timeline.kt, PreviewOverlay.kt, HomeScreen.kt, ExportScreen.kt, ExportSheet.kt, EditorScreen preview, CoverEditor, and timeline thumbnails consume Lunar-owned presentation models/ports. `LegacyEditorCoordinator` owns editor lifecycle/playback/history and executes typed common mutations plus file-backed add-to-main, overlay/audio/sticker insertion, clip replace/reverse, background image, canvas sizing, caption import, and composite Collage/AutoCut workflows. `EditorViewModel` still borrows the transitional session for font import, caption export/readback, and remaining panel-specific editing; a marked raw-command bridge also remains.
+- **Legacy UI coupling:** Timeline.kt, PreviewOverlay.kt, HomeScreen.kt, ExportScreen.kt, ExportSheet.kt, EditorScreen preview, CoverEditor, and timeline thumbnails consume Lunar-owned presentation models/ports. `LegacyEditorCoordinator` owns editor lifecycle/playback/history and executes typed common mutations plus file-backed add-to-main, overlay/audio/sticker insertion, clip replace/reverse, background image, canvas sizing, caption import, composite Collage/AutoCut workflows, font import, and SRT caption readback. `EditorViewModel` still borrows the transitional session for remaining panel-specific editing; a marked raw-command bridge also remains.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
 ### Phase tracking
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Architecture foundation and legacy decoupling | In Progress — Timeline, Overlay, project library, export, preview, thumbnail, editor lifecycle, typed common/file-backed mutations, and composite Collage/AutoCut workflows established; font/caption export and remaining panel-specific commands still use transitional session access |
+| 0 | Architecture foundation and legacy decoupling | In Progress — Timeline, Overlay, project library, export, preview, thumbnail, editor lifecycle, typed common/file-backed mutations, composite Collage/AutoCut workflows, font import, and SRT caption readback established; remaining panel-specific commands still use transitional session access |
 | 1 | Project Core | Planned |
 | 2 | Timeline Engine | Planned |
 | 3 | Media Engine | Planned |

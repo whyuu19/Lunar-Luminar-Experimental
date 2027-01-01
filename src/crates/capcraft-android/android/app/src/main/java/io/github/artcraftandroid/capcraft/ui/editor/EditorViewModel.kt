@@ -501,19 +501,20 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Copies a font file into the project and adds the families it carries; [then] gets the first. */
     fun importFont(uri: Uri, then: (String) -> Unit) {
-        val s = session ?: return
+        if (!hasSession) return
         viewModelScope.launch {
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val file = Media.importUri(getApplication(), path, uri)
-                    s.addFont(file.absolutePath).first().family to s.view()
-                }
+            val file = withContext(Threads.commands) {
+                runCatching { Media.importUri(getApplication(), path, uri) }
+            }.getOrElse {
+                fail(it)
+                return@launch
             }
-            result.onSuccess { (family, v) ->
-                timeline = v
-                scheduleSave()
-                then(family)
-            }.onFailure { fail(it) }
+            val family = runCatching { editorCoordinator.addFontFromPath(file.absolutePath) }
+                .onFailure { fail(it) }
+                .getOrNull() ?: return@launch
+            timeline = editorCoordinator.legacyTimeline
+            scheduleSave()
+            then(family)
         }
     }
 
@@ -1021,9 +1022,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * export's is. A timeline with no captions says so instead.
      */
     fun exportCaptions(save: (String) -> Unit) {
-        val s = session ?: return
+        if (!hasSession) return
         viewModelScope.launch {
-            val result = withContext(Threads.commands) { runCatching { s.captionsSrt() } }
+            val result = runCatching { editorCoordinator.exportCaptionsSrt() }
             result.onSuccess { text ->
                 captionsOut = text
                 save("CapCraft_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date()) + ".srt")
