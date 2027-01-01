@@ -1641,14 +1641,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(800)
-            runCatching { editorCoordinator.dispatch(EditorIntent.Save) }
+            runCatching { editorCoordinator.dispatch(EditorIntent.Save) }.onFailure(::fail)
         }
     }
 
     /** Writes the project through the application coordinator. */
     suspend fun saveNow() {
         saveJob?.cancel()
-        runCatching { editorCoordinator.dispatch(EditorIntent.Save) }
+        runCatching { editorCoordinator.dispatch(EditorIntent.Save) }.onFailure(::fail)
     }
 
     /** Saves and closes the active project through its single coordinator/session route. */
