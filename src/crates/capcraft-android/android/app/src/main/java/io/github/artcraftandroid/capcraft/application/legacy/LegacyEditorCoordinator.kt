@@ -1053,9 +1053,11 @@ class LegacyEditorCoordinator(
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
-        callbacks.onFailed(
-            failure.message ?: "Another project processing operation is already active.",
-        )
+        withContext(Dispatchers.Main.immediate) {
+            callbacks.onFailed(
+                failure.message ?: "Another project processing operation is already active.",
+            )
+        }
         null
     }
 
