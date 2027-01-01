@@ -80,6 +80,11 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
     val vm: EditorViewModel = viewModel(key = path, factory = EditorViewModel.Factory(app, path))
     val scope = rememberCoroutineScope()
     var exporting by remember { mutableStateOf(false) }
+    suspend fun saveCoverSafely() {
+        runCatching { saveCover(vm) }.onFailure {
+            vm.message = it.message?.takeIf(String::isNotBlank) ?: "Could not save the project cover."
+        }
+    }
     LaunchedEffect(Unit) { vm.open(incoming, then) }
     // the picker marks what this project holds already
     androidx.compose.runtime.DisposableEffect(path) {
@@ -89,7 +94,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
     // a project gets its cover as soon as it has a picture, in case the app is not left cleanly
     val hasMedia = (vm.timeline?.durationUs ?: 0L) > 0L
     LaunchedEffect(hasMedia) {
-        if (hasMedia && !java.io.File(vm.path, "cover.jpg").exists()) saveCover(vm)
+        if (hasMedia && !java.io.File(vm.path, "cover.jpg").exists()) saveCoverSafely()
     }
 
     // Saved, cover and all, whenever the app goes to the background: it may not come back.
@@ -99,7 +104,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
             if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                 vm.stop()
                 scope.launch {
-                    saveCover(vm)
+                    saveCoverSafely()
                     vm.saveNow()
                 }
             }
@@ -111,7 +116,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
     fun leave() {
         scope.launch {
             vm.stop()
-            saveCover(vm)
+            saveCoverSafely()
             vm.close()
             close()
         }
