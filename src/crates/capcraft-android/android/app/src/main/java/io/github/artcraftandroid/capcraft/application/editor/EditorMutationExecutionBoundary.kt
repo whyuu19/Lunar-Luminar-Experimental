@@ -132,13 +132,15 @@ class EditorMutationExecutionBoundary {
         request: EditorMutationExecutionRequest,
         reason: String,
         onTransaction: (EditorMutationTransaction) -> Unit,
+        failureEvidence: MutationFailureEvidence? = null,
     ) {
         onTransaction(
             request.toUncertainTransaction(
-                MutationOutcome.PartiallyApplied(
+                outcome = MutationOutcome.PartiallyApplied(
                     reason.takeIf(String::isNotBlank)
                         ?: "Asynchronous processing failed without a verified rollback receipt.",
                 ),
+                failureEvidence = failureEvidence,
             ),
         )
     }
@@ -148,13 +150,15 @@ class EditorMutationExecutionBoundary {
         request: EditorMutationExecutionRequest,
         reason: String?,
         onTransaction: (EditorMutationTransaction) -> Unit,
+        failureEvidence: MutationFailureEvidence? = null,
     ) {
         onTransaction(
             request.toUncertainTransaction(
-                MutationOutcome.Cancelled(
+                outcome = MutationOutcome.Cancelled(
                     reason?.takeIf(String::isNotBlank)
                         ?: "Asynchronous processing was cancelled before a verified final snapshot.",
                 ),
+                failureEvidence = failureEvidence,
             ),
         )
     }
