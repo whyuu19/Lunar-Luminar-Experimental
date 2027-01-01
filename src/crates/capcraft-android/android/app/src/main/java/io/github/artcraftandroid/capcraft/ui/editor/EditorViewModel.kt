@@ -701,6 +701,51 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         edit { applyBatch(batch.toString()) }
     }
 
+    /** Applies the complete transform shown by the preview overlay, as one native gesture group. */
+    fun setPreviewTransform(box: PreviewOverlayBoxPresentation, gestureId: String) {
+        val item = clip(box.clipId) ?: return
+        val values = listOf(
+            "offsetX" to box.offsetX,
+            "offsetY" to box.offsetY,
+            "scale" to box.scale,
+            "rotation" to normalizeRotation(box.rotation),
+        )
+        if (item.keysUs.isNotEmpty()) {
+            val at = ((playhead - item.startUs).toDouble() / item.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
+            val batch = JSONArray()
+            values.forEach { (property, value) ->
+                batch.put(
+                    JSONObject().put("op", "setClipKey").put("clipId", box.clipId)
+                        .put("property", property).put("at", at).put("value", value),
+                )
+            }
+            command(JSONObject().put("op", "batch").put("commands", batch), gestureId)
+        } else {
+            val patch = JSONObject().put("op", "setClipTransform").put("clipId", box.clipId)
+            values.forEach { (property, value) -> patch.put(property, value) }
+            command(patch, gestureId)
+        }
+    }
+
+    /** Deletes selected timeline clips without exposing a session-receiver lambda to Compose. */
+    fun deleteClips(clipIds: List<String>) {
+        val targets = clipIds.filter(String::isNotBlank).distinct()
+        if (targets.isNotEmpty()) edit { delete(targets) }
+    }
+
+    /** Duplicates a clip and selects the backend-created copy. */
+    fun duplicateClip(clipId: String) {
+        if (clipId.isBlank()) return
+        edit(select = { it.createdId.ifEmpty { null } }) { duplicate(clipId) }
+    }
+
+    private fun normalizeRotation(value: Double): Double {
+        var result = value % 360.0
+        if (result > 180.0) result -= 360.0
+        if (result <= -180.0) result += 360.0
+        return result
+    }
+
     /** Sets one 2D transform property, editing the active key when the clip is animated. */
     fun setTransformProperty(clipId: String, property: String, value: Double, gestureId: String? = null) {
         val item = clip(clipId) ?: return
