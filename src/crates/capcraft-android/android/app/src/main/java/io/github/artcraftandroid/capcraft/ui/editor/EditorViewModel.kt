@@ -10,8 +10,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import io.github.artcraftandroid.capcraft.core.RowKind
-import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.userMessage
@@ -791,12 +789,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     val selectedRow: TimelineLaneKind? get() = selected?.let { timelineRowOf(it)?.kind }
 
     /** The main-track clip under the playhead. */
-    fun mainClipAtPlayhead(): ClipView? {
-        val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return null
-        val t = playhead
-        return main.clips.firstOrNull { t >= it.startUs && t < it.startUs + it.durationUs }
-            ?: main.clips.lastOrNull { t >= it.startUs + it.durationUs }
-    }
+    fun mainClipAtPlayhead(): TimelineClipPresentation? = mainClipPresentationAtPlayhead()
 
     fun mainClipPresentationAtPlayhead(): TimelineClipPresentation? {
         val main = timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN } ?: return null
@@ -821,7 +814,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     fun start() {
-        if ((timeline?.durationUs ?: 0L) <= 0L) return
+        if ((timelinePresentation?.durationUs ?: 0L) <= 0L) return
         viewModelScope.launch {
             runCatching { editorCoordinator.dispatch(EditorIntent.Play) }
                 .onFailure { fail(it) }
@@ -860,7 +853,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun scrub(to: Long) {
         scrubbedAt = android.os.SystemClock.uptimeMillis()
         if (playing) stop()
-        val end = timeline?.durationUs ?: 0L
+        val end = timelinePresentation?.durationUs ?: 0L
         val target = to.coerceIn(0L, end.coerceAtLeast(0L))
         playhead = target
         seekJob?.cancel()
@@ -1071,7 +1064,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Beat marks by media id, as times in the file in seconds; kept on the timeline, so undo covers them. */
     val beats: Map<String, List<Double>>
         get() {
-            val revision = timeline?.revision
+            val revision = timelinePresentation?.revision
             if (beatsRead.first == revision && revision != null) return beatsRead.second
             val read = runCatching {
                 val json = editorCoordinator.readTimelineExtra(BEATS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
@@ -1291,9 +1284,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** The first main-track picture's frame, 1080 on its short side: the "original" ratio. */
     val originalSize: Pair<Int, Int>?
         get() {
-            val first = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN }?.clips?.firstOrNull() ?: return null
-            val w = first.mediaWidth.toInt()
-            val h = first.mediaHeight.toInt()
+            val first = timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN }?.clips?.firstOrNull() ?: return null
+            val w = first.mediaWidth
+            val h = first.mediaHeight
             if (w <= 0 || h <= 0) return null
             val short = minOf(w, h)
             val scale = if (short > 1080) 1080.0 / short else 1.0
@@ -1302,7 +1295,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Every picture on the main track scaled to fill the frame (cropping), or back to fitting it. */
     fun fillAll(fill: Boolean) {
-        if (timeline?.rows?.none { it.kind == RowKind.MAIN } != false) return
+        if (timelinePresentation?.rows?.none { it.kind == TimelineLaneKind.MAIN } != false) return
         dispatchMutation(EditorMutation.SetMainClipsFill(fill))
     }
 

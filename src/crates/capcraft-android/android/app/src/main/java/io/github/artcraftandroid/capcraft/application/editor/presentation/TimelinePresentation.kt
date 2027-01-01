@@ -30,6 +30,8 @@ data class TimelineClipPresentation(
     val audible: Boolean,
     val muted: Boolean,
     val effectId: String,
+    val mediaWidth: Int,
+    val mediaHeight: Int,
 )
 
 /** Immutable lane read model consumed by editor presentation. */

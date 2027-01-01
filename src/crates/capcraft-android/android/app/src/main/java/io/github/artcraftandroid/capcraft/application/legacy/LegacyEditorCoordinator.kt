@@ -1135,6 +1135,8 @@ class LegacyEditorCoordinator(
                             audible = clip.audible,
                             muted = clip.muted,
                             effectId = clip.effectId,
+                            mediaWidth = clip.mediaWidth.toInt(),
+                            mediaHeight = clip.mediaHeight.toInt(),
                         )
                     },
                 )
