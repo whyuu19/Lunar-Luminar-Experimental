@@ -324,6 +324,12 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
         commit(next, JSONObject(mine.toString()).put("strength", s), gesture = "quality-strength")
     }
 
+    fun strengthGesture() = when (which) {
+        "noise" -> "quality-noise"
+        "hd" -> "quality-sharpen"
+        else -> "quality-strength"
+    }
+
     fun tap(key: String) {
         if (!visual) {
             vm.message = "Choose a video or photo first"
@@ -472,21 +478,15 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
                 }
             },
             onStart = {
-                vm.beginGesture(
-                    when (which) {
-                        "noise" -> "quality-noise"
-                        "hd" -> "quality-sharpen"
-                        else -> "quality-strength"
-                    },
-                )
+                vm.beginGesture(strengthGesture())
             },
             onDone = {
                 held = null
-                vm.endGesture()
+                vm.endGesture(strengthGesture())
             },
             onCancel = {
                 held = null
-                vm.endGesture(cancelled = true)
+                vm.endGesture(strengthGesture(), cancelled = true)
             },
         )
     }
