@@ -118,7 +118,7 @@ internal fun sourcePoint(b: PreviewOverlayBoxPresentation, shape: FloatArray, cl
 private fun packed(rgb: Int): Double = ((rgb.toLong() and 0xFFFFFF) shl 8 or 0xFF).toDouble()
 
 /** Whether [clip] has its background taken off by the model. */
-fun cutoutOn(vm: EditorViewModel, clip: ClipView): Boolean {
+fun cutoutOn(vm: EditorViewModel, clip: TimelineClipPresentation): Boolean {
     return cutoutOn(vm, clip.id)
 }
 
@@ -256,7 +256,7 @@ fun ChromaPanel(vm: EditorViewModel) {
         }
     }
     val params = chroma?.optJSONObject("params") ?: JSONObject()
-    val feather: Double = remember(clip.json) {
+    val feather: Double = remember(vm.timeline?.revision) {
         vm.clipJson(clip.id)?.optJSONArray("videoEffects")?.let { chain ->
             (0 until chain.length()).map { chain.getJSONObject(it) }.firstOrNull { it.optString("id") == FEATHER }
         }?.optJSONObject("params")?.optDouble("amount", 0.0) ?: 0.0

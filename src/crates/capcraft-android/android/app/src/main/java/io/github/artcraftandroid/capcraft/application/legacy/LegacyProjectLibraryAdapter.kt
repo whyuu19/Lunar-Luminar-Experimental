@@ -12,6 +12,7 @@ import io.github.artcraftandroid.capcraft.core.renameProject as legacyRenameProj
 import io.github.artcraftandroid.capcraft.core.restoreProject as legacyRestoreProject
 import io.github.artcraftandroid.capcraft.core.trashProject as legacyTrashProject
 import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.Media
 import kotlinx.coroutines.withContext
 
 /**
@@ -64,6 +65,9 @@ class LegacyProjectLibraryAdapter : ProjectLibraryPort {
     override suspend fun delete(path: String) {
         withContext(Threads.commands) { legacyDeleteProject(path); Unit }
     }
+
+    override suspend fun importedMediaUris(projectPath: String): List<String> =
+        withContext(Threads.commands) { Media.imported(projectPath).toList() }
 
     private fun ProjectSummary.toPresentation() = ProjectSummaryPresentation(
         path = path,

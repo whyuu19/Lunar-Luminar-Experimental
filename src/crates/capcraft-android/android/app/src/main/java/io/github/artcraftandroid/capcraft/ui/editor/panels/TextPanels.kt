@@ -945,7 +945,7 @@ private val TEMPLATES = listOf(
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun TemplatesTab(style: JSONObject, onKept: (Boolean) -> Unit, onPick: (TextTemplate) -> Unit) {
-    val faces = rememberFontFaces().toMap()
+    val faces = rememberFontFaces(vm).toMap()
     var kind by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current

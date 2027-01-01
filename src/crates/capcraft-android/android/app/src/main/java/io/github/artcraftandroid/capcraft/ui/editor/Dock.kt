@@ -733,7 +733,7 @@ private fun SearchSubheading(title: String, onMore: () -> Unit) {
 private fun EffectRow(
     vm: EditorViewModel,
     line: List<io.github.artcraftandroid.capcraft.application.editor.PackagePresentation>,
-    onPick: (io.github.artcraftandroid.capcraft.core.PackageInfo) -> Unit,
+    onPick: (io.github.artcraftandroid.capcraft.application.editor.PackagePresentation) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         line.forEach { e ->

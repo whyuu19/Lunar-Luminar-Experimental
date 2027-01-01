@@ -24,4 +24,5 @@ interface ProjectLibraryPort {
     suspend fun moveManyToTrash(paths: Set<String>)
     suspend fun restore(path: String)
     suspend fun delete(path: String)
+    suspend fun importedMediaUris(projectPath: String): List<String>
 }
