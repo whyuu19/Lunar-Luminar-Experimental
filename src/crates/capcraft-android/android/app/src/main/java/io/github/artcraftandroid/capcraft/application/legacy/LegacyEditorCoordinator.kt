@@ -370,10 +370,7 @@ class LegacyEditorCoordinator(
                             presentation = partialPresentation,
                             nativeProjectJson = partialProjectJson,
                             historyGroupId = null,
-                        ) ?: run {
-                            bridge.synchronize(partialPresentation, partialProjectJson)
-                            bridge.snapshot
-                        }
+                        ) ?: bridge.snapshot
                         active.clearNativeHistory()
                         legacyTimeline = partialTimeline
                         mutableState.value = mutableState.value.copy(
@@ -866,10 +863,7 @@ class LegacyEditorCoordinator(
                             presentation = presentation,
                             nativeProjectJson = nativeProjectJson,
                             historyGroupId = null,
-                        ) ?: run {
-                            bridge.synchronize(presentation, nativeProjectJson)
-                            bridge.snapshot
-                        }
+                        ) ?: bridge.snapshot
                         active.clearNativeHistory()
                         legacyTimeline = timeline
                         mutableState.value = mutableState.value.copy(
@@ -1042,10 +1036,7 @@ class LegacyEditorCoordinator(
             presentation = presentation,
             nativeProjectJson = nativeProjectJson,
             historyGroupId = null,
-        ) ?: run {
-            bridge.synchronize(presentation, nativeProjectJson)
-            bridge.snapshot
-        }
+        ) ?: bridge.snapshot
         active.clearNativeHistory()
         legacyTimeline = timeline
         mutableState.value = mutableState.value.copy(
