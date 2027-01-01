@@ -21,6 +21,8 @@ import io.github.artcraftandroid.capcraft.core.SpeechListener
 import io.github.artcraftandroid.capcraft.core.TrackListener
 import io.github.artcraftandroid.capcraft.core.cancelTracking as legacyCancelTracking
 import io.github.artcraftandroid.capcraft.core.cancelSpeech as legacyCancelSpeech
+import io.github.artcraftandroid.capcraft.core.cancelIsolateVoice as legacyCancelIsolateVoice
+import io.github.artcraftandroid.capcraft.core.cancelMotionBlur as legacyCancelMotionBlur
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.clearPlayback
 import io.github.artcraftandroid.capcraft.core.deleteProject
@@ -733,6 +735,64 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelSpeech() {
         withContext(Threads.commands) { legacyCancelSpeech() }
+    }
+
+    override suspend fun bodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.bodyEffect(clipId, kind, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+            publishLegacyTimeline(active.view())
+        }
+    }
+
+    override suspend fun isolateVoice(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.isolateVoice(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelIsolateVoice() {
+        withContext(Threads.commands) { legacyCancelIsolateVoice() }
+    }
+
+    override suspend fun motionBlur(
+        clipId: String,
+        blur: Int,
+        blend: Int,
+        direction: Int,
+        times: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.motionBlur(clipId, blur.toUInt(), blend.toUInt(), direction.toUInt(), times.toUInt(), object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelMotionBlur() {
+        withContext(Threads.commands) { legacyCancelMotionBlur() }
     }
 
     override suspend fun track(

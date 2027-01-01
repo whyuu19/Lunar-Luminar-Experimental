@@ -255,6 +255,35 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         viewModelScope.launch { runCatching { editorCoordinator.cancelSpeech() }.onFailure { fail(it) } }
     }
 
+    fun bodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.bodyEffect(clipId, kind, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not apply the body effect") }
+        }
+    }
+
+    fun isolateVoice(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.isolateVoice(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not isolate the voice") }
+        }
+    }
+
+    fun cancelIsolateVoice() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelIsolateVoice() }.onFailure { fail(it) } }
+    }
+
+    fun motionBlur(clipId: String, blur: Int, blend: Int, direction: Int, times: Int, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.motionBlur(clipId, blur, blend, direction, times, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not apply motion blur") }
+        }
+    }
+
+    fun cancelMotionBlur() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelMotionBlur() }.onFailure { fail(it) } }
+    }
+
     fun removeBackground(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.removeBackground(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
