@@ -152,3 +152,10 @@ The bridge now checks the complete before-presentation for receipt freshness. UI
 
 
 Latest receipt-reconciliation audit: 35/35 targeted source-level checks passed. This is not a substitute for compilation or runtime verification; all executable checks remain deferred to Phase 11.
+
+
+## 7. Native mutation and history ownership audit
+
+The current adapter covers only Split, Duplicate, Trim, Move, and Delete. The remaining EditorMutation branches still execute directly through MobileSession or its payload/batch APIs, then resynchronize the canonical mirror. These include clip/track properties, keyframes and animation batches, speed, captions, range cuts, cutouts/effects, backgrounds/canvas, media placement/replacement/reverse, collage/AutoCut, text/shape/layer placement, main/overlay conversion, extract-audio, freeze, and other composite operations. The complete inspected routing inventory, native transaction semantics, risks, and migration criteria are in [PHASE-2-MUTATION-HISTORY-AUDIT.md](PHASE-2-MUTATION-HISTORY-AUDIT.md).
+
+Native MobileSession remains the only user-facing Undo/Redo authority. Its compound gestures can group multiple commands; `apply_all_with_outcome` also performs main-lane packing and linked-clip follow-up, whose outcomes are not currently merged into the public primary receipt and whose errors are ignored at those call sites. The five-operation canonical shadow history is therefore partial and must not become authoritative. Full mutation coverage, project/asset receipts, explicit side-effect reporting, gesture parity, and failure/rollback semantics are required before migration. UI remains unchanged. No build, test, Gradle, APK, benchmark, device check, or CI was run; executable verification remains reserved for Phase 11.
