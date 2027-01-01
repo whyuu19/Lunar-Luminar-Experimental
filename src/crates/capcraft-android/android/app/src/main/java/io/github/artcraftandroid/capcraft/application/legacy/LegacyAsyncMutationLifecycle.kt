@@ -1,36 +1,105 @@
 package io.github.artcraftandroid.capcraft.application.legacy
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionBoundary
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionCompletion
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionRequest
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationTransaction
+import io.github.artcraftandroid.capcraft.application.editor.MutationIdentityDelta
+import io.github.artcraftandroid.capcraft.application.editor.MutationIdentityEvidenceLevel
+import io.github.artcraftandroid.capcraft.application.editor.MutationStateEvidence
+import io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect
+import io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind
+import io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.domain.model.ProjectId
+import io.github.artcraftandroid.capcraft.domain.model.ProjectValue
 
 /**
  * Owns terminal transaction transitions for callback-driven legacy processing.
  *
- * The session coordinator still decides when native work starts and which callback is terminal;
- * this class centralizes the exactly-once failure/cancellation hand-off to the transaction boundary.
+ * The session coordinator decides when native work starts and supplies current-session access;
+ * this class handles exactly-once terminal claims and conservative transaction evidence.
  */
 internal class LegacyAsyncMutationLifecycle(
     private val registry: LegacyAsyncMutationRegistry,
     private val boundary: EditorMutationExecutionBoundary,
     private val onTransaction: (EditorMutationTransaction) -> Unit,
 ) {
+    fun complete(
+        request: EditorMutationExecutionRequest,
+        result: TimelineView?,
+        currentProjectId: ProjectId?,
+        hasActiveSession: Boolean,
+        publishResult: (TimelineView) -> Unit,
+        currentTimeline: () -> TimelineView?,
+    ) {
+        val claim = registry.claimTerminal(request.transactionId)
+        val wasActive = claim is LegacyAsyncMutationRegistry.TerminalClaim.Active
+        val cancelled = (claim as? LegacyAsyncMutationRegistry.TerminalClaim.Cancelled)?.request
+        if (claim is LegacyAsyncMutationRegistry.TerminalClaim.Missing) return
+
+        if (currentProjectId != request.projectId || !hasActiveSession) {
+            if (wasActive) {
+                boundary.fail(
+                    request = request,
+                    reason = "The editor session changed before the asynchronous result could be accepted.",
+                    onTransaction = onTransaction,
+                )
+            }
+            return
+        }
+
+        // A late callback may still reflect committed native work; refresh the visible timeline.
+        result?.let(publishResult)
+        val after = currentTimeline()?.toPresentation()
+        val completion = EditorMutationExecutionCompletion(
+            value = Unit,
+            nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
+            canonicalRevisionAfter = currentProjectId?.let { request.revisionsBefore.canonicalBefore },
+            evidence = after?.let {
+                MutationStateEvidence.TimelineProjection(
+                    beforeRevision = request.revisionsBefore.nativeBefore,
+                    afterRevision = it.revision,
+                    description = "The asynchronous callback supplied a timeline projection only; project assets, resources, clip-property deltas, and backend side effects are not fully evidenced.",
+                )
+            } ?: MutationStateEvidence.Unavailable(
+                "The asynchronous callback reported completion without returning a timeline snapshot.",
+            ),
+            identities = MutationIdentityDelta(
+                evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
+            ),
+            sideEffects = listOf(
+                MutationSideEffect(
+                    kind = MutationSideEffectKind.OTHER,
+                    status = MutationSideEffectStatus.UNKNOWN,
+                    details = mapOf(
+                        "callback" to ProjectValue.StringValue(
+                            "The callback completed, but the native processing side-effect set was not enumerated.",
+                        ),
+                    ),
+                ),
+            ),
+        )
+        if (wasActive) {
+            boundary.complete(request, completion, onTransaction)
+        } else {
+            boundary.completePartially(
+                request = cancelled ?: request,
+                completion = completion,
+                reason = "A terminal callback arrived after cancellation; the backend may have committed part or all of the operation.",
+                onTransaction = onTransaction,
+            )
+        }
+    }
+
     fun fail(request: EditorMutationExecutionRequest, reason: String) {
         if (!registry.claimFailure(request.transactionId)) return
-        boundary.fail(
-            request = request,
-            reason = reason,
-            onTransaction = onTransaction,
-        )
+        boundary.fail(request = request, reason = reason, onTransaction = onTransaction)
     }
 
     fun cancel(request: EditorMutationExecutionRequest, reason: String?) {
         if (!registry.cancel(request)) return
-        boundary.cancel(
-            request = request,
-            reason = reason,
-            onTransaction = onTransaction,
-        )
+        boundary.cancel(request = request, reason = reason, onTransaction = onTransaction)
     }
 
     /** Called only after the corresponding native cancellation operation has completed. */
