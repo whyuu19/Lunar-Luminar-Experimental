@@ -764,23 +764,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.SetCanvasSize(width, height, reapplyCollageLayout = true))
     }
 
-    /** Applies the transition panel's prepared clip updates through one native batch. */
+    /** Applies transition updates through the shared typed-batch translator. */
     fun applyTransitionBatch(batch: JSONArray) {
         if (batch.length() == 0) return
-        val updates = (0 until batch.length()).mapNotNull { index ->
-            val command = batch.optJSONObject(index) ?: return@mapNotNull null
-            if (command.optString("op") != "updateClip") return@mapNotNull null
-            val clipId = command.optString("clipId")
-            val patch = command.optJSONObject("patch") ?: return@mapNotNull null
-            if (clipId.isBlank()) return@mapNotNull null
-            ClipPropertiesUpdate(clipId, patch.toEditorObjectValue())
-        }
-        if (updates.size == batch.length()) {
-            dispatchMutation(EditorMutation.UpdateClipPropertiesBatch(updates))
-        } else {
-            // Preserve the old batch path for compound payloads until their own typed intent exists.
-            edit { applyBatch(batch.toString()) }
-        }
+        command(JSONObject().put("op", "batch").put("commands", batch))
     }
 
     /** Applies the complete transform shown by the preview overlay, as one native gesture group. */
@@ -849,10 +836,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.RestackClip(clipId, amount))
     }
 
-    /** Applies one prepared set of commands as a single legacy edit operation. */
+    /** Applies prepared clip updates through the shared typed-batch translator where supported. */
     fun applyTimelineBatch(batch: JSONArray) {
         if (batch.length() == 0) return
-        edit { applyBatch(batch.toString()) }
+        command(JSONObject().put("op", "batch").put("commands", batch))
     }
 
     /**
@@ -1269,10 +1256,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Every picture on the main track scaled to fill the frame (cropping), or back to fitting it. */
     fun fillAll(fill: Boolean) {
-        val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
-        val batch = org.json.JSONArray()
-        main.clips.forEach { c -> batch.put(JSONObject().put("op", "setClipTransform").put("clipId", c.id).put("scale", if (fill) 1.0 else 1.0)) }
-        edit { applyBatch(batch.toString()) }
+        if (timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } == null) return
+        dispatchMutation(EditorMutation.SetMainClipsFill(fill))
     }
 
     // the captions as SubRip, between being written and the user saying where they go
