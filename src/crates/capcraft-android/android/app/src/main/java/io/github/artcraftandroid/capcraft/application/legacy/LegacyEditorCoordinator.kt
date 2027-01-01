@@ -382,12 +382,6 @@ class LegacyEditorCoordinator(
             )
 
 
-            is EditorMutation.AddCutoutStroke -> applyLegacyPayload(
-                active,
-                JSONObject().put("op", "addCutoutStroke")
-                    .put("clipId", normalizedMutation.clipId)
-                    .put("stroke", JSONObject(normalizedMutation.strokeJson)),
-            )
             is EditorMutation.ApplyVideoQualitySettings -> withContext(Threads.commands) {
                 val batch = JSONArray()
                     .put(JSONObject().put("op", "updateClip")
