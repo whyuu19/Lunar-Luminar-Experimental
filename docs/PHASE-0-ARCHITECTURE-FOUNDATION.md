@@ -355,3 +355,10 @@ The coordinator retains one `LegacyEditorOperations` instance for its lifetime a
 Added `EditorCoordinator.readCaptionCount()` and the corresponding legacy adapter implementation. `EditorViewModel.captionCount()` exposes the query to panels without borrowing the legacy operation facade. The UI's existing count usage and selection behavior remain unchanged.
 
 Source-level review only; no build, tests, device validation, benchmark, or CI was run.
+
+
+### Additional panel metadata query migrations
+
+Auto Captions now reads its caption ID list through `readTimelineExtra` and the existing caption count through the dedicated coordinator query. Body Effects, Isolate Voice, and Motion Blur now read feature metadata through the ViewModel's coordinator-backed query rather than the transitional session facade.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

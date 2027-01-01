@@ -750,3 +750,6 @@ The temporary `LegacyEditorOperations` facade has stable object identity for Com
 ### Phase 0 progress — caption count query isolation
 
 Caption count is now exposed as a read-only `EditorCoordinator` query and consumed by the ViewModel. Legacy panel code no longer needs the operation facade just to count existing captions.
+
+
+Panel metadata read migration continues: Auto Captions, Body Effects, Isolate Voice, and Motion Blur now read timeline extras through `EditorViewModel.readTimelineExtra`; Auto Captions uses the dedicated `captionCount()` query. No panel layout or user-facing control changed.
