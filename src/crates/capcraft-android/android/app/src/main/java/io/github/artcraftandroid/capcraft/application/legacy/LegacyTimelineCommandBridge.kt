@@ -7,6 +7,10 @@ import io.github.artcraftandroid.capcraft.domain.model.ClipId
 import io.github.artcraftandroid.capcraft.domain.model.ProjectFormat
 import io.github.artcraftandroid.capcraft.domain.model.ProjectId
 import io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot
+import io.github.artcraftandroid.capcraft.domain.model.ProjectValue
+import io.github.artcraftandroid.capcraft.domain.model.AssetId
+import io.github.artcraftandroid.capcraft.domain.model.MediaAssetSnapshot
+import io.github.artcraftandroid.capcraft.domain.model.MediaKind
 import io.github.artcraftandroid.capcraft.domain.model.ProjectWorkspace
 import io.github.artcraftandroid.capcraft.domain.model.TimelineClipSnapshot
 import io.github.artcraftandroid.capcraft.domain.model.TimelineTrackSnapshot
@@ -179,6 +183,38 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                 { it.index },
             ),
         )
+        // Reuse native media IDs as canonical asset IDs only when the source metadata is
+        // complete and internally consistent. Ambiguous assets remain unlinked rather than guessed.
+        val mediaGroups = rows.flatMap { it.clips }.filter {
+            it.mediaId.isNotBlank() && it.path.isNotBlank()
+        }.groupBy { it.mediaId }
+        val assetsById = mediaGroups.mapNotNull { (mediaId, clips) ->
+            val first = clips.first()
+            val kind = when (first.kind.lowercase()) {
+                "video" -> MediaKind.VIDEO
+                "audio" -> MediaKind.AUDIO
+                "image" -> MediaKind.IMAGE
+                else -> null
+            }
+            val consistent = clips.all {
+                it.path == first.path && it.kind.equals(first.kind, ignoreCase = true)
+            }
+            if (!consistent || kind == null) return@mapNotNull null
+            AssetId(mediaId) to MediaAssetSnapshot(
+                id = AssetId(mediaId),
+                kind = kind,
+                sourceLocation = first.path,
+                displayName = first.name.ifBlank { first.path.substringAfterLast('/') },
+                durationMicroseconds = first.mediaDurationUs.takeIf { it >= 0L },
+                width = first.mediaWidth.takeIf { it > 0 },
+                height = first.mediaHeight.takeIf { it > 0 },
+                properties = mapOf(
+                    "legacy.mediaId" to ProjectValue.StringValue(mediaId),
+                    "legacy.kind" to ProjectValue.StringValue(first.kind),
+                ),
+            )
+        }.toMap()
+
         val tracks = orderedRows.mapIndexed { order, indexed ->
             val row = indexed.value
             val trackId = TrackId(row.trackId.ifBlank { "legacy-track-$order" })
@@ -187,12 +223,33 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                 val endUs = Math.addExact(clip.startUs, clip.durationUs).coerceAtLeast(clip.startUs + 1L)
                 val end = timebase.microsecondsToFrame(endUs)
                 val duration = (end.value - start.value).coerceAtLeast(1L)
+                val properties = buildMap<String, ProjectValue> {
+                    put("legacy.mediaId", ProjectValue.StringValue(clip.mediaId))
+                    put("legacy.kind", ProjectValue.StringValue(clip.kind))
+                    put("legacy.path", ProjectValue.StringValue(clip.path))
+                    put("legacy.name", ProjectValue.StringValue(clip.name))
+                    put("legacy.text", ProjectValue.StringValue(clip.text))
+                    put("legacy.mediaDurationUs", ProjectValue.NumberValue(clip.mediaDurationUs.toDouble()))
+                    if (clip.speed.isFinite()) put("legacy.speed", ProjectValue.NumberValue(clip.speed))
+                    if (clip.volume.isFinite()) put("legacy.volume", ProjectValue.NumberValue(clip.volume))
+                    put("legacy.fadeInUs", ProjectValue.NumberValue(clip.fadeInUs.toDouble()))
+                    put("legacy.fadeOutUs", ProjectValue.NumberValue(clip.fadeOutUs.toDouble()))
+                    put("legacy.keysUs", ProjectValue.ArrayValue(clip.keysUs.map {
+                        ProjectValue.NumberValue(it.toDouble())
+                    }))
+                    put("legacy.audible", ProjectValue.BooleanValue(clip.audible))
+                    put("legacy.muted", ProjectValue.BooleanValue(clip.muted))
+                    put("legacy.effectId", ProjectValue.StringValue(clip.effectId))
+                    put("legacy.mediaWidth", ProjectValue.NumberValue(clip.mediaWidth.toDouble()))
+                    put("legacy.mediaHeight", ProjectValue.NumberValue(clip.mediaHeight.toDouble()))
+                }
                 TimelineClipSnapshot(
                     id = ClipId(clip.id),
-                    assetId = null,
+                    assetId = assetsById[AssetId(clip.mediaId)]?.id,
                     timelineStart = start,
                     duration = FrameDuration(duration),
                     sourceStart = timebase.microsecondsToFrame(clip.sourceStartUs.coerceAtLeast(0L)),
+                    properties = properties,
                 )
             }
             TimelineTrackSnapshot(
@@ -209,6 +266,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                 isMuted = row.muted,
                 isHidden = !row.visible,
                 clips = clips,
+                properties = mapOf("legacy.allVideos" to ProjectValue.BooleanValue(row.allVideos)),
             )
         }
         return ProjectSnapshot(
@@ -217,9 +275,12 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             format = ProjectFormat(width, height, RationalFrameRate.of(fpsNumerator, fpsDenominator)),
             revision = revision.coerceAtLeast(0L),
             tracks = tracks,
-            assets = emptyList(),
+            assets = assetsById.values.toList(),
             createdAtEpochMillis = 0L,
             updatedAtEpochMillis = 0L,
+            properties = mapOf(
+                "legacy.durationUs" to ProjectValue.NumberValue(durationUs.toDouble()),
+            ),
         )
     }
 }
