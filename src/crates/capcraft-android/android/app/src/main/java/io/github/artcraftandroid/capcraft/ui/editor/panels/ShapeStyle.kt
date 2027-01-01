@@ -90,6 +90,10 @@ fun ShapeStylePanel(vm: EditorViewModel) {
                         thickness = null
                         vm.endGesture()
                     },
+                    onCancel = {
+                        thickness = null
+                        vm.endGesture(cancelled = true)
+                    },
                     title = "Thickness",
                 )
             }

@@ -1261,6 +1261,7 @@ private fun StylesTab(
                 label = { "${it.toInt()}" },
                 onChange = { v -> change("text-size") { put("fontSize", v / 1000.0) } },
                 onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                 title = "Size",
             )
             ValueSlider(
@@ -1269,6 +1270,7 @@ private fun StylesTab(
                 label = { "${it.toInt()}" },
                 onChange = { v -> change("text-opacity") { put("opacity", v / 100.0) } },
                 onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                 title = "Opacity",
             )
         }
@@ -1290,6 +1292,7 @@ private fun StylesTab(
                 label = { "${it.toInt()}" },
                 onChange = { v -> change("text-stroke") { put("strokeWidth", v / 100.0 * MAX_STROKE) } },
                 onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                 title = "Thickness",
             )
         }
@@ -1310,6 +1313,7 @@ private fun StylesTab(
                         change("text-plate-opacity") { put("background", hex + "%02x".format((v / 100f * 255).toInt().coerceIn(0, 255))) }
                     },
                     onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                     title = "Opacity",
                 )
                 ValueSlider(
@@ -1318,6 +1322,7 @@ private fun StylesTab(
                     label = { "${it.toInt()}" },
                     onChange = { v -> change("text-plate-radius") { put("backgroundRadius", v / 100.0 * MAX_RADIUS) } },
                     onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                     title = "Round",
                 )
                 // the air between the words and the plate's sides, and above and below them
@@ -1327,6 +1332,7 @@ private fun StylesTab(
                     label = { "${it.toInt()}" },
                     onChange = { v -> change("text-plate-width") { put("backgroundPaddingX", v / 100.0 * MAX_PAD_X) } },
                     onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                     title = "Width",
                 )
                 ValueSlider(
@@ -1335,6 +1341,7 @@ private fun StylesTab(
                     label = { "${it.toInt()}" },
                     onChange = { v -> change("text-plate-height") { put("backgroundPaddingY", v / 100.0 * MAX_PAD_Y) } },
                     onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                     title = "Height",
                 )
             }
@@ -1365,6 +1372,7 @@ private fun StylesTab(
                 label = { "${it.toInt()}" },
                 onChange = { v -> change("text-tracking") { put("tracking", v / 1000.0) } },
                 onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                 title = "Character",
             )
             ValueSlider(
@@ -1373,6 +1381,7 @@ private fun StylesTab(
                 label = { "%.1f".format(it / 10f) },
                 onChange = { v -> change("text-leading") { put("lineHeight", v / 10.0) } },
                 onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                 title = "Line",
             )
         }
@@ -1439,6 +1448,7 @@ private fun GlowPart(vm: EditorViewModel, clipId: String) {
         label = { "${it.toInt()}" },
         onChange = { v -> glowWith("text-glow-strength") { put("strength", v.toInt()) } },
         onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
         title = "Intensity",
     )
     ValueSlider(
@@ -1447,6 +1457,7 @@ private fun GlowPart(vm: EditorViewModel, clipId: String) {
         label = { "${it.toInt()}" },
         onChange = { v -> glowWith("text-glow-range") { put("range", v.toInt()) } },
         onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
         title = "Range",
     )
 }
@@ -1489,6 +1500,7 @@ private fun ShadowPart(vm: EditorViewModel, clipId: String, style: JSONObject, c
         label = { "${it.toInt()}" },
         onChange = { v -> shadowWith("text-shadow-opacity") { put("opacity", v.toInt()) } },
         onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
         title = "Opacity",
     )
     ValueSlider(
@@ -1497,6 +1509,7 @@ private fun ShadowPart(vm: EditorViewModel, clipId: String, style: JSONObject, c
         label = { "${it.toInt()}" },
         onChange = { v -> shadowWith("text-shadow-blur") { put("blur", v.toInt()) } },
         onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
         title = "Blur",
     )
     ValueSlider(
@@ -1505,6 +1518,7 @@ private fun ShadowPart(vm: EditorViewModel, clipId: String, style: JSONObject, c
         label = { "${it.toInt()}" },
         onChange = { v -> shadowWith("text-shadow-distance") { put("distance", v.toInt()) } },
         onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
         title = "Distance",
     )
     ValueSlider(
@@ -1513,6 +1527,7 @@ private fun ShadowPart(vm: EditorViewModel, clipId: String, style: JSONObject, c
         label = { "${it.toInt()}°" },
         onChange = { v -> shadowWith("text-shadow-angle") { put("angle", v.toInt()) } },
         onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
         title = "Angle",
     )
 }
@@ -1532,6 +1547,7 @@ private fun CurvePart(vm: EditorViewModel, clipId: String) {
         label = { "${it.toInt()}" },
         onChange = { v -> setStyle(vm, clipId, CURVE, JSONObject().put("bend", v.toInt()), "text-curve") },
         onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
         title = "Intensity",
     )
 }

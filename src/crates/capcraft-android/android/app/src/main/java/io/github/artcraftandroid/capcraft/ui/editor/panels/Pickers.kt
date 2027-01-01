@@ -384,6 +384,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
                     }
                 },
                 onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
             )
         }
         // the clip's filter, or none, on every picture of the main track, as the reference offers
@@ -457,6 +458,10 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
                     onDone = {
                         held = null
                         vm.endGesture()
+                    },
+                    onCancel = {
+                        held = null
+                        vm.endGesture(cancelled = true)
                     },
                     title = knob.label,
                 )
@@ -911,6 +916,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                         putFound(base, v, "adjust-smart")
                     },
                     onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                     modifier = narrow,
                     filled = true,
                 )
@@ -925,6 +931,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
                     setKeys(knob.pkg, mapOf(knob.key to value.toDouble()), "adjust-${knob.key}")
                 },
                 onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                 modifier = narrow,
                 filled = true,
             )
