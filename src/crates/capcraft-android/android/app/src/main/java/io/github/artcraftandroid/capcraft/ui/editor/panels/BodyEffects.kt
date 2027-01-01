@@ -23,10 +23,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.SpeechListener
-import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -76,21 +73,16 @@ fun BodyEffectsPanel(vm: EditorViewModel) {
             .getOrNull().orEmpty()
     }
     var progress by remember { mutableStateOf<Pair<String, Float>?>(null) }
-    val listener = remember {
-        object : SpeechListener {
+    val callbacks = remember {
+        object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) {
                     progress = (if (stage == "download") "Downloading the model" else "Finding the person") to fraction
                 }
             }
-
-            override fun onDone(result: TimelineView?) {
-                scope.launch(Dispatchers.Main) {
-                    progress = null
-                    result?.let { vm.applyView(it) }
-                }
+            override fun onCompleted() {
+                scope.launch(Dispatchers.Main) { progress = null }
             }
-
             override fun onFailed(message: String) {
                 scope.launch(Dispatchers.Main) {
                     progress = null
@@ -100,15 +92,9 @@ fun BodyEffectsPanel(vm: EditorViewModel) {
         }
     }
     fun choose(kind: String) {
-        val s = vm.session ?: return
         if (kind == current) return
         if (kind.isNotEmpty()) progress = "Finding the person" to 0f
-        scope.launch(Threads.commands) {
-            // the edit is in at once; the masks come after, through the listener
-            runCatching { s.bodyEffect(clip.id, kind, listener); s.view() }
-                .onSuccess { view -> launch(Dispatchers.Main) { vm.applyView(view) } }
-                .onFailure { e -> launch(Dispatchers.Main) { progress = null; vm.message = e.userMessage } }
-        }
+        vm.runBodyEffect(clip.id, kind, callbacks)
     }
     val frame = vm.lastFrame
     PanelFrame("Body effects", vm, tall = true, titleOnTop = true) {
@@ -119,7 +105,7 @@ fun BodyEffectsPanel(vm: EditorViewModel) {
                 Text(
                     "Stop",
                     style = Type.Small.copy(color = Palette.Text),
-                    modifier = Modifier.clickable { vm.session?.cancelBackground(); progress = null }.padding(4.dp),
+                    modifier = Modifier.clickable { vm.cancelBackgroundRemoval(); progress = null }.padding(4.dp),
                 )
             }
         }
