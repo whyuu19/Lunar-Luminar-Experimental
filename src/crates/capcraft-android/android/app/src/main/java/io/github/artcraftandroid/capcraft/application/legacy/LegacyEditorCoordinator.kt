@@ -233,6 +233,37 @@ class LegacyEditorCoordinator(
                 }
                 if (batch.length() > 0) view = active.applyBatch(batch.toString())
                 view
+            }            is EditorMutation.AddShape -> withContext(Threads.commands) {
+                active.addShape(mutation.positionUs, mutation.styleJson, mutation.name)
+            }
+            is EditorMutation.AddText -> withContext(Threads.commands) {
+                active.addText(mutation.positionUs, mutation.durationUs, mutation.styleJson)
+            }
+            is EditorMutation.AddLayer -> withContext(Threads.commands) {
+                active.addLayer(mutation.effectId, mutation.name, mutation.positionUs, mutation.durationUs)
+            }
+            is EditorMutation.MoveClipToOverlay -> withContext(Threads.commands) {
+                active.toOverlay(mutation.clipId)
+            }
+            is EditorMutation.MoveClipToMain -> withContext(Threads.commands) {
+                active.toMain(mutation.clipId)
+            }
+            is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
+                active.extractAudio(mutation.clipId)
+            }
+            is EditorMutation.FreezeClip -> withContext(Threads.commands) {
+                active.freeze(mutation.clipId, mutation.positionUs)
+            }
+            is EditorMutation.SetMainClipsFill -> withContext(Threads.commands) {
+                val main = legacyTimeline?.rows?.firstOrNull { it.kind == RowKind.MAIN }
+                    ?: error("The main track is unavailable.")
+                val batch = JSONArray()
+                main.clips.forEach { clip ->
+                    batch.put(JSONObject().put("op", "setClipTransform")
+                        .put("clipId", clip.id)
+                        .put("scale", if (mutation.fill) 1.0 else 1.0))
+                }
+                if (batch.length() == 0) active.view() else active.applyBatch(batch.toString())
             }
         }
         legacyTimeline = updated

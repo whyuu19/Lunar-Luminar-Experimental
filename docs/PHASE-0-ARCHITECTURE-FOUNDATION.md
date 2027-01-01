@@ -294,3 +294,14 @@ Added two typed coordinator operations:
 `EditorViewModel` no longer accesses the legacy session directly for these two workflows. Android URI copying and writing the user-selected output document remain at the platform boundary.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 18. Typed panel mutation migration
+
+Extended the application mutation contract and transitional adapter with explicit operations for adding shapes and text at the current playhead, adding effect layers, moving clips between main and overlay tracks, extracting audio, freezing a clip, and applying the existing fill-all main-track batch.
+
+The corresponding ViewModel entry points now dispatch typed operations rather than invoking legacy session extension methods through the generic edit lambda. Existing UI entry points, durations, style payloads, selected-clip behavior, and save scheduling are retained. The legacy adapter continues to serialize backend work and translate these operations to the current session API.
+
+The fill-all mutation intentionally preserves the existing payload semantics; its current scale expression is unchanged and remains a source-audit item rather than being silently reinterpreted during this boundary migration.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

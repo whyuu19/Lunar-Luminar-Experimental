@@ -85,6 +85,14 @@ sealed interface EditorMutation {
     /** Creates a layout-driven collage from prepared project-local media paths. */
     data class CreateCollageFromPaths(val sourcePaths: List<String>) : EditorMutation
     /** Builds an AutoCut sequence, trims its source clips, and applies alternating transitions. */
+    data class AddShape(val positionUs: Long, val styleJson: String, val name: String) : EditorMutation
+    data class AddText(val positionUs: Long, val durationUs: Long, val styleJson: String) : EditorMutation
+    data class AddLayer(val effectId: String, val name: String, val positionUs: Long, val durationUs: Long) : EditorMutation
+    data class MoveClipToOverlay(val clipId: String) : EditorMutation
+    data class MoveClipToMain(val clipId: String) : EditorMutation
+    data class ExtractAudio(val clipId: String) : EditorMutation
+    data class FreezeClip(val clipId: String, val positionUs: Long) : EditorMutation
+    data class SetMainClipsFill(val fill: Boolean) : EditorMutation
     data class CreateAutoCutFromPaths(val sourcePaths: List<String>) : EditorMutation
 }
 

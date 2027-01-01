@@ -520,10 +520,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** A shape of the engine's own ([kind] as it names them) at the playhead for three seconds, selected. */
     fun addShape(kind: String, name: String) {
-        val s = session ?: return
-        val style = org.json.JSONObject().put("kind", kind).put("size", 0.25).put("fill", "#ffffff")
+        val style = JSONObject().put("kind", kind).put("size", 0.25).put("fill", "#ffffff")
         if (kind == "line" || kind == "arrow") style.put("fill", "").put("stroke", "#ffffff").put("strokeWidth", 0.01)
-        edit(select = { it.createdId.ifEmpty { null } }) { addShape(playhead, 3_000_000, style.toString(), name) }
+        dispatchMutation(EditorMutation.AddShape(playhead, style.toString(), name)) {
+            selected = it.createdId.ifEmpty { null }
+        }
     }
 
     /** Copies picked files into the project and adds the prepared assets to the main track. */
@@ -842,11 +843,17 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         message = if (main.muted) "Clip audio on" else "Clip audio muted"
     }
 
-    fun switchToOverlay(clip: ClipView) = edit(select = { clip.id }) { toOverlay(clip.id) }
+    fun switchToOverlay(clip: ClipView) {
+        dispatchMutation(EditorMutation.MoveClipToOverlay(clip.id)) { selected = clip.id }
+    }
 
-    fun switchToMain(clip: ClipView) = edit(select = { clip.id }) { toMain(clip.id) }
+    fun switchToMain(clip: ClipView) {
+        dispatchMutation(EditorMutation.MoveClipToMain(clip.id)) { selected = clip.id }
+    }
 
-    fun extractAudio(clip: ClipView) = edit(select = { it.createdId.ifEmpty { null } }) { extractAudio(clip.id) }
+    fun extractAudio(clip: ClipView) {
+        dispatchMutation(EditorMutation.ExtractAudio(clip.id)) { selected = it.createdId.ifEmpty { null } }
+    }
 
     /** Whether [clip]'s sound was pulled out onto a track of its own and is still there. */
     fun extracted(clip: ClipView): Boolean {
@@ -882,7 +889,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         message = if (had) "Linked to this clip" else "Unlinked from this clip"
     }
 
-    fun freeze(clip: ClipView) = edit(select = { it.createdId.ifEmpty { clip.id } }) { freeze(clip.id, playhead) }
+    fun freeze(clip: ClipView) {
+        dispatchMutation(EditorMutation.FreezeClip(clip.id, playhead)) {
+            selected = it.createdId.ifEmpty { clip.id }
+        }
+    }
 
     fun mirror(clip: ClipView) {
         val flipped = clipJson(clip.id)?.optBoolean("flipH", false) ?: false
@@ -923,12 +934,16 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Adds a title at the playhead, selects it and hands its id to [onCreated]. */
     fun addText(style: JSONObject, durationUs: Long = 3_000_000, onCreated: (String) -> Unit = {}) {
-        edit(select = { v -> v.createdId.ifEmpty { null }?.also(onCreated) }) { addText(playhead, durationUs, style.toString()) }
+        dispatchMutation(EditorMutation.AddText(playhead, durationUs, style.toString())) { updated ->
+            updated.createdId.ifEmpty { null }?.also(onCreated)?.let { selected = it }
+        }
     }
 
     /** Adds a filter or effect layer at the playhead and selects it. */
     fun addLayer(effectId: String, name: String, durationUs: Long = 3_000_000) {
-        edit(select = { it.createdId.ifEmpty { null } }) { addLayer(effectId, name, playhead, durationUs) }
+        dispatchMutation(EditorMutation.AddLayer(effectId, name, playhead, durationUs)) {
+            selected = it.createdId.ifEmpty { null }
+        }
     }
 
     /** Copies a picked picture and sets it as the canvas or selected clip background. */
@@ -1008,10 +1023,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Every picture on the main track scaled to fill the frame (cropping), or back to fitting it. */
     fun fillAll(fill: Boolean) {
-        val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
-        val batch = org.json.JSONArray()
-        main.clips.forEach { c -> batch.put(JSONObject().put("op", "setClipTransform").put("clipId", c.id).put("scale", if (fill) 1.0 else 1.0)) }
-        edit { applyBatch(batch.toString()) }
+        if (timeline?.rows?.none { it.kind == RowKind.MAIN } != false) return
+        dispatchMutation(EditorMutation.SetMainClipsFill(fill))
     }
 
     // the captions as SubRip, between being written and the user saying where they go

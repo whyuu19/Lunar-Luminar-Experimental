@@ -716,3 +716,8 @@ Update this table and the relevant phase section whenever project scope, archite
 - [AbsentMotion repository](https://github.com/Comett1225/AbsentMotion) — studied as a public architectural reference for engine orchestration, media handling, timeline/project modeling, rendering, preview, and export concerns.
 - Lunar Luminar is an independent implementation with its own product scope, domain model, interfaces, code, and UI identity.
 - The product direction remains a 2D mobile video editor. Architectural inspiration does not imply feature parity with the reference project.
+
+
+### Phase 0 progress — typed panel mutations
+
+The editor coordinator now also owns typed operations for shape/text/layer creation, moving clips between main and overlay tracks, audio extraction, freezing a clip, and the existing main-track fill batch. The ViewModel dispatches these semantic mutations and retains selection callbacks and save scheduling; legacy session calls remain isolated in the transitional adapter. This is an incremental source migration, not a completed engine replacement.
