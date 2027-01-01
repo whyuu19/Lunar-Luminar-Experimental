@@ -430,7 +430,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                         show(at, io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.STILL)
                     }
                 } else {
-                    show(at, Motion.STILL)
+                    show(at, io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.STILL)
                 }
             }
         }
