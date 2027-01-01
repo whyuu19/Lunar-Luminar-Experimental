@@ -74,7 +74,9 @@ import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -106,15 +108,17 @@ private val FONT_KIND = mapOf(
 fun rememberFontFaces(vm: EditorViewModel): List<Pair<String, androidx.compose.ui.text.font.FontFamily?>> {
     val faces by androidx.compose.runtime.produceState(FontFaceCache.list, vm) {
         if (FontFaceCache.list.isNotEmpty()) return@produceState
-        value = runCatching {
-            vm.fontFaces().map { face ->
-                face.family to runCatching {
-                    androidx.compose.ui.text.font.FontFamily(
-                        androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromFile(face.path)),
-                    )
-                }.getOrNull()
-            }
-        }.getOrDefault(FONTS.map { it to null }).also { FontFaceCache.list = it }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                vm.fontFaces().map { face ->
+                    face.family to runCatching {
+                        androidx.compose.ui.text.font.FontFamily(
+                            androidx.compose.ui.text.font.Typeface(android.graphics.Typeface.createFromFile(face.path)),
+                        )
+                    }.getOrNull()
+                }
+            }.getOrDefault(FONTS.map { it to null })
+        }.also { FontFaceCache.list = it }
     }
     return faces
 }
