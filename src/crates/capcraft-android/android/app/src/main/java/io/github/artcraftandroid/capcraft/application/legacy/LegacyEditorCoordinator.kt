@@ -483,20 +483,28 @@ class LegacyEditorCoordinator(
      * This deliberately does not infer lineage, asset identity, or track changes.
      */
     private fun TimelineView.toObservedMutationIdentityDelta(before: TimelineView): MutationIdentityDelta {
-        val beforeIds = before.rows.asSequence()
+        val beforeTrackIds = before.rows.map { it.id }.toSet()
+        val afterTrackIds = rows.map { it.id }.toSet()
+        val beforeClipIds = before.rows.asSequence()
             .flatMap { it.clips.asSequence() }
             .map { it.id }
             .toSet()
-        val afterIds = rows.asSequence()
+        val afterClipIds = rows.asSequence()
             .flatMap { it.clips.asSequence() }
             .map { it.id }
             .toSet()
         return MutationIdentityDelta(
-            createdClips = (afterIds - beforeIds)
+            createdClips = (afterClipIds - beforeClipIds)
                 .map { io.github.artcraftandroid.capcraft.domain.model.ClipId(it) }
                 .toSet(),
-            removedClips = (beforeIds - afterIds)
+            removedClips = (beforeClipIds - afterClipIds)
                 .map { io.github.artcraftandroid.capcraft.domain.model.ClipId(it) }
+                .toSet(),
+            createdTracks = (afterTrackIds - beforeTrackIds)
+                .map { io.github.artcraftandroid.capcraft.domain.model.TrackId(it) }
+                .toSet(),
+            removedTracks = (beforeTrackIds - afterTrackIds)
+                .map { io.github.artcraftandroid.capcraft.domain.model.TrackId(it) }
                 .toSet(),
             evidenceLevel = MutationIdentityEvidenceLevel.PARTIAL,
         )
