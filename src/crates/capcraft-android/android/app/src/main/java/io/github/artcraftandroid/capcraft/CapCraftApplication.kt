@@ -3,8 +3,17 @@ package io.github.artcraftandroid.capcraft
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.system.Os
+import io.github.artcraftandroid.capcraft.application.diagnostics.PerformanceDiagnosticsPort
+import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceServices
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyPerformanceDiagnosticsAdapter
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyProjectLibraryAdapter
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyThumbnailCoordinator
+import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
+import io.github.artcraftandroid.capcraft.application.projects.ProjectLibraryPort
 import io.github.artcraftandroid.capcraft.core.init
 import io.github.artcraftandroid.capcraft.core.trimMemory
+import io.github.artcraftandroid.capcraft.ui.editor.Thumbs
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -13,7 +22,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
-class CapCraftApplication : Application() {
+/**
+ * The configured Android application and composition root.
+ *
+ * It retains the native engine startup contract required by MainActivity while also exposing
+ * application-facing services for the gradual EditorCoordinator migration. UI code should receive
+ * the ports created here rather than constructing LegacyEditorCoordinator or holding MobileSession.
+ */
+open class CapCraftApplication : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The engine, started once per process on a background thread. */
@@ -34,6 +50,36 @@ class CapCraftApplication : Application() {
 
     @Volatile
     private var engineLoaded = false
+
+    /** Selects transitional adapters in one place while preserving the active application class. */
+    fun createEditorWorkspace(projectPath: String): EditorWorkspaceServices {
+        val legacy = LegacyEditorCoordinator(projectPath, this)
+        return EditorWorkspaceServices(
+            editor = legacy,
+            preview = legacy.createPreviewCoordinator(this),
+            export = legacy.createExportCoordinator(this),
+        )
+    }
+
+    /** Application-scoped diagnostics read port; UI never touches engine metrics directly. */
+    val performanceDiagnostics: PerformanceDiagnosticsPort by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LegacyPerformanceDiagnosticsAdapter(this)
+    }
+
+    /** Application-scoped project-library read/write port. */
+    val projectLibrary: ProjectLibraryPort by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LegacyProjectLibraryAdapter()
+    }
+
+    /** Media derivative boundary shared by timeline thumbnails and waveforms. */
+    val thumbnailCoordinator: ThumbnailCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LegacyThumbnailCoordinator()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        Thumbs.configure(thumbnailCoordinator)
+    }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
