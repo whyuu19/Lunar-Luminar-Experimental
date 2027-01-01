@@ -56,11 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.artcraftandroid.capcraft.core.Motion
-import io.github.artcraftandroid.capcraft.engine.Media
-import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.clock
-import io.github.artcraftandroid.capcraft.engine.intoBitmap
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.MaterialIcons
@@ -349,10 +345,10 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     val buffers = remember { FrameBuffers() }
     val meter = remember { ScrubMeter() }
-    val session = vm.session
+    val hasOpenSession = vm.hasOpenSession
     val revision = vm.timeline?.revision
-    LaunchedEffect(session, revision, width, height, vm.playing) {
-        val s = session ?: return@LaunchedEffect
+    LaunchedEffect(hasOpenSession, revision, width, height, vm.playing) {
+        if (!hasOpenSession) return@LaunchedEffect
         if (vm.playing) {
             // which frame of the timeline an instant falls in, and the instant a frame is made for: a quarter of the way
             // in, as the engine takes the frame nearest the time it is asked for, and the middle was a tie that
@@ -362,12 +358,15 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
             fun frameAt(us: Long) = us * num / (den * 1_000_000L)
             fun timeOf(frame: Long) = (4 * frame + 1) * den * 1_000_000L / (4 * num)
             suspend fun make(frame: Long): Bitmap? {
-                val pic = withContext(Threads.preview) {
-                    runCatching { s.frame(timeOf(frame), width.toUInt(), height.toUInt(), Motion.PLAYING) }.getOrNull()
-                } ?: return null
-                val b = pic.intoBitmap(buffers.take()) ?: return null
-                buffers.put(b)
-                return b
+                val bitmap = vm.renderPreviewFrame(
+                    atMicroseconds = timeOf(frame),
+                    width = width,
+                    height = height,
+                    motion = io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.PLAYING,
+                    reusableBitmap = buffers.take(),
+                ) ?: return null
+                buffers.put(bitmap)
+                return bitmap
             }
             var shown = -1L
             var ready: Bitmap? = null
@@ -400,16 +399,19 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                 }
             }
         } else {
-            suspend fun show(at: Long, motion: Motion) {
+            suspend fun show(at: Long, motion: io.github.artcraftandroid.capcraft.application.preview.PreviewMotion) {
                 val started = System.nanoTime()
-                val pic = withContext(Threads.preview) {
-                    runCatching { s.frame(at, width.toUInt(), height.toUInt(), motion) }.getOrNull()
-                } ?: return
-                if (motion == Motion.SCRUBBING) meter.add(started)
-                val b = pic.intoBitmap(buffers.take()) ?: return
-                buffers.put(b)
-                vm.lastFrame = b
-                image = b.asImageBitmap()
+                val bitmap = vm.renderPreviewFrame(
+                    atMicroseconds = at,
+                    width = width,
+                    height = height,
+                    motion = motion,
+                    reusableBitmap = buffers.take(),
+                ) ?: return
+                if (motion == io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.SCRUBBING) meter.add(started)
+                buffers.put(bitmap)
+                vm.lastFrame = bitmap
+                image = bitmap.asImageBitmap()
             }
             var rest: Job? = null
             // every frame made is shown, and the next is made for wherever the playhead is by then:
@@ -421,11 +423,11 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                 val at = if (end > 0 && playhead >= end) (end - 34_000).coerceAtLeast(0) else playhead
                 if (SystemClock.uptimeMillis() - vm.scrubbedAt < SCRUB_REST_MS) {
                     // under a finger, the light scrub copy; once the playhead rests, the exact frame
-                    show(at, Motion.SCRUBBING)
+                    show(at, io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.SCRUBBING)
                     rest = launch {
                         delay(SCRUB_REST_MS)
                         meter.rest(width, height)
-                        show(at, Motion.STILL)
+                        show(at, io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.STILL)
                     }
                 } else {
                     show(at, Motion.STILL)
@@ -590,18 +592,12 @@ private fun Busy(label: String) {
 private suspend fun saveCover(vm: EditorViewModel) {
     // a picture from the album, chosen in the cover editor, is kept as it is
     if (vm.coverAt < 0) return
-    val s = vm.session ?: return
     val t = vm.timeline ?: return
     if (t.durationUs <= 0) return
-    withContext(Threads.preview) {
-        runCatching {
-            val w = 240
-            val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
-            val at = vm.coverAt.coerceIn(0, (t.durationUs - 1).coerceAtLeast(0))
-            val pic = s.frame(at, w.toUInt(), h.coerceAtLeast(2).toUInt(), Motion.STILL)
-            pic.intoBitmap(null)?.let { Media.saveCover(vm.path, it) }
-        }
-    }
+    val width = 240
+    val height = (width * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
+    val at = vm.coverAt.coerceIn(0, (t.durationUs - 1).coerceAtLeast(0))
+    vm.saveCoverFrame(at, width, height.coerceAtLeast(2))
 }
 
 @Suppress("unused")
