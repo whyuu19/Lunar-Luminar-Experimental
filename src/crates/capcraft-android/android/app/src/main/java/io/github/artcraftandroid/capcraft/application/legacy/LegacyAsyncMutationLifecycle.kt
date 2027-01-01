@@ -35,7 +35,9 @@ internal class LegacyAsyncMutationLifecycle(
         try {
             boundary.begin(request, onTransaction)
         } catch (failure: Throwable) {
-            registry.claimFailure(request.transactionId)
+            if (registry.claimFailure(request.transactionId)) {
+                registry.finishTerminal(request.transactionId)
+            }
             throw failure
         }
     }
