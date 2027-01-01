@@ -875,6 +875,7 @@ class LegacyEditorCoordinator(
         targetIds: Set<String> = emptySet(),
         sideEffectKind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind =
             io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+        sideEffectDetails: (T) -> Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue> = { emptyMap() },
         action: suspend () -> T,
     ): T = mutationDispatchMutex.withLock {
         check(!released) { "The editor coordinator has been released." }
@@ -956,7 +957,7 @@ class LegacyEditorCoordinator(
                                         "The operation completed without changing the complete native project snapshot."
                                     },
                                 ),
-                            ),
+                            ) + sideEffectDetails(value),
                         ),
                     ),
                 )
@@ -1523,6 +1524,11 @@ class LegacyEditorCoordinator(
             operationId = "editor.media.importUri",
             origin = MutationOrigin.MEDIA_IMPORT,
             sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.EXTERNAL_FILE_CREATED,
+            sideEffectDetails = { importedPath ->
+                mapOf(
+                    "importedFilePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(importedPath),
+                )
+            },
         ) {
             withContext(Threads.commands) {
                 Media.importUri(applicationContext, projectPath, uri).absolutePath
