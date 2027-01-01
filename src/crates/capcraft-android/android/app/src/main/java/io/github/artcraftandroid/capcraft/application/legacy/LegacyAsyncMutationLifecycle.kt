@@ -12,6 +12,7 @@ import io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectK
 import io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.domain.model.ProjectId
+import io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot
 import io.github.artcraftandroid.capcraft.domain.model.ProjectValue
 
 /**
@@ -44,6 +45,7 @@ internal class LegacyAsyncMutationLifecycle(
         currentProjectId: ProjectId?,
         hasActiveSession: Boolean,
         currentCanonicalRevision: () -> Long?,
+        currentProjectSnapshot: () -> ProjectSnapshot?,
         publishResult: (TimelineView) -> Unit,
         currentTimeline: () -> TimelineView?,
     ) {
@@ -63,25 +65,38 @@ internal class LegacyAsyncMutationLifecycle(
             return
         }
 
-        // A late callback may still reflect committed native work; refresh the visible timeline.
-        result?.let(publishResult)
+        // A late callback may still reflect committed native work; refresh the visible timeline
+        // from the active native session, then retain the full project snapshot in canonical history.
+        val finalTimeline = result ?: currentTimeline()
+        finalTimeline?.let(publishResult)
         val after = currentTimeline()?.toPresentation()
+        val beforeProject = request.beforeProjectSnapshot
+        val afterProject = currentProjectSnapshot()
+        val fullProjectEvidence = if (beforeProject != null && afterProject != null) {
+            MutationStateEvidence.CompleteProject(beforeProject, afterProject)
+        } else {
+            after?.let {
+                MutationStateEvidence.TimelineProjection(
+                    beforeRevision = request.revisionsBefore.nativeBefore,
+                    afterRevision = it.revision,
+                    description = "The asynchronous callback supplied a timeline projection; a complete canonical project snapshot was unavailable.",
+                )
+            } ?: MutationStateEvidence.Unavailable(
+                "The asynchronous callback reported completion without a timeline snapshot.",
+            )
+        }
         val completion = EditorMutationExecutionCompletion(
             value = Unit,
             nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
             canonicalRevisionAfter = currentCanonicalRevision(),
-            evidence = after?.let {
-                MutationStateEvidence.TimelineProjection(
-                    beforeRevision = request.revisionsBefore.nativeBefore,
-                    afterRevision = it.revision,
-                    description = "The asynchronous callback supplied a timeline projection only; project assets, resources, clip-property deltas, and backend side effects are not fully evidenced.",
+            evidence = fullProjectEvidence,
+            identities = if (beforeProject != null && afterProject != null) {
+                beforeProject.toMutationIdentityDelta(afterProject)
+            } else {
+                MutationIdentityDelta(
+                    evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
                 )
-            } ?: MutationStateEvidence.Unavailable(
-                "The asynchronous callback reported completion without returning a timeline snapshot.",
-            ),
-            identities = MutationIdentityDelta(
-                evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
-            ),
+            },
             sideEffects = listOf(
                 MutationSideEffect(
                     kind = MutationSideEffectKind.OTHER,
