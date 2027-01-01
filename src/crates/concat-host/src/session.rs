@@ -230,7 +230,7 @@ impl Session {
     /// Native undo/redo is reset by Editor::replace_project; the caller's canonical project
     /// workspace is responsible for subsequent history steps.
     pub fn replace_project(&mut self, project: Project) {
-        let video = project.active().video;
+        let video = project.active().video.clone();
         self.editor.replace_project(project);
         self.settings.width = video.width;
         self.settings.height = video.height;
