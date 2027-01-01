@@ -23,6 +23,7 @@ internal class LegacyCompositionMutationExecutor {
             is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
                 try {
+                    val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                     val assetIds = mutation.sourcePaths.map { path ->
                         active.import(path).id.also { assetId ->
                             knownEffects += compoundEffect(
@@ -33,8 +34,7 @@ internal class LegacyCompositionMutationExecutor {
                         }
                     }
                     val view = active.addToMain(assetIds, mutation.positionUs)
-                    val clipIds = view.rows.firstOrNull { it.kind == RowKind.MAIN }?.clips
-                        ?.filter { it.assetId in assetIds }?.map { it.id }?.toSet().orEmpty()
+                    val clipIds = view.rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
                     if (clipIds.isNotEmpty()) {
                         knownEffects += compoundEffect(
                             io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
