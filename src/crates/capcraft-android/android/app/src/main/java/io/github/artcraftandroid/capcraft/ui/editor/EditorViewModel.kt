@@ -673,9 +673,83 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** A GIF's pictures per second. */
     var gifFps by mutableStateOf(10)
 
-    /** Applies one engine command; with [gesture] named, moves under it fold into one undo step. */
+    /**
+     * Converts known editor command shapes into semantic application mutations. Unknown or
+     * compound legacy commands temporarily retain the adapter path until their full typed
+     * representation is introduced; no native session or receiver lambda crosses the UI boundary.
+     */
     fun command(json: JSONObject, gesture: String? = null) {
-        edit { apply(json.toString(), gesture) }
+        val clipId = json.optString("clipId")
+        val mutation = when (json.optString("op")) {
+            "updateClip" -> json.optJSONObject("patch")?.let { patch ->
+                EditorMutation.UpdateClipProperties(clipId, patch.toEditorObjectValue(), gesture)
+            }
+            "setClipTransform" -> {
+                val properties = JSONObject()
+                json.keys().forEach { key ->
+                    if (key != "op" && key != "clipId") properties.put(key, json.opt(key))
+                }
+                if (clipId.isBlank() || properties.length() == 0) null
+                else EditorMutation.SetClipTransform(clipId, properties.toEditorObjectValue(), gesture)
+            }
+            "setClipKey" -> {
+                val property = json.optString("property")
+                if (clipId.isBlank() || property.isBlank() || !json.has("at") || !json.has("value")) null
+                else {
+                    val ease = json.optJSONArray("ease")?.let { array ->
+                        (0 until array.length()).map { index -> array.optDouble(index) }
+                    }
+                    EditorMutation.SetClipKeyframes(
+                        listOf(
+                            ClipKeyframeUpdate(
+                                clipId = clipId,
+                                property = property,
+                                at = json.optDouble("at"),
+                                value = json.optDouble("value"),
+                                ease = ease,
+                            ),
+                        ),
+                        gesture,
+                    )
+                }
+            }
+            "setClipSpeed" -> {
+                if (clipId.isBlank() || !json.has("speed")) null
+                else EditorMutation.SetClipSpeed(clipId, json.optDouble("speed"), gesture)
+            }
+            "setClipSpeedCurve" -> {
+                if (clipId.isBlank() || !json.has("curve")) null
+                else EditorMutation.SetClipSpeedCurve(clipId, json.opt("curve").toEditorValue(), gesture)
+            }
+            "setTimelineExtra" -> {
+                val key = json.optString("key")
+                if (key.isBlank()) null
+                else EditorMutation.SetTimelineExtra(
+                    key,
+                    json.opt("value").takeUnless { it == JSONObject.NULL }?.toEditorValue(),
+                )
+            }
+            "setTrackFlag" -> {
+                val trackId = json.optString("trackId")
+                if (trackId.isBlank() || json.optString("flag") != "muted" || !json.has("value")) null
+                else EditorMutation.SetTrackMuted(trackId, json.optBoolean("value"))
+            }
+            "reattachAudio" -> if (clipId.isBlank()) null else EditorMutation.ReattachAudio(clipId)
+            "batch" -> json.optJSONArray("commands")?.let { commands ->
+                val updates = (0 until commands.length()).mapNotNull { index ->
+                    val entry = commands.optJSONObject(index) ?: return@mapNotNull null
+                    if (entry.optString("op") != "updateClip") return@mapNotNull null
+                    val id = entry.optString("clipId")
+                    val patch = entry.optJSONObject("patch")
+                    if (id.isBlank() || patch == null) return@mapNotNull null
+                    ClipPropertiesUpdate(id, patch.toEditorObjectValue())
+                }
+                updates.takeIf { it.size == commands.length() && it.isNotEmpty() }
+                    ?.let(EditorMutation::UpdateClipPropertiesBatch)
+            }
+            else -> null
+        }
+        if (mutation != null) dispatchMutation(mutation) else edit { apply(json.toString(), gesture) }
     }
 
     /** Routes loudness-match changes through the active typed mutation boundary. */
