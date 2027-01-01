@@ -323,6 +323,7 @@ internal class LegacyCompositionMutationExecutor {
             is EditorMutation.CreateCollageFromPaths -> withContext(Threads.commands) {
                 require(mutation.sourcePaths.isNotEmpty()) { "Choose at least one photo for the collage." }
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                val beforeTimeline = active.view()
                 try {
                     val media = mutation.sourcePaths.take(9).map { path ->
                         active.import(path).also { item ->
@@ -369,9 +370,19 @@ internal class LegacyCompositionMutationExecutor {
                         recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw LegacyCompoundMutationCancellation("CreateCollageFromPaths", knownEffects, cancelled)
+                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    throw LegacyCompoundMutationCancellation(
+                        "CreateCollageFromPaths",
+                        knownEffects + snapshotEffects,
+                        cancelled,
+                    )
                 } catch (failure: Exception) {
-                    throw LegacyCompoundMutationFailure("CreateCollageFromPaths", knownEffects, failure)
+                    val snapshotEffects = observeCompoundTimelineDelta(beforeTimeline, active, knownEffects)
+                    throw LegacyCompoundMutationFailure(
+                        "CreateCollageFromPaths",
+                        knownEffects + snapshotEffects,
+                        failure,
+                    )
                 }
             }
             is EditorMutation.CreateAutoCutFromPaths -> withContext(Threads.commands) {
@@ -504,6 +515,7 @@ internal class LegacyCompositionMutationExecutor {
                 active.addLayer(mutation.effectId, mutation.name, mutation.positionUs, mutation.durationUs)
             }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
+                val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     active.extractAudio(mutation.clipId).also { view ->
                         val affected = setOf(mutation.clipId) + view.createdId.takeIf(String::isNotBlank).orEmpty()
@@ -518,32 +530,55 @@ internal class LegacyCompositionMutationExecutor {
                         )
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw LegacyCompoundMutationCancellation(
-                        "ExtractAudio",
-                        listOf(
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val knownEffects = buildList {
+                        add(
                             uncertainCompoundEffect(
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
                                 setOf(mutation.clipId),
-                                "audio detachment may have applied before cancellation",
+                                "audio detachment or lane relocation may have applied before cancellation",
                             ),
-                        ),
-                        cancelled,
-                    )
+                        )
+                        if (partialClipIds.isNotEmpty()) {
+                            add(
+                                compoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                    partialClipIds,
+                                    "new detached audio clip identities were observed after cancellation",
+                                ),
+                            )
+                        }
+                    }
+                    throw LegacyCompoundMutationCancellation("ExtractAudio", knownEffects, cancelled)
                 } catch (failure: Exception) {
-                    throw LegacyCompoundMutationFailure(
-                        "ExtractAudio",
-                        listOf(
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val knownEffects = buildList {
+                        add(
                             uncertainCompoundEffect(
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
                                 setOf(mutation.clipId),
-                                "audio detachment may have applied before failure",
+                                "audio detachment or lane relocation may have applied before failure",
                             ),
-                        ),
-                        failure,
-                    )
+                        )
+                        if (partialClipIds.isNotEmpty()) {
+                            add(
+                                compoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                    partialClipIds,
+                                    "new detached audio clip identities were observed after failure",
+                                ),
+                            )
+                        }
+                    }
+                    throw LegacyCompoundMutationFailure("ExtractAudio", knownEffects, failure)
                 }
             }
             is EditorMutation.FreezeClip -> withContext(Threads.commands) {
+                val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     active.freeze(mutation.clipId, mutation.positionUs).also {
                         recordSideEffects(
@@ -557,29 +592,45 @@ internal class LegacyCompositionMutationExecutor {
                         )
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw LegacyCompoundMutationCancellation(
-                        "FreezeClip",
-                        listOf(
-                            uncertainCompoundEffect(
-                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
-                                setOf(mutation.clipId),
-                                "freeze-frame asset or timeline split may have partially completed",
-                            ),
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val knownEffects = listOf(
+                        uncertainCompoundEffect(
+                            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                            setOf(mutation.clipId),
+                            "freeze-frame asset or timeline split may have partially completed",
                         ),
-                        cancelled,
-                    )
+                    ) + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "new freeze/split clip identities were observed after cancellation",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationCancellation("FreezeClip", knownEffects, cancelled)
                 } catch (failure: Exception) {
-                    throw LegacyCompoundMutationFailure(
-                        "FreezeClip",
-                        listOf(
-                            uncertainCompoundEffect(
-                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
-                                setOf(mutation.clipId),
-                                "freeze-frame asset or timeline split may have partially completed",
-                            ),
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
+                    val knownEffects = listOf(
+                        uncertainCompoundEffect(
+                            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                            setOf(mutation.clipId),
+                            "freeze-frame asset or timeline split may have partially completed",
                         ),
-                        failure,
-                    )
+                    ) + partialClipIds.takeIf { it.isNotEmpty() }?.let {
+                        listOf(
+                            compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                it,
+                                "new freeze/split clip identities were observed after failure",
+                            ),
+                        )
+                    }.orEmpty()
+                    throw LegacyCompoundMutationFailure("FreezeClip", knownEffects, failure)
                 }
             }
             is EditorMutation.SetMainClipsFill -> withContext(Threads.commands) {
@@ -637,6 +688,59 @@ private fun uncertainCompoundEffect(
             "uncertainty" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(description),
         ),
     )
+
+private fun observeCompoundTimelineDelta(
+    before: TimelineView,
+    active: MobileSession,
+    recordedEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
+    val after = runCatching { active.view() }.getOrNull() ?: return listOf(
+        uncertainCompoundEffect(
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+            emptySet(),
+            "the native timeline could not be read after the compound collage operation failed",
+        ),
+    )
+    val alreadyRecorded = recordedEffects.flatMap { it.affectedIds }.toSet()
+    val beforeClipIds = before.rows.flatMap { it.clips }.map { it.id }.toSet()
+    val afterClipIds = after.rows.flatMap { it.clips }.map { it.id }.toSet()
+    val beforeTrackIds = before.rows.map { it.id }.toSet()
+    val afterTrackIds = after.rows.map { it.id }.toSet()
+    val effects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+    val createdClips = (afterClipIds - beforeClipIds) - alreadyRecorded
+    val removedClips = (beforeClipIds - afterClipIds) - alreadyRecorded
+    val createdTracks = (afterTrackIds - beforeTrackIds) - alreadyRecorded
+    val removedTracks = (beforeTrackIds - afterTrackIds) - alreadyRecorded
+    if (createdClips.isNotEmpty()) {
+        effects += compoundEffect(
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+            createdClips,
+            "new collage clip identities were observed after failure",
+        )
+    }
+    if (removedClips.isNotEmpty()) {
+        effects += compoundEffect(
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+            removedClips,
+            "removed collage clip identities were observed after failure",
+        )
+    }
+    if (createdTracks.isNotEmpty()) {
+        effects += compoundEffect(
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
+            createdTracks,
+            "new collage track identities were observed after failure",
+        )
+    }
+    if (removedTracks.isNotEmpty()) {
+        effects += compoundEffect(
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_REMOVED,
+            removedTracks,
+            "removed collage track identities were observed after failure",
+        )
+    }
+    return effects
+}
 
 private fun compoundEffect(
     kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
