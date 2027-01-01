@@ -1025,14 +1025,17 @@ class LegacyEditorCoordinator(
     private suspend fun beginAsyncMutation(
         operationId: String,
         targetIds: Set<String> = emptySet(),
-    ): EditorMutationExecutionRequest {
+    ): EditorMutationExecutionRequest = mutationDispatchMutex.withLock {
+        // Capture the request baseline only between synchronous mutations. The actual long-running
+        // native operation remains asynchronous and is reconciled against the latest baseline when
+        // its terminal callback arrives.
         val request = newCoordinatorMutationRequest(
             operationId = operationId,
             origin = MutationOrigin.ASYNC_PROCESSING,
             targetIds = targetIds,
         ) ?: error("No editor session is open.")
         asyncMutationLifecycle.begin(request)
-        return request
+        request
     }
 
     private fun completeAsyncMutation(request: EditorMutationExecutionRequest, result: TimelineView?) =
@@ -1652,12 +1655,15 @@ class LegacyEditorCoordinator(
     ) {
         // Model downloads are application-wide resources, not project edits. When an editor is
         // active, retain SYSTEM-origin observability without treating the model as a project asset.
-        val request = newCoordinatorMutationRequest(
-            operationId = "editor.system.downloadSpeechModel",
-            origin = MutationOrigin.SYSTEM,
-        )
-        if (request != null && asyncMutationRegistry.register(request)) {
-            mutationExecutionBoundary.begin(request, ::recordMutationTransaction)
+        val request = mutationDispatchMutex.withLock {
+            newCoordinatorMutationRequest(
+                operationId = "editor.system.downloadSpeechModel",
+                origin = MutationOrigin.SYSTEM,
+            ).also { request ->
+                if (request != null && asyncMutationRegistry.register(request)) {
+                    mutationExecutionBoundary.begin(request, ::recordMutationTransaction)
+                }
+            }
         }
         try {
             withContext(Threads.commands) {
