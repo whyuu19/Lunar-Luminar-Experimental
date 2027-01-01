@@ -390,6 +390,29 @@ class LegacyEditorCoordinator(
      * categories as UNKNOWN rather than implying that a timeline-only receipt proves their state.
      */
     private fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
+        val clipTargets = when (this) {
+            is EditorMutation.UpdateClipProperties -> setOf(clipId)
+            is EditorMutation.UpdateClipPropertiesBatch -> updates.map { it.clipId }.toSet()
+            is EditorMutation.DeleteClips -> clipIds.toSet()
+            is EditorMutation.RestackClip -> setOf(clipId)
+            is EditorMutation.SetClipBackground -> setOf(clipId)
+            is EditorMutation.SetClipLoudnessMatch -> setOf(clipId)
+            is EditorMutation.AddCutoutStroke -> setOf(clipId)
+            is EditorMutation.SetClipKeyframes -> updates.map { it.clipId }.toSet()
+            is EditorMutation.ToggleClipKeyframe -> setOf(clipId)
+            is EditorMutation.SetClipSpeed -> setOf(clipId)
+            is EditorMutation.SetClipSpeedCurve -> setOf(clipId)
+            is EditorMutation.SetClipTransform -> setOf(clipId)
+            is EditorMutation.SetClipRotation -> setOf(clipId)
+            is EditorMutation.ApplyClipAnimation -> setOf(clipId)
+            is EditorMutation.ApplyVideoQualitySettings -> setOf(clipId)
+            is EditorMutation.SetLayerReach -> setOf(clipId)
+            is EditorMutation.SetLastingText -> setOf(clipId)
+            is EditorMutation.AutoSplitText -> setOf(clipId)
+            is EditorMutation.ArrangeClip -> setOf(clipId, targetClipId)
+            is EditorMutation.ReattachAudio -> setOf(clipId)
+            else -> emptySet()
+        }
         val kind = when (this) {
             is EditorMutation.AddMediaToMain,
             is EditorMutation.AddOverlayFromPath,
@@ -404,7 +427,30 @@ class LegacyEditorCoordinator(
 
             is EditorMutation.SetBackgroundImage,
             is EditorMutation.SetCanvasSize,
-            is EditorMutation.SetCollageLayout -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED
+            is EditorMutation.SetCollageLayout,
+            is EditorMutation.SetProjectBackground,
+            is EditorMutation.SetTimelineExtra,
+            is EditorMutation.SetMainClipsFill -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED
+
+            is EditorMutation.UpdateClipProperties,
+            is EditorMutation.UpdateClipPropertiesBatch,
+            is EditorMutation.SetClipBackground,
+            is EditorMutation.SetClipLoudnessMatch,
+            is EditorMutation.AddCutoutStroke,
+            is EditorMutation.SetClipKeyframes,
+            is EditorMutation.ToggleClipKeyframe,
+            is EditorMutation.SetClipSpeed,
+            is EditorMutation.SetClipSpeedCurve,
+            is EditorMutation.SetClipTransform,
+            is EditorMutation.SetClipRotation,
+            is EditorMutation.ApplyClipAnimation,
+            is EditorMutation.ApplyVideoQualitySettings,
+            is EditorMutation.SetLayerReach,
+            is EditorMutation.SetLastingText,
+            is EditorMutation.AutoSplitText,
+            is EditorMutation.ArrangeClip,
+            is EditorMutation.RestackClip,
+            is EditorMutation.ReattachAudio -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED
 
             else -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER
         }
@@ -414,7 +460,9 @@ class LegacyEditorCoordinator(
             io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED ->
                 "The legacy mutation may create derived media, but exact asset identities and rollback state are not exposed."
             io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED ->
-                "The legacy mutation may change project resources or canvas metadata, but a complete resource snapshot is not exposed."
+                "The legacy mutation may change project resources or timeline-level metadata, but a complete resource snapshot is not exposed."
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED ->
+                "The listed clip targets may have changed; complete native property deltas and rollback state are not exposed."
             else ->
                 "The timeline projection does not prove whether native secondary effects occurred."
         }
@@ -422,6 +470,7 @@ class LegacyEditorCoordinator(
             io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
                 kind = kind,
                 status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+                affectedIds = clipTargets,
                 details = mapOf(
                     "legacyEvidence" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(detail),
                 ),
