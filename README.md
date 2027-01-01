@@ -766,7 +766,7 @@ The Video Quality panel no longer accesses vm.session for metadata, slow-motion 
 
 ### Phase 0 progress — transitional panel compatibility facade
 
-A source-wide UI audit found that several preserved editor panels still depend on the previous editor operation vocabulary while the typed migration is in progress. Instead of re-exposing `MobileSession`, a restricted `LegacyEditorOperations` facade now forwards the remaining compatibility queries and panel operations inside the legacy adapter. `EditorViewModel.session` is temporarily a nullable facade, not a native session object; the existing `edit {}` bridge now receives the same facade and executes on the coordinator's command dispatcher. This keeps unported UI call sites operational while preserving the ownership boundary and gives each panel a migration path to typed commands.
+**Historical migration note — superseded by the current configured-branch source revalidation (2027-01-01):** this paragraph described a different source snapshot in which `EditorViewModel.session` was a compatibility facade. The current `ui/editor/EditorViewModel.kt` again imports and stores `MobileSession?` and `TimelineView?`, opens the session itself, and keeps a `MobileSession.() -> TimelineView` edit helper. Do not use the old facade description as the current implementation state.
 
 The temporary `LegacyEditorOperations` facade has stable object identity for Compose effect keys and is only made available while the coordinator owns an active legacy session.
 
@@ -784,7 +784,7 @@ The remaining feature-state metadata reads in Other Panels and Stabilize now use
 
 ### Phase 0 progress — overlay geometry presentation migration
 
-Basic, Mask, Custom Cutout, and Chroma/Remove Background surfaces now obtain overlay geometry through `EditorViewModel.previewOverlayBoxes()`, which delegates to the preview coordinator and returns immutable `PreviewOverlayBoxPresentation` values. These panels no longer need the legacy `ClipBox` type or direct session `clipBoxes()` calls for hit-testing and transform geometry. Feature-specific background/cutout operations remain temporarily behind `LegacyEditorOperations`.
+Mask, Custom Cutout, and Chroma/Remove Background retain their existing overlay-geometry presentation/query paths. BasicPanel has since been given a dedicated `EditorTimelineReadCoordinator` query returning immutable `ClipTransformPresentation`; its former direct `ClipBox` and engine-dispatcher access has been removed. See the latest active-entrypoint audit for exact current coverage.
 
 
 BackgroundPanel now reads either a selected clip background or the project background through a coordinator query, removing another UI access to the compatibility facade. Existing background controls and edit commands are unchanged.
@@ -832,7 +832,7 @@ The remaining direct panel operations were migrated: voiceover captions, transcr
 
 The unused `LegacyEditorOperations` facade was deleted, along with the ViewModel's `session`, `edit`, and `command` compatibility APIs and the raw coordinator command bridge. The collage layout algorithm moved from the UI panel file into `application/legacy/LegacyCollageLayout.kt`. Timeline and overlay presentation data types moved into `application/editor/presentation`; clock/duration formatting remains in UI.
 
-A source-level scan found no `vm.session`, `vm.edit { }`, or `vm.command(...)` call sites in the 39 editor panel source files. This does not close Phase 0: the editor still exposes legacy timeline read models through the ViewModel, and diagnostics/preview/export lifecycle boundaries need final review.
+**Historical scan — superseded by direct source inspection on 2027-01-01:** the earlier 39-panel scan is not a current guarantee. The configured source still has `vm.command(...)` calls in `PanelHost`, while some generic `vm.edit {}` call sites have since been replaced with named ViewModel actions. The current state is recorded in the active-entrypoint audit and latest Phase 2 progress notes.
 
 
 ### Phase 0 progress — diagnostics application boundary
@@ -912,7 +912,7 @@ This was an intermediate checkpoint. It is superseded by the final Phase 0 closu
 Phase 0 is **Complete** at the architecture-foundation and legacy-decoupling level.
 
 - `ui/` was source-scanned across all 57 Kotlin files. No file directly imports or references `capcraft.core` or `capcraft.engine`.
-- `EditorViewModel` no longer stores, returns, or mutates legacy `TimelineView`; timeline reads and mutation outcomes use `TimelinePresentation`. It no longer imports the legacy dispatcher or engine error formatter.
+- **Historical migration note — not current source status:** an earlier source pass recorded `EditorViewModel` as using `TimelinePresentation`. A fresh fetch of the configured branch contradicts that statement: the active `EditorViewModel` currently stores `TimelineView?` and performs native-session operations. Treat the latest Phase 2 active-entrypoint revalidation below as authoritative.
 - UI reads for timeline clips/lanes, package metadata, font metadata, preview frames, and imported project-media markers are represented by application-owned presentation/port contracts.
 - `LunarLuminarApplication` is the composition root for editor workspace services. Concrete `LegacyEditorCoordinator` selection is not performed in UI code.
 - `LegacyEditorCoordinator.release()` owns session save, playback clearing, native session destruction, and reset. The owned export port is cancelled on editor close and release. `ExportScreen` also cancels an active export on Back; `PreviewRequestGate` invalidates stale frame requests when session/revision/size/playback state changes and when the screen composition is disposed.
