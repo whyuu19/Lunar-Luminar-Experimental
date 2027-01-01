@@ -134,7 +134,10 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                                 rotation = squared(framedBox.rotation + turn),
                             )
                             if (next.rotation != (live ?: framedBox).rotation && next.rotation % 90.0 == 0.0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (!turned && vm.playing) vm.stop()
+                            if (!turned) {
+                                vm.beginGesture("preview-transform")
+                                if (vm.playing) vm.stop()
+                            }
                             turned = true
                             live = next
                             push(next)
@@ -184,6 +187,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                         total += event.changes.first().positionChange()
                         if (!moved && (abs(total.x) > touchSlop || abs(total.y) > touchSlop || zoom != 1f || turn != 0f)) {
                             moved = true
+                            vm.beginGesture("preview-transform")
                             if (vm.selected != box.clipId) vm.select(box.clipId)
                             if (vm.playing) vm.stop()
                         }
