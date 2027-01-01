@@ -336,8 +336,10 @@ class LegacyEditorCoordinator(
                         "Only the resulting legacy timeline projection is available. Asset/resource changes, complete clip-property deltas, and native secondary effects are not fully evidenced."
                     },
                 ),
-                identities = acceptedReceipt?.toMutationIdentityDelta()
-                    ?: after.toObservedMutationIdentityDelta(before),
+                identities = (
+                    acceptedReceipt?.toMutationIdentityDelta()
+                        ?: after.toObservedMutationIdentityDelta(before)
+                    ).withObservedAssetEffects(lastCompositionMutationSideEffects),
                 sideEffects = lastCompositionMutationSideEffects.ifEmpty {
                     acceptedReceipt?.toAppliedSideEffects()
                         ?: mutation.legacyUnverifiedSideEffects()
@@ -425,6 +427,24 @@ class LegacyEditorCoordinator(
                 .toSet(),
             evidenceLevel = MutationIdentityEvidenceLevel.PARTIAL,
         )
+    }
+
+    private fun MutationIdentityDelta.withObservedAssetEffects(
+        effects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    ): MutationIdentityDelta {
+        val observedAssets = effects.asSequence()
+            .filter {
+                it.status == io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED &&
+                    it.kind in setOf(
+                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                    )
+            }
+            .flatMap { it.affectedIds.asSequence() }
+            .filter(String::isNotBlank)
+            .map { io.github.artcraftandroid.capcraft.domain.model.AssetId(it) }
+            .toSet()
+        return copy(createdAssets = createdAssets + observedAssets)
     }
 
     private fun LegacyTimelineExecutionAdapter.Result.toMutationIdentityDelta(): MutationIdentityDelta {
