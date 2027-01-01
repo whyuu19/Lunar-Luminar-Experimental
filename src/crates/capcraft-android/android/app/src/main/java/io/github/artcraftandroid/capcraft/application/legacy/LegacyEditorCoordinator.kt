@@ -360,6 +360,7 @@ class LegacyEditorCoordinator(
 
             is EditorMutation.MoveClip -> executeTimelineMutation(active, normalizedMutation)
             is EditorMutation.ReorderMainClip -> executeTimelineMutation(active, normalizedMutation)
+            is EditorMutation.MoveClipToMain -> executeTimelineMutation(active, normalizedMutation)
 
 
 
