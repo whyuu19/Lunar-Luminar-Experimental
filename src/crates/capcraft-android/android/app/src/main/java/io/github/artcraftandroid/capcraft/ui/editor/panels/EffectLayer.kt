@@ -87,7 +87,7 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
 
     fun reset() {
         knobs.forEach { setKnob(vm, clip.id, p.id, it.key, it.default, "effect-reset") }
-        vm.endGesture()
+        vm.endGesture("effect-reset")
     }
 
     PanelFrame(
