@@ -228,7 +228,7 @@ fun TextPanel(vm: EditorViewModel, clipId: String?, startTab: Int = 3) {
                     }
                     batch.put(JSONObject().put("op", "updateClip").put("clipId", other).put("patch", JSONObject().put("text", look)))
                 }
-                vm.command(JSONObject().put("op", "batch").put("commands", batch), gesture)
+                vm.applyTimelineBatch(batch)
             }
             target != null -> vm.patch(target, JSONObject().put("text", next), gesture)
             creating -> pending = next
