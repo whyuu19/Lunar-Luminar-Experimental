@@ -60,6 +60,9 @@ class LegacyEditorCoordinator(
     var legacyTimeline: TimelineView? = null
         private set
 
+    /** Operation facade for panels that still need the previous editing vocabulary. */
+    val panelOperations: LegacyEditorOperations? get() = legacySession?.let { LegacyEditorOperations { legacySession } }
+
     /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
     fun createPreviewCoordinator(context: Context): PreviewCoordinator =
         LegacyPreviewCoordinator(context, sessionProvider = { legacySession })
@@ -118,6 +121,19 @@ class LegacyEditorCoordinator(
             is EditorIntent.SelectClip -> publishSelection(intent.clipId)
             EditorIntent.Save -> save()
         }
+    }
+
+    /**
+     * Runs a legacy panel edit against the adapter-owned session, then publishes the updated snapshot.
+     * The callback receives only LegacyEditorOperations, never the MobileSession reference.
+     */
+    suspend fun applyTransitionalPanelEdit(
+        block: LegacyEditorOperations.() -> TimelineView,
+    ): TimelineView {
+        val operations = panelOperations ?: error("No editor session is open.")
+        val updated = withContext(Threads.commands) { operations.block() }
+        publishLegacyTimeline(updated)
+        return updated
     }
 
     /** Executes typed application operations through the temporary legacy backend adapter. */

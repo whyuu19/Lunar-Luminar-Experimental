@@ -334,3 +334,12 @@ Added UI-neutral EditorProcessingCallbacks for asynchronous editor operations. E
 The existing panel entry points, progress labels, success/failure feedback, frame timestamp calculation, histogram thresholds, and generated parameter values are retained. This remains a transitional implementation backed by the legacy media/editor adapters.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 22. Transitional panel compatibility facade
+
+A complete source-level scan of the editor UI found that many preserved panels still call the previous session vocabulary directly or use the generic `edit {}` receiver. The migration therefore adds `LegacyEditorOperations`, a restricted operation facade that owns no native handle and resolves the active session only inside its adapter. It forwards the remaining panel queries (metadata, collage state, fonts, preview frames, overlay boxes) and asynchronous feature entry points (captions, speech, body effects, tracking, stabilization, cutout, and related tasks), plus the remaining generic edit commands.
+
+`EditorViewModel.session` now refers to the facade rather than `MobileSession`; the `edit {}` receiver is also `LegacyEditorOperations`. `LegacyEditorCoordinator` serializes edit blocks on the command dispatcher and publishes the resulting timeline. New and migrated code should continue to use `EditorMutation` and semantic coordinator methods; this facade is temporary compatibility scaffolding and does not close Phase 0.
+
+The same source audit restored the `roundToInt` import required by Video Quality's existing progress and slider labels after extracting its media-analysis helper. No build, tests, APK execution, device validation, benchmark, or CI was run.

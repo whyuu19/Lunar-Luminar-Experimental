@@ -738,3 +738,8 @@ The ViewModel no longer imports or borrows `MobileSession`. The single remaining
 The photo auto-adjust histogram algorithm now lives in the application media layer and is invoked through ThumbnailCoordinator; both Smart Lighting and Video Quality Auto Adjust/Enhance use the shared media boundary. EditorViewModel no longer imports the old still-frame decoder, bitmap conversion helper, or a UI-panel algorithm.
 
 The Video Quality panel no longer accesses vm.session for metadata, slow-motion interpolation, or flicker removal. Metadata reads use the editor coordinator; processing starts through semantic editor feature methods with UI-neutral progress/completion/failure callbacks. The legacy coordinator adapts the existing native SpeechListener and updates its timeline presentation before notifying the ViewModel. Panel controls and progress behavior remain in place.
+
+
+### Phase 0 progress — transitional panel compatibility facade
+
+A source-wide UI audit found that several preserved editor panels still depend on the previous editor operation vocabulary while the typed migration is in progress. Instead of re-exposing `MobileSession`, a restricted `LegacyEditorOperations` facade now forwards the remaining compatibility queries and panel operations inside the legacy adapter. `EditorViewModel.session` is temporarily a nullable facade, not a native session object; the existing `edit {}` bridge now receives the same facade and executes on the coordinator's command dispatcher. This keeps unported UI call sites operational while preserving the ownership boundary and gives each panel a migration path to typed commands.

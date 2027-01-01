@@ -42,6 +42,7 @@ import io.github.artcraftandroid.capcraft.ui.editor.Panel
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 private const val ADJUST = "concat.adjust"
 private const val CLEAN = "capcraft.clean-picture"

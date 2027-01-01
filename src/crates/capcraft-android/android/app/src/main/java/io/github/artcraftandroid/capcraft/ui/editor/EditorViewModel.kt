@@ -29,6 +29,7 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorOperations
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
@@ -148,6 +149,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Owns session lifecycle and playback; remaining edit calls borrow through this adapter. */
     private val editorCoordinator = LegacyEditorCoordinator(path)
+
+    /** Transitional operation facade; unlike MobileSession it never exposes native session ownership. */
+    val session: LegacyEditorOperations?
+        get() = editorCoordinator.panelOperations
 
     private val thumbnailCoordinator: ThumbnailCoordinator
         get() = (getApplication<Application>() as LunarLuminarApplication).thumbnailCoordinator
@@ -706,6 +711,27 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     var gifSize by mutableStateOf(320)
     /** A GIF's pictures per second. */
     var gifFps by mutableStateOf(10)
+
+    /**
+     * Transitional edit-lambda bridge for old panels. The receiver is a restricted operation facade,
+     * not MobileSession; execution is serialized by LegacyEditorCoordinator.
+     */
+    fun edit(
+        select: ((TimelineView) -> String?)? = null,
+        block: LegacyEditorOperations.() -> TimelineView,
+    ) {
+        if (!hasSession) return
+        viewModelScope.launch {
+            runCatching { editorCoordinator.applyTransitionalPanelEdit(block) }
+                .onSuccess { updated ->
+                    timeline = updated
+                    if (select != null) selected = select(updated)
+                    if (selected != null && clip(selected!!) == null) selected = null
+                    scheduleSave()
+                }
+                .onFailure { fail(it) }
+        }
+    }
 
     /** Temporary raw-command bridge for panels not yet migrated to typed EditorMutation values. */
     fun command(json: JSONObject, gesture: String? = null) {
