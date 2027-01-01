@@ -3,65 +3,52 @@ package io.github.artcraftandroid.capcraft.domain.model
 import io.github.artcraftandroid.capcraft.domain.time.FrameDuration
 import io.github.artcraftandroid.capcraft.domain.time.FramePosition
 import io.github.artcraftandroid.capcraft.domain.time.RationalFrameRate
+import java.util.UUID
 
 @JvmInline
-value class ProjectId(val value: String) {
-    init {
-        require(value.isNotBlank()) { "Project ID cannot be blank." }
-    }
-}
-
+value class ProjectId(val value: String) { init { require(value.isNotBlank()) } }
 @JvmInline
-value class TrackId(val value: String) {
-    init {
-        require(value.isNotBlank()) { "Track ID cannot be blank." }
-    }
-}
-
+value class TrackId(val value: String) { init { require(value.isNotBlank()) } }
 @JvmInline
-value class ClipId(val value: String) {
-    init {
-        require(value.isNotBlank()) { "Clip ID cannot be blank." }
-    }
-}
-
+value class ClipId(val value: String) { init { require(value.isNotBlank()) } }
 @JvmInline
-value class AssetId(val value: String) {
-    init {
-        require(value.isNotBlank()) { "Asset ID cannot be blank." }
+value class AssetId(val value: String) { init { require(value.isNotBlank()) } }
+
+/** Persisted identifiers are generated once; identity never depends on list position. */
+object ProjectIds {
+    fun project() = ProjectId(UUID.randomUUID().toString())
+    fun track() = TrackId(UUID.randomUUID().toString())
+    fun clip() = ClipId(UUID.randomUUID().toString())
+    fun asset() = AssetId(UUID.randomUUID().toString())
+}
+
+data class ProjectFormat(val width: Int, val height: Int, val frameRate: RationalFrameRate) {
+    init { require(width >= 2 && height >= 2) { "Project dimensions must be at least 2 × 2." } }
+}
+
+/** JSON-compatible, platform-neutral values for extensible project properties. */
+sealed interface ProjectValue {
+    data class ObjectValue(val fields: Map<String, ProjectValue>) : ProjectValue {
+        init { require(fields.keys.all(String::isNotBlank)) }
     }
-}
-
-data class ProjectFormat(
-    val width: Int,
-    val height: Int,
-    val frameRate: RationalFrameRate,
-) {
-    init {
-        require(width >= 2 && height >= 2) { "Project dimensions must be at least 2 × 2." }
+    data class ArrayValue(val items: List<ProjectValue>) : ProjectValue
+    data class StringValue(val value: String) : ProjectValue
+    data class NumberValue(val value: Double) : ProjectValue {
+        init { require(value.isFinite()) { "Project numbers must be finite." } }
     }
+    data class BooleanValue(val value: Boolean) : ProjectValue
+    data object NullValue : ProjectValue
 }
 
-enum class TrackKind {
-    MAIN_VIDEO,
-    VIDEO,
-    AUDIO,
-    TEXT,
-    OVERLAY,
-    EFFECT,
-}
-
-enum class MediaKind {
-    VIDEO,
-    AUDIO,
-    IMAGE,
-}
+enum class TrackKind { MAIN_VIDEO, VIDEO, AUDIO, TEXT, OVERLAY, EFFECT }
+enum class MediaKind { VIDEO, AUDIO, IMAGE }
 
 /**
- * Backend-neutral immutable project read model.
+ * Canonical immutable editing state. Runtime objects such as views, bitmaps, decoders, native
+ * pointers, GPU resources, threads, and file descriptors are prohibited from this model.
  *
- * This model contains serializable editing state only. It must never contain Android Views,
- * Bitmaps, decoder instances, native pointers, GPU resources, threads, or cache entries.
+ * Cross-record integrity is checked by ProjectValidator so imported documents can return a
+ * complete issue report rather than failing on the first duplicate or dangling reference.
  */
 data class ProjectSnapshot(
     val id: ProjectId,
@@ -73,23 +60,16 @@ data class ProjectSnapshot(
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    val properties: Map<String, ProjectValue> = emptyMap(),
 ) {
     init {
-        require(name.isNotBlank()) { "Project name cannot be blank." }
-        require(revision >= 0L) { "Project revision cannot be negative." }
-        require(createdAtEpochMillis >= 0L && updatedAtEpochMillis >= 0L) {
-            "Project timestamps cannot be negative."
-        }
-        require(schemaVersion > 0) { "Project schema version must be positive." }
-        require(tracks.map { it.id }.distinct().size == tracks.size) { "Track IDs must be unique." }
-        require(assets.map { it.id }.distinct().size == assets.size) { "Asset IDs must be unique." }
-        require(tracks.flatMap { it.clips }.map { it.id }.distinct().size ==
-            tracks.sumOf { it.clips.size }) { "Clip IDs must be unique across the project." }
+        require(name.isNotBlank())
+        require(revision >= 0L)
+        require(createdAtEpochMillis >= 0L && updatedAtEpochMillis >= 0L)
+        require(schemaVersion > 0)
+        require(properties.keys.all(String::isNotBlank))
     }
-
-    companion object {
-        const val CURRENT_SCHEMA_VERSION: Int = 1
-    }
+    companion object { const val CURRENT_SCHEMA_VERSION: Int = 1 }
 }
 
 data class TimelineTrackSnapshot(
@@ -101,10 +81,12 @@ data class TimelineTrackSnapshot(
     val isHidden: Boolean = false,
     val isLocked: Boolean = false,
     val clips: List<TimelineClipSnapshot> = emptyList(),
+    val properties: Map<String, ProjectValue> = emptyMap(),
 ) {
     init {
-        require(name.isNotBlank()) { "Track name cannot be blank." }
-        require(order >= 0) { "Track order cannot be negative." }
+        require(name.isNotBlank())
+        require(order >= 0)
+        require(properties.keys.all(String::isNotBlank))
     }
 }
 
@@ -116,30 +98,33 @@ data class TimelineClipSnapshot(
     val sourceStart: FramePosition = FramePosition(0L),
     val enabled: Boolean = true,
     val transform: Transform2D = Transform2D(),
-)
+    val properties: Map<String, ProjectValue> = emptyMap(),
+) {
+    init { require(properties.keys.all(String::isNotBlank)) }
+}
 
 data class MediaAssetSnapshot(
     val id: AssetId,
     val kind: MediaKind,
-    /** Opaque persisted locator; platform-specific resolution belongs to a storage adapter. */
+    /** Opaque persisted locator; URI/path interpretation belongs to a platform adapter. */
     val sourceLocation: String,
     val displayName: String,
     val durationMicroseconds: Long? = null,
     val width: Int? = null,
     val height: Int? = null,
+    val properties: Map<String, ProjectValue> = emptyMap(),
 ) {
     init {
-        require(sourceLocation.isNotBlank()) { "Asset source location cannot be blank." }
-        require(displayName.isNotBlank()) { "Asset display name cannot be blank." }
-        require(durationMicroseconds == null || durationMicroseconds >= 0L) {
-            "Asset duration cannot be negative."
-        }
-        require(width == null || width > 0) { "Asset width must be positive when present." }
-        require(height == null || height > 0) { "Asset height must be positive when present." }
+        require(sourceLocation.isNotBlank())
+        require(displayName.isNotBlank())
+        require(durationMicroseconds == null || durationMicroseconds >= 0L)
+        require(width == null || width > 0)
+        require(height == null || height > 0)
+        require(properties.keys.all(String::isNotBlank))
     }
 }
 
-/** 2D visual transform. This deliberately has no perspective, depth, camera, or mesh state. */
+/** 2D-only transform; no perspective, depth, camera, or mesh state. */
 data class Transform2D(
     val positionX: Float = 0f,
     val positionY: Float = 0f,
@@ -151,10 +136,8 @@ data class Transform2D(
     val opacity: Float = 1f,
 ) {
     init {
-        require(
-            listOf(positionX, positionY, scaleX, scaleY, rotationDegrees, anchorX, anchorY, opacity)
-                .all(Float::isFinite),
-        ) { "2D transform values must be finite." }
-        require(opacity in 0f..1f) { "Opacity must be between 0 and 1." }
+        require(listOf(positionX, positionY, scaleX, scaleY, rotationDegrees, anchorX, anchorY, opacity)
+            .all(Float::isFinite))
+        require(opacity in 0f..1f)
     }
 }
