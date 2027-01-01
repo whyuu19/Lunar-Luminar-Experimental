@@ -987,6 +987,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.ArrangeClip(clipId, targetClipId, above)) { selected = clipId }
     }
 
+    fun setLayerReach(clipId: String, everyVideo: Boolean) {
+        dispatchMutation(EditorMutation.SetLayerReach(clipId, everyVideo)) { selected = clipId }
+    }
+
     fun setLastingText(clipId: String) {
         dispatchMutation(EditorMutation.SetLastingText(clipId)) { selected = clipId }
     }

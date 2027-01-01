@@ -825,3 +825,8 @@ Dock and Tool Search now consume application-owned `TimelineClipPresentation` an
 
 
 Arrange Layers now dispatches `ArrangeClip` through the typed mutation boundary; the stale `vm.edit { arrange(...) }` call was removed.
+
+
+### Phase 0 progress — remaining lane panels on application presentation
+
+Arrange Layers, Effect Layer, Layer Panel, and Transition now consume `TimelineClipPresentation` / `TimelineLaneKind` and application timeline presentation queries rather than UI-facing `ClipView` / `RowKind` for their lane/clip selection paths. Added `SetLayerReach` as the typed mutation for Effect Layer's scope selector. The ViewModel still contains legacy read access for remaining panels and needs a broader read-model extraction.

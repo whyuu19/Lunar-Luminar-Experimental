@@ -519,3 +519,10 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Added `EditorMutation.ArrangeClip` and its serialized legacy adapter mapping. ArrangeLayersPanel now invokes `EditorViewModel.arrangeClip`, preserving the previous ordering direction and selected-clip result without depending on the removed generic edit lambda.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 42. Lane-oriented panel presentation migration
+
+Added `EditorMutation.SetLayerReach` and its legacy adapter mapping; EffectLayer no longer uses the removed generic `vm.edit(...)` bridge. ArrangeLayersPanel now consumes `TimelineClipPresentation` / `TimelineLaneKind` and `timelinePresentation`, including its layer tile read model. LayerPanel and EffectLayer consume application clip/lane presentation queries. TransitionPanel reads the selected clip and main lane through application presentation models, and its source-frame helper accepts `TimelineClipPresentation`. Panel composition and controls remain unchanged.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

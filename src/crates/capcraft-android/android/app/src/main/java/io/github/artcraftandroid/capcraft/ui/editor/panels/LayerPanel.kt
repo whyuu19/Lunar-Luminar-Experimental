@@ -12,7 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -25,16 +25,16 @@ import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
  */
 @Composable
 fun LayerPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
-    val row = vm.rowOf(clip.id) ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val row = vm.timelineRowOf(clip.id) ?: run { vm.panel = null; return }
     // titles, stickers and overlays are arranged together, as the reference's sheet does
-    if (row.kind == RowKind.TEXT || row.kind == RowKind.OVERLAY) {
+    if (row.kind == TimelineLaneKind.TEXT || row.kind == TimelineLaneKind.OVERLAY) {
         ArrangeLayersPanel(vm)
         return
     }
     // the timeline's rows run from the back of the stack to the front
     // an effect stacks among those that treat what it treats
-    val peers = vm.timeline?.rows.orEmpty().filter { it.kind == row.kind && it.allVideos == row.allVideos }
+    val peers = vm.timelinePresentation?.rows.orEmpty().filter { it.kind == row.kind && it.allVideos == row.allVideos }
     val place = peers.indexOfFirst { it.trackId == row.trackId }.coerceAtLeast(0)
     val count = peers.size.coerceAtLeast(1)
 

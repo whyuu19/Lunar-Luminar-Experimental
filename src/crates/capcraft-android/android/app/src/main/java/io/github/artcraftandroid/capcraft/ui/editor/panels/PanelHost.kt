@@ -59,7 +59,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -990,7 +991,7 @@ private fun originalFrame(vm: EditorViewModel): Pair<Int, Int> {
 private val TRANSITION_ORDER = listOf("Basic", "Dissolve", "Slide", "Wipe", "Zoom", "Spin", "Light", "Glitch")
 
 /** A frame of a clip for a transition tile: its last when [end], else its first. */
-internal fun cutFrame(c: io.github.artcraftandroid.capcraft.core.ClipView, end: Boolean): android.graphics.Bitmap? = when (c.kind) {
+internal fun cutFrame(c: TimelineClipPresentation, end: Boolean): android.graphics.Bitmap? = when (c.kind) {
     "video" -> {
         val at = if (end) c.sourceStartUs + (c.durationUs * c.speed).toLong() - 50_000 else c.sourceStartUs
         Thumbs.still(c.path, at.coerceIn(c.sourceStartUs, maxOf(c.sourceStartUs, c.mediaDurationUs - 50_000)), 240)
@@ -1001,10 +1002,10 @@ internal fun cutFrame(c: io.github.artcraftandroid.capcraft.core.ClipView, end: 
 
 @Composable
 private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
-    val clip = vm.clip(clipId) ?: run { vm.panel = null; return }
+    val clip = vm.timelineClip(clipId) ?: run { vm.panel = null; return }
     val packages = rememberPackages("transition")
-    val json = remember(clip.json) { vm.clipJson(clip.id)?.optJSONObject("transitionIn") }
-    val main = vm.timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN }
+    val json = remember(clip.id) { vm.clipJson(clip.id)?.optJSONObject("transitionIn") }
+    val main = vm.timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN }
     val at = main?.clips?.indexOfFirst { it.id == clipId } ?: -1
     val before = main?.clips?.getOrNull(at - 1)
     val after = main?.clips?.getOrNull(at)

@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -43,18 +43,18 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun EffectObjectPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip?.takeIf { it.kind == "layer" } ?: run { vm.panel = null; return }
-    val all = vm.rowOf(clip.id)?.allVideos == true
+    val clip = vm.selectedClipPresentation?.takeIf { it.kind == "layer" } ?: run { vm.panel = null; return }
+    val all = vm.timelineRowOf(clip.id)?.allVideos == true
     // the main track's picture where the effect starts
-    val main = vm.timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN }?.clips
-        ?.firstOrNull { clip.startUs >= it.startUs && clip.startUs < it.startUs + it.durationUs }
-        ?: vm.timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN }?.clips?.firstOrNull()
+    val main = vm.timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN }?.clips
+        ?.firstOrNull { clip.startUs >= it.startUs && clip.startUs < it.startUs + clip.durationUs }
+        ?: vm.timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN }?.clips?.firstOrNull()
     @Suppress("UNUSED_VARIABLE") val thumbs = Thumbs.version.intValue
     val bitmap = main?.let { cutFrame(it, end = false) }
     val picture = remember(bitmap) { bitmap?.asImageBitmap() }
 
     fun choose(every: Boolean) {
-        if (every != all) vm.edit(select = { clip.id }) { setReach(clip.id, every) }
+        if (every != all) vm.setLayerReach(clip.id, every)
     }
 
     PanelFrame("Object", vm, height = 200.dp) {
@@ -76,10 +76,10 @@ fun EffectObjectPanel(vm: EditorViewModel) {
  */
 @Composable
 fun LayerAdjustPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip?.takeIf { it.kind == "layer" } ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation?.takeIf { it.kind == "layer" } ?: run { vm.panel = null; return }
     val p = rememberPackages("effect").firstOrNull { it.id == clip.effectId } ?: run { vm.panel = null; return }
     val knobs = adjustable(p)
-    val params = remember(clip.json) {
+    val params = remember(clip.id) {
         val chain = vm.clipJson(clip.id)?.optJSONArray("videoEffects")
         (0 until (chain?.length() ?: 0)).map { chain!!.getJSONObject(it) }
             .firstOrNull { it.optString("id") == p.id }?.optJSONObject("params") ?: JSONObject()

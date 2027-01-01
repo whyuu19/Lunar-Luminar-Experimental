@@ -40,8 +40,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import io.github.artcraftandroid.capcraft.core.ClipView
-import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -62,18 +62,18 @@ private val TitleTile = Color(0xFFE8735A)
  */
 @Composable
 fun ArrangeLayersPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
     var textOnly by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val at = vm.playhead
     // the timeline's rows run from the back of the stack to the front; each gives the picked clip,
     // or the one it shows at the playhead
-    val layers = vm.timeline?.rows.orEmpty().reversed()
-        .filter { it.kind == RowKind.TEXT || (!textOnly && it.kind == RowKind.OVERLAY) }
+    val layers = vm.timelinePresentation?.rows.orEmpty().reversed()
+        .filter { it.kind == TimelineLaneKind.TEXT || (!textOnly && it.kind == TimelineLaneKind.OVERLAY) }
         .mapNotNull { row -> row.clips.firstOrNull { it.id == clip.id } ?: row.clips.firstOrNull { at >= it.startUs && at < it.startUs + it.durationUs } }
     val place = layers.indexOfFirst { it.id == clip.id }
 
-    fun put(moving: ClipView, target: ClipView, above: Boolean) {
+    fun put(moving: TimelineClipPresentation, target: TimelineClipPresentation, above: Boolean) {
         if (moving.id != target.id) vm.arrangeClip(moving.id, target.id, above)
     }
 
@@ -162,9 +162,9 @@ private val LAYER_TILE = 52.dp
 
 /** One layer: a title's words on a warm card, a sticker's picture, an overlay's frame; its kind on a chip. */
 @Composable
-private fun LayerTile(vm: EditorViewModel, c: ClipView, picked: Boolean, modifier: Modifier) {
+private fun LayerTile(vm: EditorViewModel, c: TimelineClipPresentation, picked: Boolean, modifier: Modifier) {
     @Suppress("UNUSED_VARIABLE") val thumbs = Thumbs.version.intValue
-    val sticker = c.kind == "image" && vm.rowOf(c.id)?.kind == RowKind.TEXT
+    val sticker = c.kind == "image" && vm.timelineRowOf(c.id)?.kind == TimelineLaneKind.TEXT
     val label = when {
         c.kind == "text" -> "Text"
         c.kind == "shape" -> "Shape"

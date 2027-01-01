@@ -181,6 +181,9 @@ class LegacyEditorCoordinator(
             is EditorMutation.ArrangeClip -> withContext(Threads.commands) {
                 active.arrange(mutation.clipId, mutation.targetClipId, mutation.above)
             }
+            is EditorMutation.SetLayerReach -> withContext(Threads.commands) {
+                active.setReach(mutation.clipId, mutation.everyVideo)
+            }
             is EditorMutation.ToggleClipKeyframe -> withContext(Threads.commands) {
                 active.toggleKeyframe(mutation.clipId, mutation.atMicroseconds)
             }
