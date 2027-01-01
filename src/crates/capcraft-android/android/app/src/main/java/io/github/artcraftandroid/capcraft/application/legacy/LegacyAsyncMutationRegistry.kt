@@ -18,11 +18,23 @@ internal class LegacyAsyncMutationRegistry {
 
     private val active = LinkedHashMap<String, EditorMutationExecutionRequest>()
     private val cancelled = LinkedHashMap<String, EditorMutationExecutionRequest>()
+    private var closed = false
 
+    /** Opens a fresh registry generation for a newly opened editor coordinator session. */
     @Synchronized
-    fun register(request: EditorMutationExecutionRequest) {
+    fun reopen() {
+        active.clear()
+        cancelled.clear()
+        closed = false
+    }
+
+    /** Returns false after release has atomically closed registration. */
+    @Synchronized
+    fun register(request: EditorMutationExecutionRequest): Boolean {
+        if (closed) return false
         cancelled.remove(request.transactionId)
         active[request.transactionId] = request
+        return true
     }
 
     @Synchronized
@@ -66,21 +78,17 @@ internal class LegacyAsyncMutationRegistry {
         return cancelledRequests
     }
 
+    /**
+     * Closes registration and drains active requests in one atomic transition. A concurrent
+     * callback/cancellation can claim a request either before or after this operation, never both.
+     */
     @Synchronized
-    fun activeRequests(): List<EditorMutationExecutionRequest> = active.values.toList()
-
-    @Synchronized
-    fun removeActive(transactionId: String): Boolean = active.remove(transactionId) != null
-
-    @Synchronized
-    fun clearCancelled() {
-        cancelled.clear()
-    }
-
-    @Synchronized
-    fun clear() {
+    fun closeAndDrain(): List<EditorMutationExecutionRequest> {
+        closed = true
+        val pending = active.values.toList()
         active.clear()
         cancelled.clear()
+        return pending
     }
 
     private fun retainCancelled(request: EditorMutationExecutionRequest) {
