@@ -356,16 +356,19 @@ fun ColumnScope.GraphsSheet(
                 // the point under the finger, or a new one on the curve's line there
                 var index = shape.indexOfFirst { kotlin.math.abs(it.x - at.x) * w < 28.dp.toPx() && kotlin.math.abs(it.y - at.y) * h < 28.dp.toPx() }
                 var completed = false
+                var gestureStarted = false
                 try {
                     if (index < 0 && shape.size < MOST_POINTS && at.x > 0.02f && at.x < 0.98f) {
                         shape.add(at)
                         shape = shape.sortedBy { it.x }.toMutableList()
                         index = shape.indexOf(at)
                         beginNow("adjust-curve")
+                        gestureStarted = true
                         live = shape.toList()
                         write(shape, "adjust-curve")
                     } else if (index >= 0) {
                         beginNow("adjust-curve")
+                        gestureStarted = true
                     }
                     var gone = false
                     completed = index < 0
@@ -393,7 +396,9 @@ fun ColumnScope.GraphsSheet(
                     }
                 } finally {
                     live = null
-                    if (completed) doneNow() else cancelNow()
+                    if (gestureStarted) {
+                        if (completed) doneNow() else cancelNow()
+                    }
                 }
             }
         },
