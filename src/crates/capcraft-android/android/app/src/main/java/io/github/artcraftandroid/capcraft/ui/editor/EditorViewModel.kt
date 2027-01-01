@@ -820,6 +820,21 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Applies one immutable property patch to each targeted clip as a single mutation batch. */
+    fun patchManyUpdates(updates: List<Pair<String, JSONObject>>) {
+        if (updates.isEmpty()) return
+        dispatchMutation(EditorMutation.UpdateClipPropertiesBatch(
+            updates.map { (clipId, patch) -> ClipPropertiesUpdate(clipId, patch.toEditorObjectValue()) },
+        ))
+    }
+
+    fun setClipSpeed(clipId: String, speed: Double, gestureId: String? = null) {
+        dispatchMutation(EditorMutation.SetClipSpeed(clipId, speed, gestureId))
+    }
+
+    fun setClipSpeedCurve(clipId: String, curve: Any) {
+        dispatchMutation(EditorMutation.SetClipSpeedCurve(clipId, curve.toEditorValue()))
+    }
+
     fun patchMany(clipIds: List<String>, patch: JSONObject) {
         if (clipIds.isEmpty()) return
         val properties = patch.toEditorObjectValue()

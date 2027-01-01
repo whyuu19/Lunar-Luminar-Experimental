@@ -218,17 +218,18 @@ fun TextPanel(vm: EditorViewModel, clipId: String?, startTab: Int = 3) {
         when {
             target != null && caption && toAll -> {
                 // each keeps its own words; one step for them all
-                val batch = org.json.JSONArray()
-                vm.captions.forEach { other ->
-                    val look = if (other == target) {
-                        next
-                    } else {
-                        val theirs = vm.clipJson(other)?.optJSONObject("text") ?: return@forEach
-                        JSONObject(next.toString()).put("content", theirs.optString("content"))
+                val updates = buildList {
+                    vm.captions.forEach { other ->
+                        val look = if (other == target) {
+                            next
+                        } else {
+                            val theirs = vm.clipJson(other)?.optJSONObject("text") ?: return@forEach
+                            JSONObject(next.toString()).put("content", theirs.optString("content"))
+                        }
+                        add(other to JSONObject().put("text", look))
                     }
-                    batch.put(JSONObject().put("op", "updateClip").put("clipId", other).put("patch", JSONObject().put("text", look)))
                 }
-                vm.command(JSONObject().put("op", "batch").put("commands", batch), gesture)
+                vm.patchManyUpdates(updates)
             }
             target != null -> vm.patch(target, JSONObject().put("text", next), gesture)
             creating -> pending = next

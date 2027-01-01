@@ -185,6 +185,19 @@ class LegacyEditorCoordinator(
                 }
                 active.applyBatch(batch.toString())
             }
+            is EditorMutation.SetClipSpeed -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setClipSpeed")
+                    .put("clipId", mutation.clipId)
+                    .put("speed", mutation.speed),
+                mutation.gestureId,
+            )
+            is EditorMutation.SetClipSpeedCurve -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setClipSpeedCurve")
+                    .put("clipId", mutation.clipId)
+                    .put("curve", mutation.curve.toJsonValue()),
+            )
             is EditorMutation.ApplyClipAnimation -> withContext(Threads.commands) {
                 val batch = JSONArray()
                 mutation.clearKeyProperties.forEach { property ->

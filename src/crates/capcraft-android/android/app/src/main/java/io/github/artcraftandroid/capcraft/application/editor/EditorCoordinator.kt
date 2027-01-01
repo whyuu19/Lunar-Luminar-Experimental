@@ -106,6 +106,8 @@ sealed interface EditorMutation {
     data class SetClipLoudnessMatch(val clipId: String, val enabled: Boolean) : EditorMutation
     data class UpdateClipPropertiesBatch(val updates: List<ClipPropertiesUpdate>) : EditorMutation
     data class SetClipKeyframes(val updates: List<ClipKeyframeUpdate>) : EditorMutation
+    data class SetClipSpeed(val clipId: String, val speed: Double, val gestureId: String? = null) : EditorMutation
+    data class SetClipSpeedCurve(val clipId: String, val curve: EditorValue) : EditorMutation
     data class ApplyClipAnimation(
         val clipId: String,
         val clearKeyProperties: List<String>,
