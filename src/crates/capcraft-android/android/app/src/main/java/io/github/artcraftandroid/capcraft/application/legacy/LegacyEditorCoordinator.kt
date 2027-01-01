@@ -359,6 +359,7 @@ class LegacyEditorCoordinator(
             is EditorMutation.TrimClip -> executeTimelineMutation(active, normalizedMutation)
 
             is EditorMutation.MoveClip -> executeTimelineMutation(active, normalizedMutation)
+            is EditorMutation.ReorderMainClip -> executeTimelineMutation(active, normalizedMutation)
 
 
 
