@@ -150,7 +150,7 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
     val scope = rememberCoroutineScope()
     val revision = vm.timeline?.revision
     val extra = remember(revision) {
-        runCatching { vm.session?.extra(QUALITY)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
+        runCatching { vm.readTimelineExtra(QUALITY)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
     }
     val mine = clip?.let { extra.optJSONObject(it.id) }
     val chain = remember(clip?.json) { clip?.let { vm.clipJson(it.id)?.optJSONArray("videoEffects") } ?: JSONArray() }
@@ -184,7 +184,7 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
     var smoothing by remember { mutableStateOf<Float?>(null) }
     val smoothed = remember(clip?.json, revision) {
         clip != null && runCatching {
-            vm.session?.extra("capcraftSmoothed")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
+            vm.readTimelineExtra("capcraftSmoothed")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
         }.getOrNull() == true
     }
     val smoothListener = remember {
@@ -210,7 +210,7 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
     }
     val deflickered = remember(clip?.json, revision) {
         clip != null && runCatching {
-            vm.session?.extra("capcraftDeflickered")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
+            vm.readTimelineExtra("capcraftDeflickered")?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path)
         }.getOrNull() == true
     }
     val evenListener = remember {
