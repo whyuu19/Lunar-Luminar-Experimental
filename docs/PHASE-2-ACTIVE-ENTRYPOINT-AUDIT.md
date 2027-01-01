@@ -280,3 +280,20 @@ Native timeline receipt validation and before/after partial-failure observation 
 Direct coordinator resource transactions now include exact returned identity details where the action exposes them: imported media records its project-local file path, imported looks record their resource IDs, and font imports record the resolved family and source path. This supplements the full native project snapshot rather than claiming that the snapshot itself tracks every external file.
 
 The active panel cleanup also covers video-quality auto-adjustment and voiceover package metadata. These now use the same ViewModel/application ports as effect browsing and font selection. No native media helper or engine dispatcher remains in those migrated panels.
+
+
+## Final source audit — Phase 2 implementation closeout (2027-01-02)
+
+The remaining source-level gaps identified during the final audit have been addressed:
+
+- Every Kotlin source file in the editor UI tree was rechecked for direct core/engine imports and references to MobileSession, ClipBox, and engine Threads dispatchers. Remaining package metadata, font metadata, media analysis, preview rendering, cancellation, and time-formatting paths now use application/ViewModel presentation ports or UI-local helpers. Dock effect types also use PackagePresentation.
+- All 50 declared EditorMutation variants have corresponding dispatcher/specialized-executor route references. Unsupported payloads still fail explicitly rather than falling through to a generic backend receiver.
+- Timeline native execution and partial-failure observation are isolated in LegacyTimelineMutationCoordinator. The outer session coordinator retains session ownership and the single canonical transaction boundary.
+- Asset mutation receipts now retain source paths for media, overlay, audio, sticker, collage, AutoCut, replacement, and background-image operations. Audio extraction records newly observed derived media IDs; replacement and reverse compare before/after media IDs; freeze records created clips and derived media IDs when exposed.
+- Coordinator-level import receipts retain returned media paths, look IDs, and font family/source details. Failure receipts preserve source URI/path metadata even when the native resource operation throws.
+- Project media import, drawing, sticker, sound-effect, and cover writes now use temporary files and same-directory final renames. Failed voiceover starts/stops remove incomplete recordings; look URI imports use isolated temporary files and always clean them up.
+- Save and cover persistence failures now propagate through the application ports and are surfaced by the editor instead of being silently swallowed.
+
+**External resource lifecycle policy:** Undo/Redo restores the canonical native project document but never deletes imported or generated project files. Files remain available for redo and project reuse for the lifetime of the project. Permanent project deletion removes the project directory; trashed projects retain their files until the existing 30-day trash purge. No per-undo orphan-file garbage collection is performed by design.
+
+**Implementation status: COMPLETE at source level.** Phase 2 executable verification remains deferred to Phase 11 as requested. No build, test, Gradle, APK, benchmark, device check, or CI run was performed in this phase.
