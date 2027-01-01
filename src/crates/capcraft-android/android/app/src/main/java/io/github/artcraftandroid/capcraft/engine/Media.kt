@@ -17,9 +17,19 @@ object Media {
         val dir = File(mediaFolder(projectPath))
         val name = safeName(displayName(resolver, uri))
         val out = uniqueFile(dir, name)
-        resolver.openInputStream(uri)?.use { input -> FileOutputStream(out).use { input.copyTo(it, 1 shl 16) } }
-            ?: throw IllegalStateException("Could not read the file.")
-        // kept so the picker can mark what is in this project already
+        // Never expose a partially copied media file as a completed project asset. The temporary
+        // file lives beside the destination so the final rename stays on the same filesystem.
+        val temporary = File.createTempFile(".capcraft-import-${out.name.take(40)}-", ".part", dir)
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(temporary).use { output -> input.copyTo(output, 1 shl 16) }
+            } ?: throw IllegalStateException("Could not read the file.")
+            check(temporary.renameTo(out)) { "Could not keep the imported media in the project." }
+        } catch (failure: Throwable) {
+            temporary.delete()
+            throw failure
+        }
+        // Kept so the picker can mark what is in this project already.
         runCatching { File(projectPath, IMPORTED).appendText(uri.toString() + "\n") }
         return out
     }
