@@ -494,8 +494,11 @@ class LegacyEditorCoordinator(
             is EditorMutation.SetClipLoudnessMatch -> withContext(Threads.commands) {
                 active.matchLoudness(normalizedMutation.clipId, normalizedMutation.enabled)
             }
-            else -> compositionMutationExecutor.execute(active, normalizedMutation) 
-                ?: error("Unsupported editor mutation: ${normalizedMutation::class.simpleName}")
+            else -> compositionMutationExecutor.execute(
+                active = active,
+                mutation = normalizedMutation,
+                readTimeline = { legacyTimeline },
+            ) ?: error("Unsupported editor mutation: ${normalizedMutation::class.simpleName}")
 
         }
         legacyTimeline = updated
