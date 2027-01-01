@@ -121,16 +121,11 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                 result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE_TO_MAIN &&
                     result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty() &&
                     result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds
-            is EditorMutation.MoveClipToOverlay -> {
-                val destinationRows = result.timeline.toPresentation().rows.filter { row ->
-                    row.clips.any { it.id == result.mutation.clipId }
-                }
+            is EditorMutation.MoveClipToOverlay ->
                 result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE_TO_OVERLAY &&
                     result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty() &&
                     result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds &&
-                    destinationRows.size == 1 &&
-                    destinationRows.single().kind == TimelineLaneKind.OVERLAY
-            }
+                    validatesOverlayTransfer(result)
             else -> false
         }
     }
@@ -236,6 +231,55 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
 
         timebase = nextTimebase
         sourcePresentation = presentation
+        return true
+    }
+
+    /**
+     * Checks the native to-overlay contract before admitting its receipt to canonical history:
+     * the selected clip changes only lane, and later main clips close the vacated duration gap.
+     */
+    private fun validatesOverlayTransfer(
+        result: LegacyTimelineExecutionAdapter.Result,
+    ): Boolean {
+        val before = result.beforeTimeline.toPresentation()
+        val after = result.timeline.toPresentation()
+        val beforeRowsByClip = before.rows.flatMap { row ->
+            row.clips.map { clip -> clip.id to (row to clip) }
+        }.toMap()
+        val afterRowsByClip = after.rows.flatMap { row ->
+            row.clips.map { clip -> clip.id to (row to clip) }
+        }.toMap()
+        val selectedBefore = beforeRowsByClip[result.mutation.clipId] ?: return false
+        val selectedAfter = afterRowsByClip[result.mutation.clipId] ?: return false
+        if (selectedBefore.first.kind != TimelineLaneKind.MAIN) return false
+        if (selectedAfter.first.kind != TimelineLaneKind.OVERLAY) return false
+        if (beforeRowsByClip.keys != afterRowsByClip.keys) return false
+
+        val selectedEndUs = runCatching {
+            Math.addExact(selectedBefore.second.startUs, selectedBefore.second.durationUs)
+        }.getOrNull() ?: return false
+        val durationUs = selectedBefore.second.durationUs
+        if (durationUs <= 0L) return false
+
+        for ((clipId, beforeEntry) in beforeRowsByClip) {
+            val afterEntry = afterRowsByClip[clipId] ?: return false
+            val beforeClip = beforeEntry.second
+            val afterClip = afterEntry.second
+            if (clipId == result.mutation.clipId) {
+                if (beforeClip.copy(trackId = afterClip.trackId) != afterClip) return false
+                continue
+            }
+
+            val expectedStartUs = if (
+                beforeEntry.first.kind == TimelineLaneKind.MAIN &&
+                beforeClip.startUs.toDouble() >= selectedEndUs.toDouble() - 1.0
+            ) {
+                (beforeClip.startUs - durationUs).coerceAtLeast(0L)
+            } else {
+                beforeClip.startUs
+            }
+            if (beforeClip.copy(startUs = expectedStartUs) != afterClip) return false
+        }
         return true
     }
 
