@@ -80,7 +80,7 @@ internal class LegacyAsyncMutationRegistry {
     /** Returns true only when this call claimed an active request. */
     @Synchronized
     fun claimFailure(transactionId: String): Boolean {
-        val request = active.remove(transactionId) ?: return false
+        val request = active.remove(transactionId) ?: cancelled.remove(transactionId) ?: return false
         beginFinishing(transactionId, request)
         return true
     }
