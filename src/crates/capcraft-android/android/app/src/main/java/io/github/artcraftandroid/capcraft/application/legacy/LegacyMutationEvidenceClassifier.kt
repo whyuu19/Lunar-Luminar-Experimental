@@ -8,6 +8,7 @@ private fun EditorMutation.legacySourcePaths(): List<String> = when (this) {
     is EditorMutation.AddAudioFromPath -> listOf(sourcePath)
     is EditorMutation.AddStickerFromPath -> listOf(sourcePath)
     is EditorMutation.ReplaceClipMedia -> listOf(sourcePath)
+    is EditorMutation.SetBackgroundImage -> listOf(sourcePath)
     is EditorMutation.CreateCollageFromPaths -> sourcePaths
     is EditorMutation.CreateAutoCutFromPaths -> sourcePaths
     else -> emptyList()
