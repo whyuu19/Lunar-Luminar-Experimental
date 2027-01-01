@@ -441,3 +441,12 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Added EditorMutation variants for DeleteClips, RestackClip, SetClipBackground, SetProjectBackground, and SetClipLoudnessMatch. EditorViewModel now dispatches these typed mutations through EditorCoordinator, including the existing post-delete selection cleanup. LegacyEditorCoordinator owns the temporary calls to MobileSession and serializes them on Threads.commands. The four panel surfaces continue to use the same named ViewModel methods, with their UI composition and behavior retained. These migrated actions no longer pass through applyTransitionalPanelEdit.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 32. Typed transform, graph, transition and animation operations
+
+Added typed batch contracts for multi-clip property patches and grouped keyframe updates, plus a composite ApplyClipAnimation mutation. The Basic panel uses typed keyframe/property mutations for transform adjustments and reset. GraphsPanel submits ease updates as typed keyframe data. Transition selection applies a shared clip-property patch through one typed batch mutation. AnimationChoices now submits its clear-key, generated-key, optional video-effect, and timeline-extra changes as one composite mutation; LegacyEditorCoordinator preserves the original command ordering and executes the batch on the serialized command dispatcher.
+
+The UI call sites no longer construct raw legacy operation arrays for these migrated tasks. Existing panel controls, animation calculations, selection behavior, transition behavior, and save scheduling remain on the same UI pathways. This is still a legacy-backed adapter, not the replacement engine.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

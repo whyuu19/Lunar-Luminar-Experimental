@@ -788,3 +788,8 @@ Delete, layer restacking, clip/project background changes, and loudness matching
 ### Phase 0 progress — typed common panel mutations
 
 Delete clips, restack layers, set clip/project backgrounds, and toggle loudness matching now use explicit EditorMutation variants. The ViewModel dispatches these through EditorCoordinator; LegacyEditorCoordinator performs the temporary legacy API translation on the serialized command dispatcher. The panel-facing named methods and existing selection cleanup/save flow remain intact. These five operations no longer use the generic edit-lambda compatibility bridge.
+
+
+### Phase 0 progress — typed transform, graph, transition and animation operations
+
+Basic Transform now dispatches typed clip-property and keyframe updates. Graph easing uses typed keyframe updates, and transition application uses one typed multi-clip property mutation. Animation preset selection is now one composite application mutation covering key cleanup, generated keyframes, optional word-effect state, and animation metadata in a single serialized legacy-adapter batch. These paths no longer depend on the generic panel edit lambda or raw JSON command bridge; the existing controls and panel layout remain unchanged.
