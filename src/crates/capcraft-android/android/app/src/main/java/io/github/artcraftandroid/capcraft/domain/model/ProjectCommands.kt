@@ -29,6 +29,8 @@ sealed interface ProjectCommand {
     data class SetProjectProperties(val properties: Map<String, ProjectValue>, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
     /** Atomic timeline batch used by TimelineEditor so multi-clip edits have one history entry. */
     data class ReplaceTrackClips(val trackId: TrackId, val clips: List<TimelineClipSnapshot>, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
+    /** Atomic clip transfer; source removal and destination insertion share one revision/history entry. */
+    data class TransferClip(val sourceTrackId: TrackId, val destinationTrackId: TrackId, val clip: TimelineClipSnapshot, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
 }
 
 data class ProjectHistoryEntry(val commandId: String, val before: ProjectSnapshot, val after: ProjectSnapshot)
@@ -124,6 +126,23 @@ object ProjectCommandProcessor {
                     }
                     project.copy(tracks = project.tracks.map {
                         if (it.id == command.trackId) it.copy(clips = command.clips) else it
+                    })
+                }
+                is ProjectCommand.TransferClip -> {
+                    require(command.sourceTrackId != command.destinationTrackId) { "Source and destination tracks must differ." }
+                    val source = project.tracks.firstOrNull { it.id == command.sourceTrackId }
+                        ?: error("Source track does not exist.")
+                    val destination = project.tracks.firstOrNull { it.id == command.destinationTrackId }
+                        ?: error("Destination track does not exist.")
+                    require(!source.isLocked && !destination.isLocked) { "Source or destination track is locked." }
+                    require(source.clips.any { it.id == command.clip.id }) { "Clip does not exist on the source track." }
+                    require(destination.clips.none { it.id == command.clip.id }) { "Clip already exists on the destination track." }
+                    project.copy(tracks = project.tracks.map { track ->
+                        when (track.id) {
+                            command.sourceTrackId -> track.copy(clips = track.clips.filterNot { it.id == command.clip.id })
+                            command.destinationTrackId -> track.copy(clips = track.clips + command.clip)
+                            else -> track
+                        }
                     })
                 }
             }
