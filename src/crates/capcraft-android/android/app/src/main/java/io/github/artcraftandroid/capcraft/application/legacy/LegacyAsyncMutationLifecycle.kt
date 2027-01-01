@@ -68,7 +68,7 @@ internal class LegacyAsyncMutationLifecycle(
 
         // A late callback may still reflect committed native work; refresh the visible timeline
         // from the active native session, then retain the full project snapshot in canonical history.
-        val finalTimeline = result ?: currentTimeline()
+        val finalTimeline = currentTimeline() ?: result
         finalTimeline?.let(publishResult)
         val after = currentTimeline()?.toPresentation()
         val beforeProject = request.beforeProjectSnapshot
