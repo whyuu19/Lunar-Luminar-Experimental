@@ -80,8 +80,8 @@ fun ColumnScope.HslSheet(
     params: JSONObject,
     set: (Map<String, Double?>, String?) -> Unit,
     begin: (String) -> Unit,
-    done: () -> Unit,
-    cancel: () -> Unit,
+    done: (String) -> Unit,
+    cancel: (String) -> Unit,
     close: () -> Unit,
 ) {
     val beginNow by rememberUpdatedState(begin)
@@ -121,11 +121,11 @@ fun ColumnScope.HslSheet(
                     onStart = { beginNow("adjust-hsl-$key-$part") },
                     onDone = {
                         held = null
-                        done()
+                        done("adjust-hsl-$key-$part")
                     },
                     onCancel = {
                         held = null
-                        cancelNow()
+                        cancelNow("adjust-hsl-$key-$part")
                     },
                     title = label,
                     track = tracks[i],
@@ -154,8 +154,8 @@ fun ColumnScope.WheelsSheet(
     params: JSONObject,
     set: (Map<String, Double?>, String?) -> Unit,
     begin: (String) -> Unit,
-    done: () -> Unit,
-    cancel: () -> Unit,
+    done: (String) -> Unit,
+    cancel: (String) -> Unit,
     close: () -> Unit,
 ) {
     val setNow by rememberUpdatedState(set)
@@ -200,7 +200,7 @@ fun ColumnScope.WheelsSheet(
                                 }
                             } finally {
                                 live = null
-                                if (completed) doneNow() else cancelNow()
+                                if (completed) doneNow("adjust-wheel-$wheel") else cancelNow("adjust-wheel-$wheel")
                             }
                         }
                     },
@@ -224,11 +224,11 @@ fun ColumnScope.WheelsSheet(
                     onStart = { beginNow("adjust-wheel-$wheel-m") },
                     onDone = {
                         master = null
-                        doneNow()
+                        doneNow("adjust-wheel-$wheel-m")
                     },
                     onCancel = {
                         master = null
-                        cancelNow()
+                        cancelNow("adjust-wheel-$wheel-m")
                     },
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
@@ -305,8 +305,8 @@ fun ColumnScope.GraphsSheet(
     params: JSONObject,
     set: (Map<String, Double?>, String?) -> Unit,
     begin: (String) -> Unit,
-    done: () -> Unit,
-    cancel: () -> Unit,
+    done: (String) -> Unit,
+    cancel: (String) -> Unit,
     close: () -> Unit,
 ) {
     val beginNow by rememberUpdatedState(begin)
@@ -397,7 +397,7 @@ fun ColumnScope.GraphsSheet(
                 } finally {
                     live = null
                     if (gestureStarted) {
-                        if (completed) doneNow() else cancelNow()
+                        if (completed) doneNow("adjust-curve") else cancelNow("adjust-curve")
                     }
                 }
             }
