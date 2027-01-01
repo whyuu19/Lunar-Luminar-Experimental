@@ -7,15 +7,21 @@ import io.github.artcraftandroid.capcraft.core.TimelineView
 import kotlinx.coroutines.withContext
 
 /**
- * Executes timeline mutations against the current native session and returns the exact refreshed
- * native timeline plus the identity delta. This is an application boundary, not a canonical
- * history owner: native execution remains authoritative until command and history migration lands.
+ * Executes timeline mutations against the current native session and returns a reconciliation
+ * receipt containing the exact before/after native snapshots, normalized intent, and identity delta.
+ * The ID delta is deliberately not treated as parent/child lineage: split and duplicate lineage
+ * must be established from explicit backend metadata, not guessed from set differences.
+ *
+ * This is an application boundary, not a canonical history owner. Native execution remains
+ * authoritative until command and history migration lands.
  */
 internal class LegacyTimelineExecutionAdapter {
     enum class Operation { SPLIT, DUPLICATE, TRIM, MOVE, DELETE }
 
     data class Result(
         val operation: Operation,
+        val mutation: EditorMutation,
+        val beforeTimeline: TimelineView,
         val timeline: TimelineView,
         val createdClipIds: Set<String>,
         val removedClipIds: Set<String>,
@@ -59,6 +65,8 @@ internal class LegacyTimelineExecutionAdapter {
             .map { it.id }.toSet()
         Result(
             operation = operation,
+            mutation = mutation,
+            beforeTimeline = before,
             timeline = updated,
             createdClipIds = afterIds - beforeIds,
             removedClipIds = beforeIds - afterIds,
