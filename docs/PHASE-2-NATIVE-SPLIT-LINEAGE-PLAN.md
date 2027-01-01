@@ -103,7 +103,7 @@ The successful upstream materialization exposed an exclusion gap: `rsync --delet
 ## Canonical receipt reconciliation — source-level implementation
 
 The accepted native timeline receipt is now consumed by the canonical workspace instead of being stored only as an unused marker:
-
+The command also requires an unchanged track identity set and unchanged track configuration, and rejects edits to locked tracks. Existing canonical clip/track metadata is retained by stable IDs. 
 - Added `ProjectCommand.ReplaceTimelineState`, which replaces the complete ordered track snapshot and project properties as one revision-checked domain command and one history entry.
 - `LegacyTimelineCommandBridge.reconcile` first revalidates receipt freshness and lineage, then requires the same project format and track identity set. It rebuilds timeline geometry from the native after-snapshot while preserving existing canonical track/clip metadata by stable IDs.
 - A newly created clip can inherit canonical metadata only through an explicit native lineage source. Split tails and duplicate clips therefore retain the source clip's asset, transform, enabled state, and canonical properties without guessing from ordering or ID deltas.
