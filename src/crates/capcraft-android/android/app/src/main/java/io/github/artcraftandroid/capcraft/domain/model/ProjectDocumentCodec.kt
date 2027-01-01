@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.capcraft.domain.model
 
+import io.github.artcraftandroid.capcraft.domain.time.FrameDuration
 import io.github.artcraftandroid.capcraft.domain.time.FramePosition
 import io.github.artcraftandroid.capcraft.domain.time.RationalFrameRate
 import java.math.BigDecimal
