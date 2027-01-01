@@ -74,8 +74,12 @@ import io.github.artcraftandroid.capcraft.application.editor.presentation.Previe
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -97,6 +101,11 @@ class LegacyEditorCoordinator(
     override val state: StateFlow<EditorWorkspaceState> = mutableState.asStateFlow()
     /** Serializes mutation and gesture-boundary dispatch so end/cancel cannot overtake an update. */
     private val mutationDispatchMutex = Mutex()
+    /**
+     * Native callbacks are not suspending. Their terminal state is reserved synchronously, then
+     * snapshot reconciliation is scheduled through this scope under the same mutation mutex.
+     */
+    private val callbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeMutationGestureIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val observedMutationGestureIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val lastMutationTransactionByGestureId =
@@ -1084,17 +1093,36 @@ class LegacyEditorCoordinator(
         request
     }
 
-    private fun completeAsyncMutation(request: EditorMutationExecutionRequest, result: TimelineView?) =
-        asyncMutationLifecycle.complete(
-            request = request,
-            result = result,
-            currentProjectId = canonicalTimelineBridge?.projectId,
-            hasActiveSession = legacySession != null,
-            currentCanonicalRevision = { canonicalTimelineBridge?.canonicalRevision },
-            currentProjectSnapshot = { canonicalTimelineBridge?.snapshot },
-            publishResult = ::publishLegacyTimeline,
-            currentTimeline = { legacySession?.projectSnapshot()?.timeline ?: legacyTimeline },
-        )
+    private fun completeAsyncMutation(request: EditorMutationExecutionRequest, result: TimelineView?) {
+        // Reserve the callback synchronously before returning to native code. Undo/Redo and new
+        // mutations see the finishing request immediately, even while serialized reconciliation
+        // is waiting for an already-running editor command to leave the mutation mutex.
+        val terminalClaim = asyncMutationRegistry.claimTerminal(request.transactionId)
+        if (terminalClaim is LegacyAsyncMutationRegistry.TerminalClaim.Missing) return
+        callbackScope.launch {
+            try {
+                mutationDispatchMutex.withLock {
+                    asyncMutationLifecycle.complete(
+                        request = request,
+                        result = result,
+                        currentProjectId = canonicalTimelineBridge?.projectId,
+                        hasActiveSession = legacySession != null,
+                        currentCanonicalRevision = { canonicalTimelineBridge?.canonicalRevision },
+                        currentProjectSnapshot = { canonicalTimelineBridge?.snapshot },
+                        publishResult = ::publishLegacyTimeline,
+                        currentTimeline = { legacySession?.projectSnapshot()?.timeline ?: legacyTimeline },
+                        reservedClaim = terminalClaim,
+                    )
+                }
+            } catch (failure: Throwable) {
+                asyncMutationLifecycle.failClaimed(
+                    request = (terminalClaim as? LegacyAsyncMutationRegistry.TerminalClaim.Cancelled)?.request ?: request,
+                    reason = "Asynchronous callback could not enter the serialized mutation boundary: ${failure.message ?: failure::class.simpleName}",
+                )
+                asyncMutationRegistry.finishTerminal(request.transactionId)
+            }
+        }
+    }
 
     private val asyncMutationLifecycle = LegacyAsyncMutationLifecycle(
         registry = asyncMutationRegistry,
@@ -1175,13 +1203,49 @@ class LegacyEditorCoordinator(
     }
 
     private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) {
-        // Native processing may have changed clips/assets before reporting failure. Preserve the
-        // observed partial state as a canonical snapshot before closing the transaction.
-        asyncMutationLifecycle.fail(request, message, captureAsyncPartialState(request))
+        // Reserve the terminal failure before scheduling its snapshot reconciliation so new
+        // mutations and Undo/Redo cannot overtake the callback.
+        if (!asyncMutationRegistry.claimFailure(request.transactionId)) return
+        callbackScope.launch {
+            try {
+                mutationDispatchMutex.withLock {
+                    asyncMutationLifecycle.failClaimed(
+                        request,
+                        message,
+                        captureAsyncPartialState(request),
+                    )
+                }
+            } catch (failure: Throwable) {
+                asyncMutationLifecycle.failClaimed(
+                    request,
+                    "$message (partial snapshot capture failed: ${failure.message ?: failure::class.simpleName})",
+                )
+            } finally {
+                asyncMutationRegistry.finishTerminal(request.transactionId)
+            }
+        }
     }
 
     private fun cancelAsyncMutation(request: EditorMutationExecutionRequest, reason: String?) {
-        asyncMutationLifecycle.cancel(request, reason, captureAsyncPartialState(request))
+        if (!asyncMutationRegistry.claimFailure(request.transactionId)) return
+        callbackScope.launch {
+            try {
+                mutationDispatchMutex.withLock {
+                    asyncMutationLifecycle.failClaimed(
+                        request,
+                        reason ?: "Asynchronous processing was cancelled.",
+                        captureAsyncPartialState(request),
+                    )
+                }
+            } catch (failure: Throwable) {
+                asyncMutationLifecycle.failClaimed(
+                    request,
+                    "Asynchronous cancellation snapshot capture failed: ${failure.message ?: failure::class.simpleName}",
+                )
+            } finally {
+                asyncMutationRegistry.finishTerminal(request.transactionId)
+            }
+        }
     }
 
     /** A successful native cancel call closes matching pending transactions as cancelled. */
