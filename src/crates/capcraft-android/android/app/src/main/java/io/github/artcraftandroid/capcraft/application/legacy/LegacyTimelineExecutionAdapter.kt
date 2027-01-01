@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
  * authoritative until command and history migration lands.
  */
 internal class LegacyTimelineExecutionAdapter {
-    enum class Operation { SPLIT, DUPLICATE, TRIM, MOVE, DELETE }
+    enum class Operation { SPLIT, DUPLICATE, TRIM, MOVE, DELETE, REORDER_MAIN }
 
     enum class LineageKind { SPLIT, DUPLICATE }
 
@@ -83,6 +83,8 @@ internal class LegacyTimelineExecutionAdapter {
                 require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
                 Operation.DELETE to session.delete(mutation.clipIds)
             }
+            is EditorMutation.ReorderMainClip ->
+                Operation.REORDER_MAIN to session.reorderMain(mutation.clipId, mutation.targetIndex.toUInt())
             else -> error("Unsupported timeline mutation: ${mutation::class.simpleName}")
         }
 
