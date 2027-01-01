@@ -49,9 +49,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.ClipView
-import io.github.artcraftandroid.capcraft.core.RowKind
-import io.github.artcraftandroid.capcraft.core.RowView
 import io.github.artcraftandroid.capcraft.engine.clock
 import io.github.artcraftandroid.capcraft.engine.seconds1
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
