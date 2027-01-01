@@ -29,8 +29,8 @@ import androidx.compose.ui.unit.dp
 
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin

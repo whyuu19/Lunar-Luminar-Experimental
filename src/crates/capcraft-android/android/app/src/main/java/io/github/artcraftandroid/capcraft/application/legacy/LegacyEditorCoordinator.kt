@@ -39,11 +39,11 @@ import io.github.artcraftandroid.capcraft.core.play
 import io.github.artcraftandroid.capcraft.core.positionUs
 import io.github.artcraftandroid.capcraft.core.seek
 import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

@@ -1,7 +1,7 @@
 package io.github.artcraftandroid.capcraft.application.editor
 
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
 import kotlinx.coroutines.flow.StateFlow
 
 /**

@@ -17,10 +17,10 @@ import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.engine.Media
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.userMessage
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
@@ -34,7 +34,7 @@ import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

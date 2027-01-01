@@ -49,9 +49,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineClock
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineSeconds1
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
