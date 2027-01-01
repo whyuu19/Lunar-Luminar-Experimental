@@ -144,6 +144,7 @@ internal class LegacyCompositionMutationExecutor {
                 require(mutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
                 val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
                 try {
+                    val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                     val mediaIds = mutation.sourcePaths.take(20).map { path ->
                         active.import(path).id.also { assetId ->
                             knownEffects += compoundEffect(
@@ -155,10 +156,11 @@ internal class LegacyCompositionMutationExecutor {
                     }
                     var view = active.addToMain(mediaIds, 0L)
                     val mainOrder = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
-                    if (mainOrder.isNotEmpty()) {
+                    val createdClipIds = mainOrder.toSet() - beforeClipIds
+                    if (createdClipIds.isNotEmpty()) {
                         knownEffects += compoundEffect(
                             io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
-                            mainOrder.toSet(),
+                            createdClipIds,
                             "AutoCut main-track clips created",
                         )
                     }
