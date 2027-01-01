@@ -166,12 +166,14 @@ class EditorMutationExecutionBoundary {
             complete(request, completion, onTransaction)
             return completion.value
         } catch (cancelled: CancellationException) {
+            val knownEffects = (cancelled as? MutationFailureEvidence)?.knownSideEffects.orEmpty()
             onTransaction(
                 request.toUncertainTransaction(
                     MutationOutcome.Cancelled(
                         cancelled.message?.takeIf(String::isNotBlank)
                             ?: "Execution was cancelled before a trusted completion receipt was available.",
                     ),
+                    knownSideEffects = knownEffects,
                 ),
             )
             throw cancelled
