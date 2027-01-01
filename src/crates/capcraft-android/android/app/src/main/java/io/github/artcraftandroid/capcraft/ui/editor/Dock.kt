@@ -47,8 +47,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.ClipView
-import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.MaterialIcons
@@ -141,8 +141,8 @@ private object PickerCallbacks {
 @Composable
 fun Dock(vm: EditorViewModel) {
     val pickers = rememberPickers()
-    val selected = vm.selectedClip
-    val row = vm.selectedRow
+    val selected = vm.selectedClipPresentation
+    val row = vm.selectedTimelineLane
     val level = vm.dock.last()
     val choosing = vm.chosen != null
     val key = when {
@@ -185,7 +185,7 @@ fun Dock(vm: EditorViewModel) {
                     contentAlignment = Alignment.Center,
                 ) {
                     // a main clip picked at rest backs out with one chevron, as the reference's does
-                    val restingMain = selected != null && row == RowKind.MAIN && level !is DockLevel.Group
+                    val restingMain = selected != null && row == TimelineLaneKind.MAIN && level !is DockLevel.Group
                     Glyph(
                         if ((selected != null && !restingMain) || choosing) LucideIcons.ChevronsLeft else LucideIcons.ChevronLeft,
                         Palette.DockText,
@@ -254,7 +254,7 @@ private fun rootTools(vm: EditorViewModel): List<Tool> = listOfNotNull(
         null
     },
     Tool("edit", "Edit", LucideIcons.Scissors) {
-        vm.mainClipAtPlayhead()?.let { vm.select(it.id) } ?: run { vm.message = "Add a clip first" }
+        vm.mainClipPresentationAtPlayhead()?.let { vm.select(it.id) } ?: run { vm.message = "Add a clip first" }
     },
     Tool("audio", "Audio", LucideIcons.Music2) { vm.dock = vm.dock + DockLevel.Group("audio") },
     Tool("text", "Text", LucideIcons.Type) { vm.dock = vm.dock + DockLevel.Group("text") },
@@ -328,7 +328,7 @@ private fun groupTools(vm: EditorViewModel, id: String, pickers: Pickers): List<
 }
 
 /** The second level a clip tool opens: Speed's two kinds, Transform's three tools (Advanced the rulers), Remove BG's three, Effects' two. */
-private fun clipSubTools(vm: EditorViewModel, clip: ClipView, level: String): List<Tool> = when (level) {
+private fun clipSubTools(vm: EditorViewModel, clip: TimelineClipPresentation, level: String): List<Tool> = when (level) {
     // effects on the clip itself: the picture's, or those that treat the person apart
     "effects" -> listOf(
         Tool("videoeffects", "Video effects", LucideIcons.Star) { vm.panel = Panel.Packages("effect", Panel.Target.Clip) },
@@ -339,8 +339,8 @@ private fun clipSubTools(vm: EditorViewModel, clip: ClipView, level: String): Li
         Tool("curve", "Curve", LucideIcons.ChartSpline) { vm.panel = Panel.Speed(curve = true) },
     )
     "transform" -> listOf(
-        Tool("rotate", "Rotate", LucideIcons.RotateCw) { vm.rotate(clip) },
-        Tool("mirror", "Mirror", LucideIcons.FlipVertical2) { vm.mirror(clip) },
+        Tool("rotate", "Rotate", LucideIcons.RotateCw) { vm.rotate(clip.id) },
+        Tool("mirror", "Mirror", LucideIcons.FlipVertical2) { vm.mirror(clip.id) },
         Tool("advanced", "Advanced", LucideIcons.SlidersHorizontal) { vm.panel = Panel.Basic },
     )
     // the model takes the background off, or a colour is keyed out; a new background then shows behind
@@ -348,14 +348,14 @@ private fun clipSubTools(vm: EditorViewModel, clip: ClipView, level: String): Li
         Tool("autoremove", "Auto removal", LucideIcons.UserRoundX) { vm.panel = Panel.RemoveBg },
         Tool("customremove", "Custom removal", LucideIcons.Paintbrush) { vm.panel = Panel.CustomCutout },
         Tool("chroma", "Chroma key", LucideIcons.Pipette) { vm.panel = Panel.Chroma },
-        Tool("changebg", "Change BG", LucideIcons.ImagePlus, enabled = io.github.artcraftandroid.capcraft.ui.editor.panels.cutoutOn(vm, clip)) {
+        Tool("changebg", "Change BG", LucideIcons.ImagePlus, enabled = io.github.artcraftandroid.capcraft.ui.editor.panels.cutoutOn(vm, clip.id)) {
             vm.panel = Panel.Background(0)
         },
     )
     else -> emptyList()
 }
 
-private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers: Pickers): List<Tool> {
+private fun clipTools(vm: EditorViewModel, clip: TimelineClipPresentation, row: TimelineLaneKind, pickers: Pickers): List<Tool> {
     val inside = vm.playhead > clip.startUs + 30_000 && vm.playhead < clip.startUs + clip.durationUs - 30_000
     // always offered, as the reference does; at a clip's very edge there is nothing to cut
     val split = Tool("split", "Split", LucideIcons.SquareSplitHorizontal) {
@@ -369,7 +369,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
     // the curve between keyframes needs two of them
     val graphs = Tool("graphs", "Graphs", LucideIcons.Spline, enabled = clip.keysUs.distinct().size >= 2) { vm.panel = Panel.Graphs }
     val layer = Tool("layer", "Layers", LucideIcons.Layers) { vm.panel = Panel.Layer }
-    if (clip.kind == "image" && row == RowKind.TEXT) {
+    if (clip.kind == "image" && row == TimelineLaneKind.TEXT) {
         // a sticker, in the reference's order: another sticker set apart, the clip's edits, then the rest
         return listOfNotNull(
             Tool("stickers", "Stickers", LucideIcons.Sticker) {
@@ -412,7 +412,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
     return when (clip.kind) {
         "video", "image" -> buildList {
             val video = clip.kind == "video"
-            val main = row == RowKind.MAIN
+            val main = row == TimelineLaneKind.MAIN
             // over the video, the bar starts with another overlay, set apart, as the reference's does
             if (!main) {
                 add(Tool("addoverlay", "Add overlay", LucideIcons.SquarePlus) {
@@ -424,7 +424,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             add(split)
             // a picture with no sound of its own (none recorded, or taken out to a track) has no
             // Volume, and its Delete comes after Speed, as the reference lays such a clip's bar out
-            val ownSound = video && (clip.audible || clip.muted) && !vm.extracted(clip)
+            val ownSound = video && (clip.audible || clip.muted) && !vm.extracted(clip.id)
             if (ownSound) add(Tool("volume", "Volume", LucideIcons.Volume2) { vm.panel = Panel.Volume })
             // how an overlay mixes with what is under it, under the reference's name for it
             if (!main) add(Tool("blend", "Splice", LucideIcons.Layers2) { vm.panel = Panel.Blend })
@@ -442,9 +442,9 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             if (video) add(Tool("beats", "Beats", LucideIcons.Flag, enabled = clip.audible) { vm.panel = Panel.Beats })
             add(Tool("crop", "Crop", LucideIcons.Crop) { vm.panel = Panel.Crop })
             add(duplicate)
-            add(Tool("replace", "Replace", LucideIcons.Repeat) { pickers.single { vm.replace(clip, it) } })
-            if (main) add(Tool("tooverlay", "Overlay", LucideIcons.Shuffle) { vm.switchToOverlay(clip) })
-            else add(Tool("tomain", "Maintrack", LucideIcons.Shuffle) { vm.switchToMain(clip) })
+            add(Tool("replace", "Replace", LucideIcons.Repeat) { pickers.single { vm.replace(clip.id, it) } })
+            if (main) add(Tool("tooverlay", "Overlay", LucideIcons.Shuffle) { vm.switchToOverlay(clip.id) })
+            else add(Tool("tomain", "Maintrack", LucideIcons.Shuffle) { vm.switchToMain(clip.id) })
             add(Tool("adjust", "Adjust", LucideIcons.Settings2) { vm.panel = Panel.Adjust })
             add(Tool("filters", "Filters", LucideIcons.Blend) { vm.panel = Panel.Packages("filter", Panel.Target.Clip) })
             add(divider("d-look"))
@@ -470,24 +470,24 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
                 add(divider("d-sound"))
                 // once its sound is out on a track of its own, the clip offers only to take it back
                 if (vm.extracted(clip)) {
-                    add(Tool("recover", "Recover audio", LucideIcons.Undo2) { vm.recoverAudio(clip) })
+                    add(Tool("recover", "Recover audio", LucideIcons.Undo2) { vm.recoverAudio(clip.id) })
                 } else {
-                    add(Tool("extract", "Extract audio", LucideIcons.AudioLines, enabled = clip.audible) { vm.extractAudio(clip) })
+                    add(Tool("extract", "Extract audio", LucideIcons.AudioLines, enabled = clip.audible) { vm.extractAudio(clip.id) })
                     add(Tool("isolate", "Isolate voice", LucideIcons.Speech, enabled = clip.audible) { vm.panel = Panel.IsolateVoice })
-                    add(Tool("noise", "Reduce noise", LucideIcons.AudioWaveform, enabled = clip.audible) { vm.toggleCleaner(clip, "concat.denoise", "Noise reduction") })
+                    add(Tool("noise", "Reduce noise", LucideIcons.AudioWaveform, enabled = clip.audible) { vm.toggleCleaner(clip.id, "concat.denoise", "Noise reduction") })
                     add(Tool("voice", "Audio effects", LucideIcons.Headphones, enabled = clip.audible) { vm.panel = Panel.Packages("audio", Panel.Target.Clip) })
                     add(Tool("enhance", "Enhance voice", LucideIcons.MicVocal, enabled = clip.audible) { vm.toggleCleaner(clip, "concat.enhance-voice", "Voice enhancement") })
                 }
             }
             add(divider("d-time"))
             if (video) {
-                add(Tool("freeze", "Freeze", LucideIcons.GalleryHorizontal, enabled = inside) { vm.freeze(clip) })
+                add(Tool("freeze", "Freeze", LucideIcons.GalleryHorizontal, enabled = inside) { vm.freeze(clip.id) })
                 add(Tool("reverse", "Reverse", LucideIcons.RotateCcw) { vm.reverse(clip) })
             }
             add(Tool("mask", "Mask", LucideIcons.CircleDashed) { vm.panel = Panel.Mask })
             if (main) {
-                val free = vm.unlinked(clip)
-                add(Tool("unlink", if (free) "Link" else "Unlink", if (free) LucideIcons.Link2 else LucideIcons.Unlink2) { vm.toggleUnlinked(clip) })
+                val free = vm.unlinked(clip.id)
+                add(Tool("unlink", if (free) "Link" else "Unlink", if (free) LucideIcons.Link2 else LucideIcons.Unlink2) { vm.toggleUnlinked(clip.id) })
             }
             if (video) add(Tool("transcript", "Transcript", LucideIcons.FileText) { vm.panel = Panel.Transcript })
             add(graphs)
@@ -552,7 +552,7 @@ private fun clipTools(vm: EditorViewModel, clip: ClipView, row: RowKind, pickers
             },
         )
         // a look on its row: its strength or its settings, then the clip tools
-        else -> if (row == RowKind.FILTER) listOf(
+        else -> if (row == TimelineLaneKind.FILTER) listOf(
             Tool("adjust", "Adjust", LucideIcons.SlidersHorizontal) {
                 vm.panel = if (clip.effectId == "concat.adjust") Panel.Adjust else Panel.Packages("filter", Panel.Target.Layer)
             },
@@ -586,8 +586,8 @@ fun ToolSearch(vm: EditorViewModel, onClose: () -> Unit) {
     val pickers = rememberPickers()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
-    val selected = vm.selectedClip
-    val row = vm.selectedRow
+    val selected = vm.selectedClipPresentation
+    val row = vm.selectedTimelineLane
     val all = buildList {
         if (selected != null && row != null) addAll(clipTools(vm, selected, row, pickers))
         addAll(rootTools(vm))

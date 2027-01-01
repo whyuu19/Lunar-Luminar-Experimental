@@ -1033,6 +1033,9 @@ class LegacyEditorCoordinator(
                             fadeInUs = clip.fadeInUs,
                             fadeOutUs = clip.fadeOutUs,
                             keysUs = clip.keysUs,
+                            audible = clip.audible,
+                            muted = clip.muted,
+                            effectId = clip.effectId,
                         )
                     },
                 )

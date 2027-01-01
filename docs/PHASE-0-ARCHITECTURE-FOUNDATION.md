@@ -471,7 +471,7 @@ A source-level scan of all 39 editor panel files found no remaining `vm.session`
 
 **Phase 0 remains In Progress.** The remaining work is no longer generic panel write coupling; it is read-model and platform-boundary completion:
 
-1. Replace the remaining UI-facing legacy `TimelineView`, `ClipView`, and `RowKind` dependencies with application presentation models. The ViewModel still exposes legacy timeline/session-derived read data, and Dock still consumes `ClipView` / `RowKind`.
+1. Replace the remaining UI-facing legacy `TimelineView`, `ClipView`, and `RowKind` dependencies with application presentation models. The ViewModel and several remaining panel/read helpers still expose legacy timeline/session-derived data; Dock and Tool Search now consume application-owned clip/lane presentation values.
 2. Complete the editor/preview/export lifecycle review and ensure diagnostics collection remains application-owned; the Performance Diagnostics screen now uses an application port and presentation model, while its legacy implementation is isolated in the adapter.
 3. Complete the main preview and export adapter review, including request cancellation, Activity recreation, editor close, export job ownership, and resource release.
 4. Perform a complete source-level dependency review and update the Phase 0 completion checklist only after those boundaries are clean.
@@ -503,5 +503,12 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 ## 39. Dock text actions on typed mutations
 
 Added `SetLastingText` and `AutoSplitText` mutations for the Dock's two remaining text actions. The Dock now invokes named ViewModel methods; the legacy coordinator performs the underlying calls on the command dispatcher and updates presentation through the shared mutation pipeline. This closes the final known generic `vm.edit { ... }` call sites in the Dock without changing its layout or user feedback.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 40. Dock and Tool Search read-side presentation migration
+
+`Dock` and `ToolSearch` now read the selected clip and lane through `selectedClipPresentation` and `selectedTimelineLane`, and query the playhead's main clip via `mainClipPresentationAtPlayhead()`. Their helper signatures use `TimelineClipPresentation` and `TimelineLaneKind`; the UI no longer imports `ClipView` or `RowKind`. ID-based ViewModel operations preserve existing action behavior while containing legacy lookups behind the ViewModel boundary. The timeline presentation mapper now includes the additional audio/effect flags consumed by Dock.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

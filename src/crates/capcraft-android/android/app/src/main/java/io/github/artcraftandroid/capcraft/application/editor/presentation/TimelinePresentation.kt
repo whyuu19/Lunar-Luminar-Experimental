@@ -27,6 +27,9 @@ data class TimelineClipPresentation(
     val fadeInUs: Long,
     val fadeOutUs: Long,
     val keysUs: List<Long>,
+    val audible: Boolean,
+    val muted: Boolean,
+    val effectId: String,
 )
 
 /** Immutable lane read model consumed by editor presentation. */

@@ -819,6 +819,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             ?: main.clips.lastOrNull { t >= it.startUs + it.durationUs }
     }
 
+    fun mainClipPresentationAtPlayhead(): TimelineClipPresentation? {
+        val main = timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN } ?: return null
+        val t = playhead
+        return main.clips.firstOrNull { t >= it.startUs && t < it.startUs + it.durationUs }
+            ?: main.clips.lastOrNull { t >= it.startUs + it.durationUs }
+    }
+
     /** The clips chosen together in multi-select, which taps on the timeline add and take away; null when not choosing several. */
     var chosen: Set<String>? by mutableStateOf(null)
 
@@ -1240,6 +1247,20 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             busy = null
         }
     }
+
+    // UI-facing id overloads keep Dock and other presentation consumers independent of ClipView.
+    fun toggleCleaner(clipId: String, id: String, name: String) = clip(clipId)?.let { toggleCleaner(it, id, name) }
+    fun switchToOverlay(clipId: String) = clip(clipId)?.let(::switchToOverlay)
+    fun switchToMain(clipId: String) = clip(clipId)?.let(::switchToMain)
+    fun extractAudio(clipId: String) = clip(clipId)?.let(::extractAudio)
+    fun extracted(clipId: String): Boolean = clip(clipId)?.let(::extracted) ?: false
+    fun recoverAudio(clipId: String) = clip(clipId)?.let(::recoverAudio)
+    fun unlinked(clipId: String): Boolean = clip(clipId)?.let(::unlinked) ?: false
+    fun toggleUnlinked(clipId: String) = clip(clipId)?.let(::toggleUnlinked)
+    fun freeze(clipId: String) = clip(clipId)?.let(::freeze)
+    fun mirror(clipId: String) = clip(clipId)?.let(::mirror)
+    fun rotate(clipId: String) = clip(clipId)?.let(::rotate)
+    fun replace(clipId: String, uri: Uri) = clip(clipId)?.let { replace(it, uri) }
 
     /** Adds a title at the playhead, selects it and hands its id to [onCreated]. */
     fun addText(style: JSONObject, durationUs: Long = 3_000_000, onCreated: (String) -> Unit = {}) {

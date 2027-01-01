@@ -118,7 +118,11 @@ private fun packed(rgb: Int): Double = ((rgb.toLong() and 0xFFFFFF) shl 8 or 0xF
 
 /** Whether [clip] has its background taken off by the model. */
 fun cutoutOn(vm: EditorViewModel, clip: ClipView): Boolean {
-    val json = vm.clipJson(clip.id) ?: return false
+    return cutoutOn(vm, clip.id)
+}
+
+fun cutoutOn(vm: EditorViewModel, clipId: String): Boolean {
+    val json = vm.clipJson(clipId) ?: return false
     return json.has("cutout") && !json.isNull("cutout")
 }
 

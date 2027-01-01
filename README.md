@@ -817,3 +817,8 @@ Performance Diagnostics now reads an application-owned `PerformanceDiagnosticsPo
 
 
 The Dock's remaining Lasting Text and Auto Split actions now use explicit `SetLastingText` and `AutoSplitText` mutations. The compatibility edit/command bridge is not reintroduced.
+
+
+### Phase 0 progress — Dock read-side presentation migration
+
+Dock and Tool Search now consume application-owned `TimelineClipPresentation` and `TimelineLaneKind` instead of importing `ClipView` and `RowKind`. Clip actions are invoked through ID-based ViewModel methods; the legacy lookup is contained inside the ViewModel. The existing Dock composition, tool ordering, and selected-clip behavior are preserved. The broader ViewModel and other panels still expose legacy read-side data and remain Phase 0 work.
