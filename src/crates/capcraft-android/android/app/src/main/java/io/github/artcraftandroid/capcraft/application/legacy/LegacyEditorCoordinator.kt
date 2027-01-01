@@ -527,10 +527,7 @@ class LegacyEditorCoordinator(
             origin = MutationOrigin.ASYNC_PROCESSING,
             targetIds = targetIds,
         ) ?: error("No editor session is open.")
-        check(asyncMutationRegistry.register(request)) {
-            "The editor coordinator is being released and cannot start asynchronous work."
-        }
-        mutationExecutionBoundary.begin(request) { lastMutationTransaction = it }
+        asyncMutationLifecycle.begin(request)
         return request
     }
 
