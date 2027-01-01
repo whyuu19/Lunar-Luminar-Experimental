@@ -254,3 +254,10 @@ The final implementation audit confirms the following source-level contract:
 6. Editor UI source no longer imports core/native session types or engine dispatchers. Presentation records and application ports provide package, font, media-analysis, preview, and mutation services.
 
 Phase 2 implementation is **COMPLETE at source level**. This is not a claim of successful compilation or runtime validation: builds, tests, Gradle, APK packaging, device checks, and CI remain deferred to Phase 11 by project instruction.
+
+
+### Closeout hardening addendum
+
+External-resource failure receipts now retain source URI/path metadata; compound import receipts preserve the path together with observed asset IDs. Media import, generated drawing/sticker/sound assets, and cover persistence use temporary-file writes with final same-directory rename. Look imports use isolated temporary files, and failed voiceover recordings are deleted. These measures ensure failed file creation does not silently leave a partially written asset that appears complete.
+
+The retention policy remains unchanged: project files are not removed by Undo/Redo, and project deletion/trash lifecycle is responsible for eventual cleanup.
