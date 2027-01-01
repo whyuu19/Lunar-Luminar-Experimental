@@ -304,6 +304,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun runEnterCaptionsSpoken(text: String, atMicroseconds: Long, modelId: String, voiceId: Int, callbacks: EditorProcessingCallbacks) =
         runProcessing(callbacks) { editorCoordinator.enterCaptionsSpoken(text, atMicroseconds, modelId, voiceId, callbacks) }
 
+    fun addEnteredCaptions(text: String, atMicroseconds: Long) {
+        dispatchMutation(EditorMutation.EnterCaptions(text, atMicroseconds))
+    }
+
     fun runTranscription(modelId: String, callbacks: EditorTranscriptCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.transcribe(modelId, callbacks) }
