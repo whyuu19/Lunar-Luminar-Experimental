@@ -137,6 +137,12 @@ pub struct MediaInfo {
 
 /// The engine session for one open project.
 #[derive(uniffi::Object)]
+#[derive(serde::Serialize, serde::Deserialize)]
+struct NativeProjectSnapshot {
+    project: concat_project::model::Project,
+    project_name: String,
+}
+
 pub struct MobileSession {
     state: Mutex<State>,
     gestures: AtomicU64,
@@ -514,22 +520,27 @@ impl MobileSession {
     /// history entry can restore every native field without reconstructing it from the timeline UI.
     pub fn project_json(&self) -> Result<String, MobileError> {
         let state = self.lock();
-        serde_json::to_string(state.session.project())
+        let snapshot = NativeProjectSnapshot {
+            project: state.session.project().clone(),
+            project_name: state.session.settings().name,
+        };
+        serde_json::to_string(&snapshot)
             .map_err(|error| MobileError::Failed(format!("could not snapshot project: {error}")))
     }
 
-    /// Restores a complete native project from the application's canonical history snapshot.
+    /// Restores a complete native project and its document-level name metadata from canonical history.
     ///
     /// Native history is reset intentionally; the application-owned ProjectWorkspace supplies
     /// Undo/Redo from this point so two independent history stacks cannot diverge.
     pub fn restore_project_json(&self, project_json: String) -> Result<TimelineView, MobileError> {
-        let project: concat_project::model::Project = serde_json::from_str(&project_json)
+        let snapshot: NativeProjectSnapshot = serde_json::from_str(&project_json)
             .map_err(|error| MobileError::Failed(format!("canonical project snapshot is invalid: {error}")))?;
-        if project.timelines.is_empty() {
+        if snapshot.project.timelines.is_empty() {
             return Err(MobileError::Failed("canonical project snapshot has no timeline".to_owned()));
         }
         let mut state = self.lock();
-        state.session.replace_project(project);
+        state.session.replace_project(snapshot.project);
+        state.session.set_name(snapshot.project_name)?;
         state.names = crate::history::Names::new(&state.session);
         state.flat = None;
         state.scrubbed.clear();
