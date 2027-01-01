@@ -651,6 +651,26 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         edit { apply(json.toString(), gesture) }
     }
 
+    /** Semantic panel action; the transitional native call stays private to this ViewModel boundary. */
+    fun setClipLoudnessMatch(clipId: String, enabled: Boolean) {
+        edit { matchLoudness(clipId, enabled) }
+    }
+
+    /** Changes the project canvas and reapplies the existing collage layout as one legacy edit flow. */
+    fun setCanvasSizeAndRelayoutCollage(width: Int, height: Int) {
+        require(width >= 2 && height >= 2)
+        edit {
+            val resized = setCanvas(width.toUInt(), height.toUInt())
+            collage()?.let { layCollage(resized, it.ids, it.layout) } ?: resized
+        }
+    }
+
+    /** Applies the transition panel's prepared clip updates through one native batch. */
+    fun applyTransitionBatch(batch: JSONArray) {
+        if (batch.length() == 0) return
+        edit { applyBatch(batch.toString()) }
+    }
+
     /** Ends a slider drag: the next move is a new undo step. */
     fun endGesture() {
         val s = session ?: return
