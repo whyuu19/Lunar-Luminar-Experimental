@@ -5,10 +5,12 @@ import android.content.ComponentCallbacks2
 import android.system.Os
 import io.github.artcraftandroid.capcraft.application.diagnostics.PerformanceDiagnosticsPort
 import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceServices
+import io.github.artcraftandroid.capcraft.application.editor.EditorTimelineReadCoordinator
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyPerformanceDiagnosticsAdapter
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyProjectLibraryAdapter
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyPreviewCoordinator
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorTimelineReadCoordinator
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyThumbnailCoordinator
 import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
 import io.github.artcraftandroid.capcraft.application.projects.ProjectLibraryPort
@@ -73,6 +75,11 @@ open class CapCraftApplication : Application() {
      */
     fun createPreviewCoordinator(sessionProvider: () -> MobileSession?): PreviewCoordinator =
         LegacyPreviewCoordinator(this, sessionProvider)
+
+    /** Read-only timeline query adapter borrowing the active editor session. */
+    fun createEditorTimelineReadCoordinator(
+        sessionProvider: () -> MobileSession?,
+    ): EditorTimelineReadCoordinator = LegacyEditorTimelineReadCoordinator(sessionProvider)
 
     /** Application-scoped diagnostics read port; UI never touches engine metrics directly. */
     val performanceDiagnostics: PerformanceDiagnosticsPort by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
