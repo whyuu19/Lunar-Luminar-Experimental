@@ -208,8 +208,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * every project and kept on the phone; the engine is told at once.
      */
     var linkageOn by mutableStateOf(
-        app.getSharedPreferences(SETTINGS, android.content.Context.MODE_PRIVATE).getBoolean(LINKAGE_KEY, true)
-            .also { runCatching { io.github.artcraftandroid.capcraft.core.setLinkage(it) } },
+        app.getSharedPreferences(SETTINGS, android.content.Context.MODE_PRIVATE).getBoolean(LINKAGE_KEY, true),
     )
         private set
 
@@ -259,6 +258,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 fail(attached.exceptionOrNull() ?: IllegalStateException("Could not attach editor coordinator."))
                 return@launch
             }
+            // Apply the persisted global linkage setting through the same application boundary
+            // used by the visible switch; application startup itself does not call the native API.
+            runCatching { editorCoordinator.setLinkage(linkageOn) }.onFailure(::fail)
             // a photo project opened again exports a picture, as it did when it was made
             if (java.io.File(path, PHOTO_MARK).exists()) {
                 photoTab = true
