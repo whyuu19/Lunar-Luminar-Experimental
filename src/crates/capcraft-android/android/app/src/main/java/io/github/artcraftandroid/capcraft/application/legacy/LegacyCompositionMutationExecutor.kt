@@ -400,7 +400,45 @@ internal class LegacyCompositionMutationExecutor {
                 }
             }
             is EditorMutation.ImportCaptions -> withContext(Threads.commands) {
-                active.importCaptions(mutation.contents)
+                val before = active.view()
+                active.importCaptions(mutation.contents).also { after ->
+                    val beforeClipIds = before.rows.flatMap { it.clips }.map { it.id }.toSet()
+                    val afterClipIds = after.rows.flatMap { it.clips }.map { it.id }.toSet()
+                    val createdClipIds = afterClipIds - beforeClipIds
+                    val beforeTrackIds = before.rows.map { it.id }.toSet()
+                    val afterTrackIds = after.rows.map { it.id }.toSet()
+                    val createdTrackIds = afterTrackIds - beforeTrackIds
+                    val effects = buildList {
+                        if (createdClipIds.isNotEmpty()) {
+                            add(
+                                compoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                    createdClipIds,
+                                    "caption clips created from imported caption data",
+                                ),
+                            )
+                        }
+                        if (createdTrackIds.isNotEmpty()) {
+                            add(
+                                compoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
+                                    createdTrackIds,
+                                    "caption text lane created",
+                                ),
+                            )
+                        }
+                        if (isEmpty()) {
+                            add(
+                                uncertainCompoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                    emptySet(),
+                                    "caption import returned successfully but its created identities were not exposed by the timeline projection",
+                                ),
+                            )
+                        }
+                    }
+                    recordSideEffects(effects)
+                }
             }
             is EditorMutation.CreateCollageFromPaths -> withContext(Threads.commands) {
                 require(mutation.sourcePaths.isNotEmpty()) { "Choose at least one photo for the collage." }
@@ -588,13 +626,43 @@ internal class LegacyCompositionMutationExecutor {
                 }
             }
             is EditorMutation.AddShape -> withContext(Threads.commands) {
-                active.addShape(mutation.positionUs, mutation.styleJson, mutation.name)
+                active.addShape(mutation.positionUs, mutation.styleJson, mutation.name).also { view ->
+                    recordSideEffects(
+                        listOf(
+                            compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                view.createdId.takeIf(String::isNotBlank)?.let { setOf(it) } ?: emptySet(),
+                                "shape clip created",
+                            ),
+                        ),
+                    )
+                }
             }
             is EditorMutation.AddText -> withContext(Threads.commands) {
-                active.addText(mutation.positionUs, mutation.durationUs, mutation.styleJson)
+                active.addText(mutation.positionUs, mutation.durationUs, mutation.styleJson).also { view ->
+                    recordSideEffects(
+                        listOf(
+                            compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                view.createdId.takeIf(String::isNotBlank)?.let { setOf(it) } ?: emptySet(),
+                                "text clip created",
+                            ),
+                        ),
+                    )
+                }
             }
             is EditorMutation.AddLayer -> withContext(Threads.commands) {
-                active.addLayer(mutation.effectId, mutation.name, mutation.positionUs, mutation.durationUs)
+                active.addLayer(mutation.effectId, mutation.name, mutation.positionUs, mutation.durationUs).also { view ->
+                    recordSideEffects(
+                        listOf(
+                            compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                view.createdId.takeIf(String::isNotBlank)?.let { setOf(it) } ?: emptySet(),
+                                "effect/filter layer created",
+                            ),
+                        ),
+                    )
+                }
             }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
                 val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
@@ -776,7 +844,17 @@ internal class LegacyCompositionMutationExecutor {
                         .put("clipId", clip.id)
                         .put("scale", if (mutation.fill) 1.0 else 1.0))
                 }
-                if (batch.length() == 0) active.view() else active.applyBatch(batch.toString())
+                (if (batch.length() == 0) active.view() else active.applyBatch(batch.toString())).also { view ->
+                    recordSideEffects(
+                        listOf(
+                            compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                main.clips.map { it.id }.toSet(),
+                                if (mutation.fill) "main-track clips set to fill presentation" else "main-track clips set to fit presentation",
+                            ),
+                        ),
+                    )
+                }
             }
             else -> null
         }
