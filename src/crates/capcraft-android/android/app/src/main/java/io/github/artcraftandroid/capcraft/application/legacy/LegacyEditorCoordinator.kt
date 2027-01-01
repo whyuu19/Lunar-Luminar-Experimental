@@ -118,6 +118,7 @@ class LegacyEditorCoordinator(
     private val playbackCoordinator = LegacyPlaybackCoordinator()
     private val historyCoordinator = LegacyHistoryCoordinator()
     private val compositionMutationExecutor = LegacyCompositionMutationExecutor()
+    private val clipStructureMutationExecutor = LegacyClipStructureMutationExecutor()
 
     /** Latest typed mutation transaction; evidence completeness is carried by the transaction itself. */
     internal var lastMutationTransaction: EditorMutationTransaction? = null
@@ -358,26 +359,13 @@ class LegacyEditorCoordinator(
             is EditorMutation.SplitClips -> executeTimelineMutation(active, normalizedMutation)
             is EditorMutation.DuplicateClip -> executeTimelineMutation(active, normalizedMutation)
             is EditorMutation.TrimClip -> executeTimelineMutation(active, normalizedMutation)
-            is EditorMutation.ReorderMainClip -> withContext(Threads.commands) {
-                require(normalizedMutation.targetIndex >= 0) { "The target main-track position is invalid." }
-                active.reorderMain(normalizedMutation.clipId, normalizedMutation.targetIndex.toUInt())
-            }
+
             is EditorMutation.MoveClip -> executeTimelineMutation(active, normalizedMutation)
-            is EditorMutation.ArrangeClip -> withContext(Threads.commands) {
-                active.arrange(normalizedMutation.clipId, normalizedMutation.targetClipId, normalizedMutation.above)
-            }
-            is EditorMutation.SetLayerReach -> withContext(Threads.commands) {
-                active.setReach(normalizedMutation.clipId, normalizedMutation.everyVideo)
-            }
-            is EditorMutation.ToggleClipKeyframe -> withContext(Threads.commands) {
-                active.toggleKeyframe(normalizedMutation.clipId, normalizedMutation.atMicroseconds)
-            }
-            is EditorMutation.SetLastingText -> withContext(Threads.commands) {
-                active.lastingText(normalizedMutation.clipId)
-            }
-            is EditorMutation.AutoSplitText -> withContext(Threads.commands) {
-                active.autoSplitText(normalizedMutation.clipId)
-            }
+
+
+
+
+
             is EditorMutation.SetClipKeyframes -> withContext(Threads.commands) {
                 require(normalizedMutation.updates.isNotEmpty()) { "At least one keyframe update is required." }
                 val batch = JSONArray()
@@ -456,15 +444,8 @@ class LegacyEditorCoordinator(
                     .put("key", normalizedMutation.key)
                     .put("value", normalizedMutation.value?.toJsonValue() ?: JSONObject.NULL),
             )
-            is EditorMutation.EnterCaptions -> withContext(Threads.commands) {
-                active.enterCaptions(normalizedMutation.text, normalizedMutation.atMicroseconds)
-            }
-            is EditorMutation.CutTimelineRange -> withContext(Threads.commands) {
-                require(normalizedMutation.startMicroseconds >= 0L && normalizedMutation.endMicroseconds > normalizedMutation.startMicroseconds) {
-                    "The selected transcript range is invalid."
-                }
-                active.cutRange(normalizedMutation.startMicroseconds, normalizedMutation.endMicroseconds)
-            }
+
+
             is EditorMutation.AddCutoutStroke -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "addCutoutStroke")
@@ -482,23 +463,16 @@ class LegacyEditorCoordinator(
                 active.apply(batch.toString(), normalizedMutation.gestureId)
             }
             is EditorMutation.DeleteClips -> executeTimelineMutation(active, normalizedMutation)
-            is EditorMutation.RestackClip -> withContext(Threads.commands) {
-                active.restack(normalizedMutation.clipId, normalizedMutation.amount)
-            }
-            is EditorMutation.SetClipBackground -> withContext(Threads.commands) {
-                active.setClipBackground(normalizedMutation.clipId, normalizedMutation.backgroundJson)
-            }
-            is EditorMutation.SetProjectBackground -> withContext(Threads.commands) {
-                active.setBackground(normalizedMutation.backgroundJson)
-            }
-            is EditorMutation.SetClipLoudnessMatch -> withContext(Threads.commands) {
-                active.matchLoudness(normalizedMutation.clipId, normalizedMutation.enabled)
-            }
-            else -> compositionMutationExecutor.execute(
-                active = active,
-                mutation = normalizedMutation,
-                readTimeline = { legacyTimeline },
-            ) ?: error("Unsupported editor mutation: ${normalizedMutation::class.simpleName}")
+
+
+
+
+            else -> clipStructureMutationExecutor.execute(active, normalizedMutation)
+                ?: compositionMutationExecutor.execute(
+                    active = active,
+                    mutation = normalizedMutation,
+                    readTimeline = { legacyTimeline },
+                ) ?: error("Unsupported editor mutation: ${normalizedMutation::class.simpleName}")
 
         }
         legacyTimeline = updated
