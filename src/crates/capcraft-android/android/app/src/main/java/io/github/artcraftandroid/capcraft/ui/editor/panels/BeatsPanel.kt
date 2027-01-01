@@ -37,8 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.capcraft.ui.editor.ClipView
-import io.github.artcraftandroid.capcraft.core.detectBeats
-import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -47,7 +45,6 @@ import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
 import io.github.artcraftandroid.capcraft.ui.editor.Thumbs
 import kotlin.math.abs
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** The timeline's scale, which the strip of sound keeps so a beat sits where it does below. */
 private const val DP_PER_SECOND = 50f
@@ -72,18 +69,13 @@ fun BeatsPanel(vm: EditorViewModel) {
     val near = marks.indexOfFirst { abs(it - here) < 0.1 }
 
     fun find(dense: Boolean) {
-        if (vm.session == null) return
         finding = true
-        scope.launch {
-            val end = if (clip.mediaDurationUs > 0) clip.mediaDurationUs else clip.sourceStartUs + (clip.durationUs * speed).toLong()
-            val found = withContext(Threads.commands) {
-                runCatching { detectBeats(clip.path, vm.path, 0, end, dense) }.getOrNull()
-            }
+        vm.findBeats(clip.id, dense) { found ->
             finding = false
             when {
                 found == null -> vm.message = "Could not read the sound"
                 found.isEmpty() -> vm.message = "No beats found"
-                else -> vm.setBeats(clip.mediaId, found.map { it / 1e6 })
+                else -> vm.setBeats(clip.mediaId, found)
             }
         }
     }
