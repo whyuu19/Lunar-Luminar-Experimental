@@ -1154,9 +1154,25 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         activeGestureIds[label] = java.util.UUID.randomUUID().toString()
     }
 
-    /** Ends a slider drag through the same coordinator used for its typed mutation. */
+    /**
+     * Ends one labelled UI gesture. Native gesture history is closed only when no other
+     * labelled gesture remains active, so overlapping controls cannot terminate each other's
+     * grouping boundary.
+     */
+    fun endGesture(label: String) {
+        require(label.isNotBlank())
+        activeGestureIds.remove(label)
+        if (activeGestureIds.isNotEmpty()) return
+        dispatchGestureEnd()
+    }
+
+    /** Ends every active gesture for callers that own the whole editor interaction surface. */
     fun endGesture() {
         activeGestureIds.clear()
+        dispatchGestureEnd()
+    }
+
+    private fun dispatchGestureEnd() {
         viewModelScope.launch {
             runCatching { editorCoordinator.dispatch(EditorIntent.EndGesture) }
                 .onFailure(::fail)
