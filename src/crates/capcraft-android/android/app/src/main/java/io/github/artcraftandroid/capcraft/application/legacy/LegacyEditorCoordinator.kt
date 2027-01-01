@@ -101,6 +101,7 @@ class LegacyEditorCoordinator(
     private val observedMutationGestureIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val lastMutationTransactionByGestureId =
         java.util.concurrent.ConcurrentHashMap<String, EditorMutationTransaction>()
+    private val mutationJournal = io.github.artcraftandroid.capcraft.application.editor.EditorMutationJournal()
 
     private var ownedLegacySession: MobileSession? = null
     private var released = false
@@ -138,6 +139,10 @@ class LegacyEditorCoordinator(
     internal var lastMutationTransaction: EditorMutationTransaction? = null
         private set
 
+    /** Ordered transaction history, including terminal gesture boundaries, for audit/verification. */
+    internal val mutationTransactions: List<EditorMutationTransaction>
+        get() = mutationJournal.snapshot()
+
     private val asyncMutationRegistry = LegacyAsyncMutationRegistry()
 
     /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
@@ -154,6 +159,11 @@ class LegacyEditorCoordinator(
     override suspend fun open(request: OpenEditorWorkspace) {
         check(legacyTimeline == null) { "An editor workspace is already open." }
         released = false
+        mutationJournal.clear()
+        lastMutationTransaction = null
+        lastMutationTransactionByGestureId.clear()
+        activeMutationGestureIds.clear()
+        observedMutationGestureIds.clear()
         asyncMutationRegistry.reopen()
         val opened = try {
             withContext(Threads.commands) {
@@ -338,6 +348,7 @@ class LegacyEditorCoordinator(
 
     /** Retains the latest receipt for each active gesture, even when gestures overlap. */
     private fun recordMutationTransaction(transaction: EditorMutationTransaction) {
+        mutationJournal.record(transaction)
         lastMutationTransaction = transaction
         val groupId = transaction.historyGroup.groupId
         if (
@@ -353,12 +364,11 @@ class LegacyEditorCoordinator(
 
     /** Closes a transaction gesture group without confusing it with native undo ownership. */
     private fun completeMutationGesture(gestureId: String?, cancelled: Boolean) {
-        val replacementBoundary = if (cancelled) {
+        val terminalBoundary = if (cancelled) {
             MutationHistoryBoundary.CANCEL
         } else {
             MutationHistoryBoundary.END
         }
-        val latestTransactionId = lastMutationTransaction?.transactionId
         val closingIds = if (gestureId == null) {
             activeMutationGestureIds.toList()
         } else {
@@ -367,19 +377,12 @@ class LegacyEditorCoordinator(
         closingIds.forEach { id ->
             activeMutationGestureIds.remove(id)
             observedMutationGestureIds.remove(id)
-            val current = lastMutationTransactionByGestureId.remove(id)
-                ?: lastMutationTransaction?.takeIf { it.historyGroup.groupId == id }
-            if (
-                current != null &&
-                current.historyGroup.boundary in setOf(
-                    MutationHistoryBoundary.BEGIN,
-                    MutationHistoryBoundary.CONTINUE,
-                ) &&
-                current.transactionId == latestTransactionId
-            ) {
-                lastMutationTransaction = current.copy(
-                    historyGroup = current.historyGroup.copy(boundary = replacementBoundary),
-                )
+            lastMutationTransactionByGestureId.remove(id)
+            val closed = mutationJournal.closeGesture(id, terminalBoundary)
+            // Closing an older overlapping gesture updates its own journal entry without moving
+            // the global latest-transaction pointer backwards.
+            if (closed != null && lastMutationTransaction?.transactionId == closed.transactionId) {
+                lastMutationTransaction = closed
             }
         }
         if (gestureId == null) {
