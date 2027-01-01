@@ -205,24 +205,23 @@ impl MobileSession {
         let name = gesture.or(own.as_deref());
         // what follows the main clips, as it stood: carried along after the edit
         let tied = crate::linkage::before(state.session.project().active());
-        let result = state.session.apply_within(name, command);
-        if result.is_ok()
-            && let Some(moves) = lanes::pack_main(state.session.project().active())
-        {
-            let _ = state
-                .session
-                .apply_within(name, Command::MoveClips { moves });
-        }
-        if result.is_ok()
-            && let Some(tied) = &tied
-        {
-            let moves = crate::linkage::follow(tied, state.session.project().active());
-            if !moves.is_empty() {
-                let _ = state
+        let result = (|| {
+            let outcome = state.session.apply_within(name, command)?;
+            if let Some(moves) = lanes::pack_main(state.session.project().active()) {
+                state
                     .session
-                    .apply_within(name, Command::MoveClips { moves });
+                    .apply_within(name, Command::MoveClips { moves })?;
             }
-        }
+            if let Some(tied) = &tied {
+                let moves = crate::linkage::follow(tied, state.session.project().active());
+                if !moves.is_empty() {
+                    state
+                        .session
+                        .apply_within(name, Command::MoveClips { moves })?;
+                }
+            }
+            Ok::<_, MobileError>(outcome)
+        })();
         if own.is_some() {
             state.session.end_gesture();
         }
