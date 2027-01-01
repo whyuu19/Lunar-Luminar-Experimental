@@ -218,7 +218,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
             vm.patch(clip.id, JSONObject().put(key, next))
         } else if (layerSelected && clip != null) {
             if (p == null) {
-                vm.edit { delete(listOf(clip.id)) }
+                vm.deleteClips(listOf(clip.id))
                 vm.select(null)
             } else {
                 vm.patch(clip.id, JSONObject().put("name", p.name).put("videoEffects", JSONArray().put(JSONObject().put("id", p.id).put("params", JSONObject()))))
@@ -479,7 +479,7 @@ private fun filterToAll(vm: EditorViewModel, clipId: String, ids: Set<String>) {
         batch.put(JSONObject().put("op", "updateClip").put("clipId", other.id).put("patch", JSONObject().put("videoEffects", next)))
     }
     if (batch.length() > 0) {
-        vm.edit { applyBatch(batch.toString()) }
+        vm.applyTimelineBatch(batch)
         vm.message = "Applied to all"
     }
 }
@@ -820,7 +820,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
             batch.put(JSONObject().put("op", "updateClip").put("clipId", other.id).put("patch", JSONObject().put("videoEffects", next)))
         }
         if (batch.length() > 0) {
-            vm.edit { applyBatch(batch.toString()) }
+            vm.applyTimelineBatch(batch)
             vm.message = "Applied to all"
         }
     }
