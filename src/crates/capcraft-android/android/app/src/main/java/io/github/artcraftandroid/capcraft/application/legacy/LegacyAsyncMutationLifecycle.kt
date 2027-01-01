@@ -49,8 +49,9 @@ internal class LegacyAsyncMutationLifecycle(
         currentProjectSnapshot: () -> ProjectSnapshot?,
         publishResult: (TimelineView) -> Unit,
         currentTimeline: () -> TimelineView?,
+        reservedClaim: LegacyAsyncMutationRegistry.TerminalClaim? = null,
     ) {
-        val claim = registry.claimTerminal(request.transactionId)
+        val claim = reservedClaim ?: registry.claimTerminal(request.transactionId)
         if (claim is LegacyAsyncMutationRegistry.TerminalClaim.Missing) return
 
         val wasActive = claim is LegacyAsyncMutationRegistry.TerminalClaim.Active
