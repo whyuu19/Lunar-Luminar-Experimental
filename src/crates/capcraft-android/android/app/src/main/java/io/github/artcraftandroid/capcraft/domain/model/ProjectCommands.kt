@@ -29,6 +29,12 @@ sealed interface ProjectCommand {
     data class SetProjectProperties(val properties: Map<String, ProjectValue>, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
     /** Atomic timeline batch used by TimelineEditor so multi-clip edits have one history entry. */
     data class ReplaceTrackClips(val trackId: TrackId, val clips: List<TimelineClipSnapshot>, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
+    /** Atomic full-timeline reconciliation from a validated native execution receipt. */
+    data class ReplaceTimelineState(
+        val tracks: List<TimelineTrackSnapshot>,
+        val properties: Map<String, ProjectValue>,
+        override val metadata: ProjectCommandMetadata = ProjectCommandMetadata(),
+    ) : ProjectCommand
     /** Atomic clip transfer; source removal and destination insertion share one revision/history entry. */
     data class TransferClip(val sourceTrackId: TrackId, val destinationTrackId: TrackId, val clip: TimelineClipSnapshot, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
 }
@@ -117,6 +123,15 @@ object ProjectCommandProcessor {
                     project.copy(tracks = tracks)
                 }
                 is ProjectCommand.SetProjectProperties -> project.copy(properties = command.properties)
+                is ProjectCommand.ReplaceTimelineState -> {
+                    require(command.tracks.map { it.id }.distinct().size == command.tracks.size) {
+                        "Timeline cannot contain duplicate track IDs."
+                    }
+                    require(command.tracks.map { it.order }.distinct().size == command.tracks.size) {
+                        "Timeline track order values must be unique."
+                    }
+                    project.copy(tracks = command.tracks, properties = command.properties)
+                }
                 is ProjectCommand.ReplaceTrackClips -> {
                     val track = project.tracks.firstOrNull { it.id == command.trackId }
                         ?: error("Target track does not exist.")
