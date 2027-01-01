@@ -693,12 +693,17 @@ fun VoiceoverPanel(vm: EditorViewModel) {
         val r = recorder ?: return
         recorder = null
         vm.recording = false
-        runCatching { r.stop() }
+        val stopResult = runCatching { r.stop() }
         r.release()
         vm.stop()
         vm.setMuted(false)
         val made = file ?: return
         file = null
+        if (stopResult.isFailure || !made.isFile || made.length() <= 0L) {
+            made.delete()
+            vm.message = "The recording could not be saved."
+            return
+        }
         val chain = JSONArray()
         if (enhance) chain.put(JSONObject().put("id", "concat.enhance-voice").put("params", JSONObject()))
         voice?.let { chain.put(JSONObject().put("id", it.id).put("params", JSONObject())) }
@@ -716,7 +721,12 @@ fun VoiceoverPanel(vm: EditorViewModel) {
             setAudioEncodingBitRate(128_000)
             setOutputFile(out.absolutePath)
         }
-        runCatching { r.prepare(); r.start() }.onFailure { r.release(); vm.message = "The microphone is not available."; return }
+        runCatching { r.prepare(); r.start() }.onFailure {
+            r.release()
+            out.delete()
+            vm.message = "The microphone is not available."
+            return
+        }
         recorder = r
         file = out
         startedAt = vm.playhead
