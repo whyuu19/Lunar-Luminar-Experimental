@@ -248,7 +248,7 @@ private fun ToolItem(tool: Tool, width: androidx.compose.ui.unit.Dp = 60.dp) {
 
 private fun rootTools(vm: EditorViewModel): List<Tool> = listOfNotNull(
     // a collage's layouts first, as its own editor starts with them
-    if (vm.timeline != null && vm.collagePresentation() != null) {
+    if (vm.timeline != null && vm.session?.collage() != null) {
         Tool("collage", "Layout", LucideIcons.LayoutTemplate) { vm.panel = Panel.Collage }
     } else {
         null

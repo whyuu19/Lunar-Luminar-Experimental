@@ -795,7 +795,7 @@ private fun VolumePanel(vm: EditorViewModel) {
                     // every clip with sound brought to this one's loudness, or the adjustment off them all
                     SwitchRow("Loudness adjustment", "Brings the other clips' sound to this clip's loudness.", LOUDNESS in chain) {
                         val want = LOUDNESS !in chain
-                        vm.setClipLoudnessMatch(clip.id, want)
+                        vm.edit { matchLoudness(clip.id, want) }
                     }
                 }
             }
@@ -955,7 +955,10 @@ private fun RatioPanel(vm: EditorViewModel) {
                 Column(
                     Modifier.padding(end = 12.dp, bottom = 14.dp).clickable {
                         // a collage is laid out again in the new frame
-                        vm.setCanvasSize(fw, fh, reapplyCollageLayout = true)
+                        vm.edit {
+                            val view = setCanvas(fw.toUInt(), fh.toUInt())
+                            collage()?.let { layCollage(view, it.ids, it.layout) } ?: view
+                        }
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {

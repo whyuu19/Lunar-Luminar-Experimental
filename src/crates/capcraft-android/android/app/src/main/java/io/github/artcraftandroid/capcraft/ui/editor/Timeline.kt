@@ -49,11 +49,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineClock
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.timelineSeconds1
+import io.github.artcraftandroid.capcraft.core.ClipView
+import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.core.RowView
+import io.github.artcraftandroid.capcraft.engine.clock
+import io.github.artcraftandroid.capcraft.engine.seconds1
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import kotlin.math.abs
@@ -86,21 +86,21 @@ object Track {
 }
 
 /** The kinds of row under the main track, in the order the reference lists them. */
-private val KIND_ORDER = listOf(TimelineLaneKind.OVERLAY, TimelineLaneKind.AUDIO, TimelineLaneKind.TEXT, TimelineLaneKind.EFFECT, TimelineLaneKind.FILTER)
+private val KIND_ORDER = listOf(RowKind.OVERLAY, RowKind.AUDIO, RowKind.TEXT, RowKind.EFFECT, RowKind.FILTER)
 
 /** The rows below the main track, in the order the timeline lists them. */
-fun orderedRows(rows: List<TimelineRowPresentation>): List<TimelineRowPresentation> =
-    rows.filter { it.kind == TimelineLaneKind.MAIN } + KIND_ORDER.flatMap { kind -> rows.filter { it.kind == kind } }
+fun orderedRows(rows: List<RowView>): List<RowView> =
+    rows.filter { it.kind == RowKind.MAIN } + KIND_ORDER.flatMap { kind -> rows.filter { it.kind == kind } }
 
 /**
  * With nothing open, each kind on one row, as the reference's timeline rests: the clips of all its
  * lanes together, the back lane's first so the front's draw over them. The row has no lane of its
  * own (an empty id), so a clip dragged along it keeps its lane.
  */
-private fun mergedRows(rows: List<TimelineRowPresentation>): List<TimelineRowPresentation> =
-    rows.filter { it.kind == TimelineLaneKind.MAIN } + KIND_ORDER.mapNotNull { kind ->
+private fun mergedRows(rows: List<RowView>): List<RowView> =
+    rows.filter { it.kind == RowKind.MAIN } + KIND_ORDER.mapNotNull { kind ->
         val lanes = rows.filter { it.kind == kind }
-        if (lanes.isEmpty()) null else TimelineRowPresentation(
+        if (lanes.isEmpty()) null else RowView(
             trackId = "",
             kind = kind,
             muted = lanes.all { it.muted },
@@ -111,11 +111,11 @@ private fun mergedRows(rows: List<TimelineRowPresentation>): List<TimelineRowPre
     }
 
 /** A folded row's line: the colour its clips are known by. */
-private fun foldColour(kind: TimelineLaneKind): Color = when (kind) {
-    TimelineLaneKind.AUDIO -> Palette.AudioWave
-    TimelineLaneKind.TEXT -> Palette.TextClip
-    TimelineLaneKind.EFFECT -> Palette.EffectClip
-    TimelineLaneKind.FILTER -> Palette.FilterClip
+private fun foldColour(kind: RowKind): Color = when (kind) {
+    RowKind.AUDIO -> Palette.AudioWave
+    RowKind.TEXT -> Palette.TextClip
+    RowKind.EFFECT -> Palette.EffectClip
+    RowKind.FILTER -> Palette.FilterClip
     else -> Color(0xFF8A8A8A)
 }
 
@@ -123,22 +123,22 @@ private fun foldColour(kind: TimelineLaneKind): Color = when (kind) {
  * The kinds of row a dock group works on, the rest folding while it is open; with no group open, a
  * selected clip off the main track keeps its own kind open the same way. Null when nothing folds.
  */
-private fun openKinds(vm: EditorViewModel): Set<TimelineLaneKind>? {
+private fun openKinds(vm: EditorViewModel): Set<RowKind>? {
     // a selected clip off the main track keeps its own row open, whatever group is open; a selected
     // main clip leaves the rows as they were, the group's open or all at rest, as the reference does
-    val row = vm.selectedTimelineLane?.takeIf { vm.selected != null }
-    if (row == TimelineLaneKind.MAIN) return groupKinds(vm)
+    val row = vm.selectedRow?.takeIf { vm.selected != null }
+    if (row == RowKind.MAIN) return groupKinds(vm)
     row?.let { return setOf(it) }
     return groupKinds(vm)
 }
 
-private fun groupKinds(vm: EditorViewModel): Set<TimelineLaneKind>? = when (val level = vm.dock.lastOrNull()) {
+private fun groupKinds(vm: EditorViewModel): Set<RowKind>? = when (val level = vm.dock.lastOrNull()) {
     is DockLevel.Group -> when (level.id) {
-        "audio" -> setOf(TimelineLaneKind.AUDIO)
-        "text", "captions" -> setOf(TimelineLaneKind.TEXT)
-        "effects" -> setOf(TimelineLaneKind.EFFECT)
-        "filters" -> setOf(TimelineLaneKind.FILTER)
-        "overlay" -> setOf(TimelineLaneKind.OVERLAY)
+        "audio" -> setOf(RowKind.AUDIO)
+        "text", "captions" -> setOf(RowKind.TEXT)
+        "effects" -> setOf(RowKind.EFFECT)
+        "filters" -> setOf(RowKind.FILTER)
+        "overlay" -> setOf(RowKind.OVERLAY)
         else -> emptySet()
     }
     else -> null
@@ -155,9 +155,9 @@ private class Layout(
     val playhead: Long,
     val pxPerUs: Float,
     val vScroll: Float,
-    val rows: List<TimelineRowPresentation>,
+    val rows: List<RowView>,
     /** The kinds of row a dock group has open; the others fold to thin lines. Null with no group open. */
-    val open: Set<TimelineLaneKind>? = null,
+    val open: Set<RowKind>? = null,
 ) {
     val rulerH = Track.RULER * dp
     val mainTop = (Track.RULER + Track.RULER_GAP) * dp
@@ -167,8 +167,8 @@ private class Layout(
     val addH = Track.ADD_ROW * dp
 
     /** The hint rows shown until there is sound, and until there are titles; none in a group. */
-    val showAddAudio = open == null && rows.firstOrNull()?.clips?.isNotEmpty() == true && rows.none { it.kind == TimelineLaneKind.AUDIO }
-    val showAddText = open == null && rows.firstOrNull()?.clips?.isNotEmpty() == true && rows.none { it.kind == TimelineLaneKind.TEXT }
+    val showAddAudio = open == null && rows.firstOrNull()?.clips?.isNotEmpty() == true && rows.none { it.kind == RowKind.AUDIO }
+    val showAddText = open == null && rows.firstOrNull()?.clips?.isNotEmpty() == true && rows.none { it.kind == RowKind.TEXT }
 
     /** A folded row's line. */
     val foldH = 1f * dp
@@ -177,7 +177,7 @@ private class Layout(
     fun folded(index: Int): Boolean = open != null && index > 0 && rows.getOrNull(index)?.kind?.let { it !in open } == true
 
     /** A folded row that sits as a line over the main track: every kind but sound, as the reference stacks them. */
-    private fun foldedAbove(index: Int): Boolean = folded(index) && rows.getOrNull(index)?.kind != TimelineLaneKind.AUDIO
+    private fun foldedAbove(index: Int): Boolean = folded(index) && rows.getOrNull(index)?.kind != RowKind.AUDIO
 
     /** Each row's top before scrolling, and past the last the top of what follows the rows. */
     private val tops = FloatArray(maxOf(rows.size + 1, 2)).also { t ->
@@ -228,7 +228,7 @@ private class Layout(
     val maxScroll: Float
         get() = max(0f, hintTop(adds) + vScroll + 24 * dp - height)
 
-    fun clipRect(rowIndex: Int, clip: TimelineClipPresentation): Rect {
+    fun clipRect(rowIndex: Int, clip: ClipView): Rect {
         val top = rowTop(rowIndex)
         val left = x(clip.startUs)
         val right = x(clip.startUs + clip.durationUs)
@@ -236,7 +236,7 @@ private class Layout(
     }
 
     /** The clip at a point, with its row index: the one drawn on top where clips of a row overlap. */
-    fun hit(at: Offset): Pair<Int, TimelineClipPresentation>? {
+    fun hit(at: Offset): Pair<Int, ClipView>? {
         rows.forEachIndexed { i, row ->
             if (folded(i)) return@forEachIndexed
             row.clips.lastOrNull { c -> clipRect(i, c).contains(at) }?.let { return i to it }
@@ -270,7 +270,7 @@ private class Layout(
      * The transition buttons at the main track's cuts: the clip after each cut. A selected clip's
      * handles cover the cuts at its ends, so those have none.
      */
-    fun transitionButtons(selected: String?): List<Pair<Rect, TimelineClipPresentation>> {
+    fun transitionButtons(selected: String?): List<Pair<Rect, ClipView>> {
         val main = rows.firstOrNull() ?: return emptyList()
         val s = 20 * dp
         val cy = mainTop - vScroll + mainH / 2
@@ -340,7 +340,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier) {
     val hintEffect = rememberVectorPainter(LucideIcons.Star)
     val hintFilter = rememberVectorPainter(LucideIcons.Blend)
 
-    val timeline = vm.timelinePresentation
+    val timeline = vm.timeline
     // with nothing open, one row per kind; a group or a selection opens its kind's lanes
     val resting = openKinds(vm) == null
     val rows = remember(timeline, resting) {
@@ -392,7 +392,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier) {
                         /** The trimmed edge drawn [trimDelta] from where it was, or on what it snaps to within [threshold]. */
                         fun showTrim(threshold: Long) {
                             val (id, head) = handle!!
-                            val clip = vm.timelineClip(id)
+                            val clip = vm.clip(id)
                             if (clip != null) trimDelta = trimDelta.coerceIn(trimRange(clip, head))
                             var shown = trimDelta
                             if (clip != null) {
@@ -425,7 +425,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 vm.select(under.second.id)
                                 // selected, its kind opens with its lanes apart: the drag goes on from its own lane's row
-                                val opened = vm.timelinePresentation?.rows?.let(::orderedRows).orEmpty()
+                                val opened = vm.timeline?.rows?.let(::orderedRows).orEmpty()
                                 val lane = opened.indexOfFirst { r -> r.clips.any { it.id == under.second.id } }
                                 drag = Drag(under.second.id, if (lane >= 0) lane else under.first, 0f, 0f)
                             } else if (abs(moved.x) > touchSlop || abs(moved.y) > touchSlop) {
@@ -447,7 +447,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier) {
                                 val stepPx = (4 + 12 * depth.coerceIn(0f, 1f)) * dp * (if (fingerX < edgeZone) -1 else 1)
                                 // no further than the edge may go: at its limit the timeline stops too
                                 val (id, head) = handle!!
-                                val step = vm.timelineClip(id)?.let { clip ->
+                                val step = vm.clip(id)?.let { clip ->
                                     (trimDelta + (stepPx / pxPerUs).toLong()).coerceIn(trimRange(clip, head)) - trimDelta
                                 } ?: 0L
                                 if (step != 0L) {
@@ -501,7 +501,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier) {
                                     if (d != null) {
                                         val raw = d.dx + delta.x
                                         var shownDx = raw
-                                        val clip = vm.timelineClip(d.clipId)
+                                        val clip = vm.clip(d.clipId)
                                         if (clip != null && d.row != 0) {
                                             val start = clip.startUs + (raw / pxPerUs).toLong()
                                             val end = start + clip.durationUs
@@ -555,8 +555,8 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier) {
             drawRect(Palette.Timeline)
             drawRuler(layout, measurer)
             // the time, at the left of the ruler band
-            val now = measurer.measure(timelineClock(vm.playhead), TextStyle(color = Palette.Text, fontSize = 12.sp))
-            val total = measurer.measure(" / " + timelineClock(vm.timelinePresentation?.durationUs ?: 0), TextStyle(color = Palette.TextSecondary, fontSize = 12.sp))
+            val now = measurer.measure(clock(vm.playhead), TextStyle(color = Palette.Text, fontSize = 12.sp))
+            val total = measurer.measure(" / " + clock(vm.timeline?.durationUs ?: 0), TextStyle(color = Palette.TextSecondary, fontSize = 12.sp))
             val ty = (layout.rulerH - now.size.height) / 2f + 2 * dp
             drawRect(Palette.Timeline, Offset.Zero, Size(16 * dp + now.size.width + total.size.width + 8 * dp, layout.rulerH + 4 * dp))
             drawText(now, topLeft = Offset(16 * dp, ty))
@@ -565,7 +565,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier) {
                 // at rest, a band behind each row of sound, titles and effects, from the start on
                 if (layout.open == null) {
                     rows.forEachIndexed { index, row ->
-                        if (index == 0 || row.kind == TimelineLaneKind.OVERLAY) return@forEachIndexed
+                        if (index == 0 || row.kind == RowKind.OVERLAY) return@forEachIndexed
                         val top = layout.rowTop(index)
                         drawRect(Palette.HintRow, Offset(layout.x(0), top), Size(size.width - layout.x(0), layout.rowHeight(index)))
                     }
@@ -625,11 +625,11 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier) {
                 // the first row of each kind keeps its kind's tile at the left
                 layout.rows.forEachIndexed { i, row ->
                     val icon = when (row.kind) {
-                        TimelineLaneKind.AUDIO -> hintNote
-                        TimelineLaneKind.TEXT -> hintText
-                        TimelineLaneKind.OVERLAY -> hintOverlay
-                        TimelineLaneKind.EFFECT -> hintEffect
-                        TimelineLaneKind.FILTER -> hintFilter
+                        RowKind.AUDIO -> hintNote
+                        RowKind.TEXT -> hintText
+                        RowKind.OVERLAY -> hintOverlay
+                        RowKind.EFFECT -> hintEffect
+                        RowKind.FILTER -> hintFilter
                         else -> null
                     }
                     if (i == 0 || icon == null || layout.folded(i) || layout.rows.indexOfFirst { it.kind == row.kind } != i) return@forEachIndexed
@@ -683,7 +683,7 @@ private data class Drag(val clipId: String, val row: Int, val dx: Float, val dy:
  * second short of it), and for a file's clip never past the file's ends; a still or a title stretches
  * as far as it is drawn.
  */
-private fun trimRange(clip: TimelineClipPresentation, head: Boolean): LongRange {
+private fun trimRange(clip: ClipView, head: Boolean): LongRange {
     val file = clip.kind == "video" || clip.kind == "audio"
     val speed = clip.speed.takeIf { it > 0 } ?: 1.0
     val least = 100_000L
@@ -701,7 +701,7 @@ private fun trimRange(clip: TimelineClipPresentation, head: Boolean): LongRange 
 }
 
 /** Times a moving edge snaps to: the playhead and every other clip's ends. */
-private fun snapTargets(rows: List<TimelineRowPresentation>, except: String, playhead: Long): List<Long> =
+private fun snapTargets(rows: List<RowView>, except: String, playhead: Long): List<Long> =
     listOf(playhead) + rows.flatMap { r -> r.clips.filter { it.id != except }.flatMap { listOf(it.startUs, it.startUs + it.durationUs) } }
 
 /** The target nearest [time] within [threshold], or null. */
@@ -709,7 +709,7 @@ private fun snapTarget(time: Long, targets: List<Long>, threshold: Long): Long? 
     targets.minByOrNull { abs(it - time) }?.takeIf { abs(it - time) <= threshold }
 
 /** Where a main-track clip dragged to [centerX] lands: the cut before the clip whose middle is past it. */
-private fun mainDropX(layout: Layout, row: TimelineRowPresentation, moving: TimelineClipPresentation, centerX: Float): Float {
+private fun mainDropX(layout: Layout, row: RowView, moving: ClipView, centerX: Float): Float {
     val others = row.clips.filter { it.id != moving.id }
     var t = 0L
     for (c in others) {
@@ -721,7 +721,7 @@ private fun mainDropX(layout: Layout, row: TimelineRowPresentation, moving: Time
 }
 
 /** Lets go of a dragged clip: main-track clips change place in the order; others move in time and between rows of their kind. */
-private fun dropClip(vm: EditorViewModel, rows: List<TimelineRowPresentation>, d: Drag, pxPerUs: Float, dp: Float) {
+private fun dropClip(vm: EditorViewModel, rows: List<RowView>, d: Drag, pxPerUs: Float, dp: Float) {
     val row = rows.getOrNull(d.row) ?: return
     val clip = row.clips.firstOrNull { it.id == d.clipId } ?: return
     if (d.row == 0) {
@@ -865,7 +865,7 @@ private fun DrawScope.drawLeadingTiles(
     }
 }
 
-private fun coverPicture(clip: TimelineClipPresentation, height: Int): Bitmap? = when (clip.kind) {
+private fun coverPicture(clip: ClipView, height: Int): Bitmap? = when (clip.kind) {
     "video" -> Thumbs.still(clip.path, clip.sourceStartUs, height)
     "image" -> Thumbs.still(clip.path, 0, height)
     else -> null
@@ -907,8 +907,8 @@ private fun DrawScope.drawCropped(b: Bitmap, r: Rect) {
 
 private fun DrawScope.drawClip(
     vm: EditorViewModel,
-    kind: TimelineLaneKind,
-    clip: TimelineClipPresentation,
+    kind: RowKind,
+    clip: ClipView,
     r: Rect,
     layout: Layout,
     measurer: androidx.compose.ui.text.TextMeasurer,
@@ -922,7 +922,7 @@ private fun DrawScope.drawClip(
     val inner = Rect(r.left + 1 * dp, r.top, r.right - 1 * dp, r.bottom)
     val radius = 4 * dp
     when (clip.kind) {
-        "video", "image" -> if (kind == TimelineLaneKind.TEXT) {
+        "video", "image" -> if (kind == RowKind.TEXT) {
             // a sticker: gold, its picture small at the head, as the reference shows one
             drawRoundRect(Palette.StickerClip, inner.topLeft, inner.size, CornerRadius(radius))
             clipRectRounded(inner, radius) {
@@ -953,7 +953,7 @@ private fun DrawScope.drawClip(
                 }
             }
             // beat marks along the bottom
-            vm.timelineBeatTimes(clip).forEach { t -> drawCircle(Palette.Beat, 2.5f * dp, Offset(layout.x(t), inner.bottom - 5 * dp)) }
+            vm.beatTimes(clip).forEach { t -> drawCircle(Palette.Beat, 2.5f * dp, Offset(layout.x(t), inner.bottom - 5 * dp)) }
         }
         "text", "shape" -> {
             drawRoundRect(if (clip.id in vm.captions) Palette.CaptionClip else Palette.TextClip, inner.topLeft, inner.size, CornerRadius(radius))
@@ -961,7 +961,7 @@ private fun DrawScope.drawClip(
             clipRectRounded(inner, radius) { drawLabel(clip.text.ifBlank { clip.name }.replace('\n', ' '), if (clip.kind == "text") null else textIcon, inner, measurer, dp) }
         }
         else -> {
-            val filter = kind == TimelineLaneKind.FILTER
+            val filter = kind == RowKind.FILTER
             val fill = if (filter) Palette.FilterClip else Palette.EffectClip
             drawRoundRect(fill, inner.topLeft, inner.size, CornerRadius(radius))
             // what an effect treats, then its name, each on a chip, as the reference labels them
@@ -969,7 +969,7 @@ private fun DrawScope.drawClip(
                 var x = max(inner.left, 0f) + 6 * dp
                 // what it treats shows once its kind is open, as the reference keeps the resting row to names
                 if (!filter && layout.open != null) {
-                    val all = vm.timelineRowOf(clip.id)?.allVideos == true
+                    val all = vm.rowOf(clip.id)?.allVideos == true
                     x = drawChip(if (all) "All videos" else "Main video", x, inner, Color(0xD9FFFFFF), fill, measurer, dp)
                 }
                 drawChip(clip.name, x, inner, Color(0x24000000), Color(0xE6FFFFFF), measurer, dp)
@@ -994,8 +994,8 @@ private fun DrawScope.drawClip(
         drawLine(Color.Black, Offset(r.left - h / 2, r.top + r.height * 0.32f), Offset(r.left - h / 2, r.bottom - r.height * 0.32f), 2 * dp)
         drawLine(Color.Black, Offset(r.right + h / 2, r.top + r.height * 0.32f), Offset(r.right + h / 2, r.bottom - r.height * 0.32f), 2 * dp)
         // a main-track clip shows its length; the thinner rows keep their label clear
-        if (kind == TimelineLaneKind.MAIN) {
-            val label = measurer.measure(timelineSeconds1(clip.durationUs), TextStyle(color = Color.White, fontSize = 9.sp))
+        if (kind == RowKind.MAIN) {
+            val label = measurer.measure(seconds1(clip.durationUs), TextStyle(color = Color.White, fontSize = 9.sp))
             drawRoundRect(Color(0xAA000000), Offset(r.left + 4 * dp, r.top + 3 * dp), Size(label.size.width + 8f * dp, label.size.height + 2f * dp), CornerRadius(3 * dp))
             drawText(label, topLeft = Offset(r.left + 8 * dp, r.top + 4 * dp))
         }
@@ -1063,7 +1063,7 @@ private fun DrawScope.drawLabel(
 }
 
 /** A clip's pictures: square tiles from a filmstrip of its stretch of the file. */
-private fun DrawScope.drawFrames(clip: TimelineClipPresentation, r: Rect, layout: Layout) {
+private fun DrawScope.drawFrames(clip: ClipView, r: Rect, layout: Layout) {
     val tile = r.height
     if (r.width <= 0f) return
     if (clip.kind == "image") {
@@ -1105,7 +1105,7 @@ private fun DrawScope.drawFrames(clip: TimelineClipPresentation, r: Rect, layout
     }
 }
 
-private fun DrawScope.drawWave(vm: EditorViewModel, clip: TimelineClipPresentation, r: Rect, layout: Layout) {
+private fun DrawScope.drawWave(vm: EditorViewModel, clip: ClipView, r: Rect, layout: Layout) {
     val dp = layout.dp
     val bucketPx = 3 * dp
     val buckets = (r.width / bucketPx).roundToInt().coerceIn(8, 2048)

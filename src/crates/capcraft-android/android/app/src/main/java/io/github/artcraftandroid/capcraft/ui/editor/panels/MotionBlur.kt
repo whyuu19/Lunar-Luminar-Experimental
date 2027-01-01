@@ -62,7 +62,7 @@ fun MotionBlurPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     val saved: JSONObject? = remember(clip.json) {
-        runCatching { vm.readTimelineExtra(BLURRED)?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.optJSONObject(clip.path) }.getOrNull()
+        runCatching { vm.session?.extra(BLURRED)?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.optJSONObject(clip.path) }.getOrNull()
     }
     var blur by remember(clip.id) { mutableFloatStateOf(saved?.optDouble("blur", 0.0)?.toFloat() ?: 0f) }
     var blend by remember(clip.id) { mutableFloatStateOf(saved?.optDouble("blend", 0.0)?.toFloat() ?: 0f) }

@@ -70,20 +70,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-
-
-
-
-
-
-
-
-
-
-
-import io.github.artcraftandroid.capcraft.LunarLuminarApplication
-import io.github.artcraftandroid.capcraft.application.projects.ProjectSummaryPresentation
+import io.github.artcraftandroid.capcraft.core.ProjectSummary
+import io.github.artcraftandroid.capcraft.core.createProject
+import io.github.artcraftandroid.capcraft.core.deleteProject
+import io.github.artcraftandroid.capcraft.core.listTrash
+import io.github.artcraftandroid.capcraft.core.restoreProject
+import io.github.artcraftandroid.capcraft.core.trashProject
+import io.github.artcraftandroid.capcraft.core.duplicateProject
+import io.github.artcraftandroid.capcraft.core.listProjects
+import io.github.artcraftandroid.capcraft.core.renameProject
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.engine.clock
+import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.MaterialIcons
@@ -93,7 +91,6 @@ import io.github.artcraftandroid.capcraft.ui.common.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -173,7 +170,7 @@ private fun ink(size: Float, weight: FontWeight = FontWeight.Normal, color: Colo
     TextStyle(color = color, fontSize = size.sp, fontWeight = weight)
 
 /** A new project's title: the date and a count for the day, as phone editors name new drafts ("1016-02"). */
-private fun newProjectName(existing: List<ProjectSummaryPresentation>): String {
+private fun newProjectName(existing: List<ProjectSummary>): String {
     val day = SimpleDateFormat("MMdd", Locale.US).format(Date())
     val used = existing.mapNotNull { Regex("^$day-(\\d+)$").find(it.name)?.groupValues?.get(1)?.toIntOrNull() }
     return "%s-%02d".format(Locale.US, day, (used.maxOrNull() ?: 0) + 1)
@@ -221,17 +218,14 @@ fun HomeScreen(
     open: (path: String, incoming: List<Uri>, then: String?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val application = LocalContext.current.applicationContext as LunarLuminarApplication
-    val projectLibrary = remember(application) { application.projectLibrary }
-    var projects by remember { mutableStateOf<List<ProjectSummaryPresentation>?>(null) }
+    var projects by remember { mutableStateOf<List<ProjectSummary>?>(null) }
     var refresh by remember { mutableStateOf(0) }
-    var menuFor by remember { mutableStateOf<ProjectSummaryPresentation?>(null) }
-    var renaming by remember { mutableStateOf<ProjectSummaryPresentation?>(null) }
-    var deleting by remember { mutableStateOf<ProjectSummaryPresentation?>(null) }
+    var menuFor by remember { mutableStateOf<ProjectSummary?>(null) }
+    var renaming by remember { mutableStateOf<ProjectSummary?>(null) }
+    var deleting by remember { mutableStateOf<ProjectSummary?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var licences by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
-    var diagnostics by remember { mutableStateOf(false) }
     /** 0 Edit, 1 Projects, 2 Me. */
     var tab by remember { mutableIntStateOf(0) }
     var searching by remember { mutableStateOf(false) }
@@ -239,10 +233,10 @@ fun HomeScreen(
     var managing by remember { mutableStateOf<Set<String>?>(null) }
     var deletingMany by remember { mutableStateOf(false) }
     /** The trash: projects deleted in the last thirty days. */
-    var trash by remember { mutableStateOf<List<ProjectSummaryPresentation>?>(null) }
+    var trash by remember { mutableStateOf<List<ProjectSummary>?>(null) }
     var showingTrash by remember { mutableStateOf(false) }
-    var trashMenu by remember { mutableStateOf<ProjectSummaryPresentation?>(null) }
-    var purging by remember { mutableStateOf<ProjectSummaryPresentation?>(null) }
+    var trashMenu by remember { mutableStateOf<ProjectSummary?>(null) }
+    var purging by remember { mutableStateOf<ProjectSummary?>(null) }
 
     // the Projects tab, however it is reached, takes the mark of the project just edited off
     LaunchedEffect(tab) { if (tab == 1) JustEdited.path = null }
@@ -254,8 +248,8 @@ fun HomeScreen(
     }
 
     LaunchedEffect(refresh) {
-        projects = runCatching { projectLibrary.listProjects() }.getOrDefault(emptyList())
-        trash = runCatching { projectLibrary.listTrash() }.getOrDefault(emptyList())
+        projects = withContext(Threads.commands) { runCatching { listProjects() }.getOrDefault(emptyList()) }
+        trash = withContext(Threads.commands) { runCatching { listTrash() }.getOrDefault(emptyList()) }
     }
 
     // Light bars over the light pages, light icons over the picture at the top of Edit and over the
@@ -291,10 +285,12 @@ fun HomeScreen(
         if (uris.isEmpty()) return
         scope.launch {
             runCatching {
-                val existing = projects ?: runCatching { projectLibrary.listProjects() }.getOrDefault(emptyList())
-                projectLibrary.createProject(newProjectName(existing), 1080, 1920, 30)
+                withContext(Threads.commands) {
+                    val existing = projects ?: runCatching { listProjects() }.getOrDefault(emptyList())
+                    createProject(newProjectName(existing), 1080u, 1920u, 30u)
+                }
             }.onSuccess { edit(it.path, uris, then) }
-                .onFailure { message = safeUserMessage(it) }
+                .onFailure { message = it.userMessage }
         }
     }
 
@@ -400,7 +396,7 @@ fun HomeScreen(
                         onShowTrash = { showingTrash = it; managing = null },
                         onTrashMenu = { trashMenu = it },
                     )
-                    else -> MeTab(onDiagnostics = { diagnostics = true }, onLicences = { licences = true }, onAbout = { about = true }, onCleared = { message = it })
+                    else -> MeTab(onLicences = { licences = true }, onAbout = { about = true }, onCleared = { message = it })
                 }
             }
             val picked = managing
@@ -449,7 +445,7 @@ fun HomeScreen(
                 deletingMany = false
                 managing = null
                 scope.launch {
-                    projectLibrary.moveManyToTrash(picked)
+                    withContext(Threads.commands) { picked.forEach { runCatching { trashProject(it) } } }
                     message = "Moved to the Trash"
                     refresh++
                 }
@@ -463,8 +459,8 @@ fun HomeScreen(
                 onDuplicate = {
                     menuFor = null
                     scope.launch {
-                        runCatching { projectLibrary.duplicate(p.path, p.name) }
-                            .onFailure { message = safeUserMessage(it) }
+                        runCatching { withContext(Threads.commands) { duplicateProject(p.path, p.name) } }
+                            .onFailure { message = it.userMessage }
                         refresh++
                     }
                 },
@@ -475,8 +471,8 @@ fun HomeScreen(
             RenameSheet(p.name, onDismiss = { renaming = null }) { name ->
                 renaming = null
                 scope.launch {
-                    runCatching { projectLibrary.rename(p.path, name) }
-                        .onFailure { message = safeUserMessage(it) }
+                    runCatching { withContext(Threads.commands) { renameProject(p.path, name) } }
+                        .onFailure { message = it.userMessage }
                     refresh++
                 }
             }
@@ -489,9 +485,9 @@ fun HomeScreen(
             ) {
                 deleting = null
                 scope.launch {
-                    runCatching { projectLibrary.moveToTrash(p.path) }
+                    runCatching { withContext(Threads.commands) { trashProject(p.path) } }
                         .onSuccess { message = "Moved to the Trash" }
-                        .onFailure { message = safeUserMessage(it) }
+                        .onFailure { message = it.userMessage }
                     refresh++
                 }
             }
@@ -503,9 +499,9 @@ fun HomeScreen(
                 onRestore = {
                     trashMenu = null
                     scope.launch {
-                        runCatching { projectLibrary.restore(p.path) }
+                        runCatching { withContext(Threads.commands) { restoreProject(p.path) } }
                             .onSuccess { message = "Restored" }
-                            .onFailure { message = safeUserMessage(it) }
+                            .onFailure { message = it.userMessage }
                         refresh++
                     }
                 },
@@ -520,15 +516,14 @@ fun HomeScreen(
             ) {
                 purging = null
                 scope.launch {
-                    runCatching { projectLibrary.delete(p.path) }
-                        .onFailure { message = safeUserMessage(it) }
+                    runCatching { withContext(Threads.commands) { deleteProject(p.path) } }
+                        .onFailure { message = it.userMessage }
                     refresh++
                 }
             }
         }
         if (about) AboutScreen(onBack = { about = false })
         if (licences) LicencesScreen(onBack = { licences = false })
-        if (diagnostics) PerformanceDiagnosticsScreen(onBack = { diagnostics = false })
         Toast(message) { message = null }
     }
 }
@@ -537,11 +532,11 @@ fun HomeScreen(
 
 @Composable
 private fun EditTab(
-    projects: List<ProjectSummaryPresentation>,
+    projects: List<ProjectSummary>,
     onNewVideo: () -> Unit,
     onCaptions: () -> Unit,
     onShortcut: (Shortcut) -> Unit,
-    onOpen: (ProjectSummaryPresentation) -> Unit,
+    onOpen: (ProjectSummary) -> Unit,
     onAllProjects: () -> Unit,
     onSearch: () -> Unit,
 ) {
@@ -714,7 +709,7 @@ private fun CreateCard(label: String, modifier: Modifier, onClick: () -> Unit, g
 
 /** A recent project in the strip: its cover, its name over the bottom. */
 @Composable
-private fun StripTile(p: ProjectSummaryPresentation, onClick: () -> Unit) {
+private fun StripTile(p: ProjectSummary, onClick: () -> Unit) {
     val cover = rememberCover(p)
     Box(Modifier.size(70.dp).clip(RoundedCornerShape(6.dp)).background(Home.Tile).clickable(onClick = onClick)) {
         cover?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
@@ -728,10 +723,10 @@ private fun StripTile(p: ProjectSummaryPresentation, onClick: () -> Unit) {
 }
 
 @Composable
-private fun rememberCover(p: ProjectSummaryPresentation): android.graphics.Bitmap? {
+private fun rememberCover(p: ProjectSummary): android.graphics.Bitmap? {
     val cover by produceState<android.graphics.Bitmap?>(null, p.cover, p.modifiedMs) {
         value = p.cover?.let { path ->
-            withContext(Dispatchers.IO) {
+            withContext(Threads.thumbnails) {
                 runCatching { BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = 2 }) }.getOrNull()
             }
         }
@@ -743,18 +738,18 @@ private fun rememberCover(p: ProjectSummaryPresentation): android.graphics.Bitma
 
 @Composable
 private fun ProjectsTab(
-    projects: List<ProjectSummaryPresentation>?,
+    projects: List<ProjectSummary>?,
     searching: Boolean,
     onSearching: (Boolean) -> Unit,
     managing: Set<String>?,
     onManaging: (Set<String>?) -> Unit,
-    onOpen: (ProjectSummaryPresentation) -> Unit,
-    onMenu: (ProjectSummaryPresentation) -> Unit,
+    onOpen: (ProjectSummary) -> Unit,
+    onMenu: (ProjectSummary) -> Unit,
     onCreate: () -> Unit,
-    trash: List<ProjectSummaryPresentation>?,
+    trash: List<ProjectSummary>?,
     showingTrash: Boolean,
     onShowTrash: (Boolean) -> Unit,
-    onTrashMenu: (ProjectSummaryPresentation) -> Unit,
+    onTrashMenu: (ProjectSummary) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     // All, Video and Photo, as the reference's chips sort its projects
@@ -902,10 +897,10 @@ private fun ProjectsTab(
 }
 
 /** Whether [p] was made as a photo (Edit photo, Smart lighting, a collage of photos). */
-private fun isPhoto(p: ProjectSummaryPresentation) = java.io.File(p.path, io.github.artcraftandroid.capcraft.ui.editor.PHOTO_MARK).exists()
+private fun isPhoto(p: ProjectSummary) = java.io.File(p.path, io.github.artcraftandroid.capcraft.ui.editor.PHOTO_MARK).exists()
 
 @Composable
-private fun ProjectRow(p: ProjectSummaryPresentation, ticked: Boolean?, onOpen: () -> Unit, onMenu: () -> Unit) {
+private fun ProjectRow(p: ProjectSummary, ticked: Boolean?, onOpen: () -> Unit, onMenu: () -> Unit) {
     val cover = rememberCover(p)
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -932,7 +927,7 @@ private fun ProjectRow(p: ProjectSummaryPresentation, ticked: Boolean?, onOpen: 
                 Text(size(p.sizeBytes), style = ink(13f, color = Home.Muted))
                 if (!photo) {
                     Box(Modifier.padding(horizontal = 6.dp).size(1.dp, 10.dp).background(Home.Ring))
-                    Text(homeClock(p.durationUs), style = ink(13f, color = Home.Muted))
+                    Text(clock(p.durationUs), style = ink(13f, color = Home.Muted))
                 }
             }
         }
@@ -994,7 +989,7 @@ private object JustEdited {
  * reference's bar does.
  */
 @Composable
-private fun BottomBar(tab: Int, latest: ProjectSummaryPresentation?, onTab: (Int) -> Unit) {
+private fun BottomBar(tab: Int, latest: ProjectSummary?, onTab: (Int) -> Unit) {
     val cover = latest?.let { rememberCover(it) }
     Column(Modifier.fillMaxWidth().background(Home.Background).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Home.Hairline))
@@ -1033,22 +1028,21 @@ private fun BottomBar(tab: Int, latest: ProjectSummaryPresentation?, onTab: (Int
 
 /** The app's settings: one tall row a setting, its value or a chevron at the right. */
 @Composable
-private fun MeTab(onDiagnostics: () -> Unit, onLicences: () -> Unit, onAbout: () -> Unit, onCleared: (String) -> Unit) {
+private fun MeTab(onLicences: () -> Unit, onAbout: () -> Unit, onCleared: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val version = remember { appVersion(context) }
     var cache by remember { mutableStateOf<Long?>(null) }
     var clearing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { cache = withContext(Dispatchers.IO) { cacheSize(context) } }
+    LaunchedEffect(Unit) { cache = withContext(Threads.commands) { cacheSize(context) } }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Settings", style = ink(22f, FontWeight.Bold))
         }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             SettingRow("Clear cache", cache?.let(::size) ?: "") { clearing = true }
-            SettingRow("Performance diagnostics", null, onDiagnostics)
             SettingRow("Licences", null, onLicences)
-            SettingRow("About Lunar Luminar", null, onAbout)
+            SettingRow("About CapCraft", null, onAbout)
             SettingRow("Version", version, null)
         }
     }
@@ -1060,8 +1054,8 @@ private fun MeTab(onDiagnostics: () -> Unit, onLicences: () -> Unit, onAbout: ()
         ) {
             clearing = false
             scope.launch {
-                val freed = withContext(Dispatchers.IO) { clearCaches(context) }
-                cache = withContext(Dispatchers.IO) { cacheSize(context) }
+                val freed = withContext(Threads.commands) { clearCaches(context) }
+                cache = withContext(Threads.commands) { cacheSize(context) }
                 onCleared("Cleared ${size(freed)}")
             }
         }
@@ -1100,17 +1094,17 @@ private fun Page(title: String, onBack: () -> Unit, content: @Composable () -> U
 }
 
 /** Where the app's source lives. */
-private const val SOURCE_URL = "https://github.com/whyuu19/Lunar-Luminar"
+private const val SOURCE_URL = "https://github.com/artcraft-android/capcraft-android"
 
-/** What Lunar Luminar is, who made the engine under it, and that it is nobody else's app. */
+/** What CapCraft is, who made the engine under it, and that it is nobody else's app. */
 @Composable
 private fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val version = remember { appVersion(context) }
-    Page("About Lunar Luminar", onBack) {
+    Page("About CapCraft", onBack) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(24.dp))
-            Text("Lunar Luminar", style = ink(26f, FontWeight.Bold))
+            Text("CapCraft", style = ink(26f, FontWeight.Bold))
             Spacer(Modifier.height(6.dp))
             Text("Version $version", style = ink(13f, color = Home.Muted))
             Spacer(Modifier.height(28.dp))
@@ -1168,7 +1162,7 @@ private fun clearCaches(context: android.content.Context): Long {
 private fun LicencesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val files = listOf(
-        "NOTICE.md" to "Lunar Luminar",
+        "NOTICE.md" to "CapCraft",
         "LICENSE.txt" to "GNU Affero General Public License",
         "THIRD_PARTY_NOTICES.md" to "Engine third-party notices",
         "LICENSE-lucide.txt" to "Lucide icons",
@@ -1230,7 +1224,7 @@ private fun ago(ms: Long): String {
 
 /** A trashed project's menu: put it back, or delete it for good. */
 @Composable
-private fun TrashSheet(p: ProjectSummaryPresentation, onDismiss: () -> Unit, onRestore: () -> Unit, onDelete: () -> Unit) {
+private fun TrashSheet(p: ProjectSummary, onDismiss: () -> Unit, onRestore: () -> Unit, onDelete: () -> Unit) {
     val cover = rememberCover(p)
     Scrim(onDismiss, Alignment.BottomCenter) {
         Column(
@@ -1258,7 +1252,7 @@ private fun TrashSheet(p: ProjectSummaryPresentation, onDismiss: () -> Unit, onR
 
 /** A project's menu: its cover and name at the top, then one row an action. */
 @Composable
-private fun ProjectSheet(p: ProjectSummaryPresentation, onDismiss: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit) {
+private fun ProjectSheet(p: ProjectSummary, onDismiss: () -> Unit, onRename: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit) {
     val cover = rememberCover(p)
     Scrim(onDismiss, Alignment.BottomCenter) {
         Column(

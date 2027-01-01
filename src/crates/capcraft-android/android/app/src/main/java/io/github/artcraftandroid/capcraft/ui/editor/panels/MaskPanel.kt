@@ -53,7 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
+import io.github.artcraftandroid.capcraft.core.ClipBox
+import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -95,7 +96,7 @@ private val SHAPES = listOf(
 
 /** Where the selected clip's picture sits, kept by the surface for the panel's defaults. */
 private object MaskView {
-    var box by mutableStateOf<PreviewOverlayBoxPresentation?>(null)
+    var box by mutableStateOf<ClipBox?>(null)
 }
 
 /** The mask's parameters on [clipId], or null when it has none. */
@@ -503,7 +504,7 @@ fun TickRuler(
 // ── On the picture ──
 
 /** The mask placed on the preview: from the shape's own space, in screen pixels around its centre, to the screen and back. */
-private class MaskPlace(box: PreviewOverlayBoxPresentation, w: Float, h: Float, val p: JSONObject) {
+private class MaskPlace(box: ClipBox, w: Float, h: Float, val p: JSONObject) {
     val bw = (box.width * w).toFloat()
     val bh = (box.height * h).toFloat()
     val centre = Offset((box.cx * w).toFloat(), (box.cy * h).toFloat())
@@ -567,16 +568,17 @@ private fun normalise(d: Double): Double {
 @Composable
 fun MaskSurface(vm: EditorViewModel, modifier: Modifier) {
     val clip = vm.selectedClip ?: return
+    val session = vm.session
     val revision = vm.timeline?.revision ?: 0L
     val playhead = vm.playhead
     val playing = vm.playing
-    val box by produceState<PreviewOverlayBoxPresentation?>(null, vm.hasSession, revision, playhead, playing, clip.id) {
-        if (!vm.hasSession || playing) {
+    val box by produceState<ClipBox?>(null, session, revision, playhead, playing, clip.id) {
+        val s = session
+        if (s == null || playing) {
             value = null
             return@produceState
         }
-        value = runCatching { vm.previewOverlayBoxes() }.getOrDefault(emptyList())
-            .firstOrNull { it.clipId == clip.id }
+        value = withContext(Threads.commands) { runCatching { s.clipBoxes(playhead) }.getOrDefault(emptyList()) }.firstOrNull { it.clipId == clip.id }
     }
     SideEffect { box?.let { MaskView.box = it } }
     val saved = remember(clip.json) { maskParams(vm, clip.id) }

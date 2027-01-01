@@ -50,7 +50,7 @@ fun IsolateVoicePanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     val on = remember(clip.json, vm.timeline?.revision) {
-        runCatching { vm.readTimelineExtra(ISOLATED)?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path) }.getOrNull() == true
+        runCatching { vm.session?.extra(ISOLATED)?.takeIf { it.isNotBlank() }?.let(::JSONObject)?.has(clip.path) }.getOrNull() == true
     }
     var job by remember { mutableStateOf<Pair<String, Float>?>(null) }
     DisposableEffect(Unit) { onDispose { if (job != null) runCatching { cancelIsolateVoice() } } }

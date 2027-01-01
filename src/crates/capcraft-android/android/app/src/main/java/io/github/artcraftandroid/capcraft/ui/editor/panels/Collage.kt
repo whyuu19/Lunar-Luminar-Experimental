@@ -132,7 +132,7 @@ internal fun MobileSession.layCollage(view: TimelineView, ids: List<String>, lay
 /** Layout: the collage's layouts for as many pictures as it has, the chosen one lit; a tap lays them out so. */
 @Composable
 fun CollagePanel(vm: EditorViewModel) {
-    val kept = remember(vm.timeline?.revision) { vm.collagePresentation() }
+    val kept = remember(vm.timeline?.revision) { vm.session?.collage() }
     if (kept == null) {
         vm.panel = null
         return
@@ -142,7 +142,7 @@ fun CollagePanel(vm: EditorViewModel) {
         LazyRow(Modifier.fillMaxWidth().padding(top = 22.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
             items(layouts.size) { i ->
                 LayoutTile(layouts[i], i == kept.layout) {
-                    vm.setCollageLayout(i)
+                    vm.edit { layCollage(view(), kept.ids, i) }
                 }
             }
         }
