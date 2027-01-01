@@ -931,3 +931,8 @@ Phase 1 is **Complete at source level**. The domain source imports only its own 
 ### Phase 2 progress — isolated canonical timeline preflight
 
 Timeline edit preflight now uses a disposable `ProjectWorkspace` snapshot instead of advancing the retained session mirror before the legacy backend accepts a mutation. This closes a consistency gap when a legacy/native mutation is rejected. It does **not** yet move physical timeline mutation or UI undo/redo ownership out of the legacy session; canonical history is still reset during legacy snapshot reconciliation. UI layout remains unchanged. Phase 2 stays open until canonical mutation and history ownership are transferred. No build, test, APK run, benchmark, or CI was executed.
+
+
+### Phase 2 progress — result-bearing native timeline execution adapter
+
+Split, duplicate, trim, move, and delete now pass through a dedicated `LegacyTimelineExecutionAdapter`. Each execution returns the exact refreshed native timeline and an identity delta listing native-created and native-removed clip IDs. The coordinator retains the latest receipt for canonical reconciliation instead of discarding backend-generated identity information. This is an execution-boundary extraction only: native mutation and UI undo/redo ownership remain with `MobileSession`, and canonical history is not yet authoritative. UI remains unchanged. No build, test, APK run, benchmark, or CI was executed; verification remains reserved for Phase 11.
