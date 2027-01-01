@@ -3,11 +3,8 @@ package io.github.artcraftandroid.capcraft.ui.editor
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.runtime.mutableIntStateOf
-import io.github.artcraftandroid.capcraft.core.filmstrip
-import io.github.artcraftandroid.capcraft.core.still
-import io.github.artcraftandroid.capcraft.core.waveform
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.toBitmap
+import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
+import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +16,17 @@ import kotlinx.coroutines.launch
  */
 object Thumbs {
     val version = mutableIntStateOf(0)
-    private val scope = CoroutineScope(SupervisorJob() + Threads.thumbnails)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var coordinator: ThumbnailCoordinator? = null
+
+    /** Configured once by the Android composition root before editor UI is created. */
+    @Synchronized
+    fun configure(value: ThumbnailCoordinator) {
+        coordinator = value
+    }
+
+    private fun requireCoordinator(): ThumbnailCoordinator =
+        checkNotNull(coordinator) { "ThumbnailCoordinator has not been configured by CapCraftApplication." }
     private val strips = object : LruCache<String, Bitmap>(64 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
@@ -32,7 +39,7 @@ object Thumbs {
         strips.get(key)?.let { return it }
         if (pending.add(key)) {
             scope.launch {
-                runCatching { filmstrip(path, fromUs, toUs, count.toUInt(), height.toUInt()).toBitmap() }
+                runCatching { requireCoordinator().filmstrip(path, fromUs, toUs, count, height) }
                     .getOrNull()?.let { strips.put(key, it) }
                 pending.remove(key)
                 version.intValue++
@@ -47,7 +54,7 @@ object Thumbs {
         strips.get(key)?.let { return it }
         if (pending.add(key)) {
             scope.launch {
-                runCatching { still(path, atUs, width.toUInt()).toBitmap() }.getOrNull()?.let { strips.put(key, it) }
+                runCatching { requireCoordinator().still(path, atUs, width) }.getOrNull()?.let { strips.put(key, it) }
                 pending.remove(key)
                 version.intValue++
             }
@@ -61,7 +68,7 @@ object Thumbs {
         waves.get(key)?.let { return it }
         if (pending.add(key)) {
             scope.launch {
-                runCatching { waveform(path, project, fromUs, toUs, buckets.toUInt()).toFloatArray() }
+                runCatching { requireCoordinator().waveform(path, project, fromUs, toUs, buckets) }
                     .getOrNull()?.let { waves.put(key, it) }
                 pending.remove(key)
                 version.intValue++
