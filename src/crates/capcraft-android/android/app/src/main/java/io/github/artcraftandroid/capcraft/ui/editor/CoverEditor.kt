@@ -114,22 +114,32 @@ fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
                         val chosen = album
                         if (tab == 1 && chosen != null) {
                             scope.launch {
-                                vm.saveCoverBitmap(chosen)
-                                vm.coverAt = -1
-                                runCatching { java.io.File(vm.path, "cover-time.txt").writeText("-1") }
-                                vm.message = "Cover saved"
-                                onClose()
+                                runCatching { vm.saveCoverBitmap(chosen) }
+                                    .onSuccess {
+                                        vm.coverAt = -1
+                                        runCatching { java.io.File(vm.path, "cover-time.txt").writeText("-1") }
+                                        vm.message = "Cover saved"
+                                        onClose()
+                                    }
+                                    .onFailure {
+                                        vm.message = it.message?.takeIf(String::isNotBlank) ?: "Could not save the cover."
+                                    }
                             }
                             return@clickable
                         }
                         scope.launch {
                             val width = 480
                             val height = (width * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
-                            vm.saveCoverFrame(at, width, height.coerceAtLeast(2))
-                            vm.coverAt = at
-                            runCatching { java.io.File(vm.path, "cover-time.txt").writeText(at.toString()) }
-                            vm.message = "Cover saved"
-                            onClose()
+                            runCatching { vm.saveCoverFrame(at, width, height.coerceAtLeast(2)) }
+                                .onSuccess {
+                                    vm.coverAt = at
+                                    runCatching { java.io.File(vm.path, "cover-time.txt").writeText(at.toString()) }
+                                    vm.message = "Cover saved"
+                                    onClose()
+                                }
+                                .onFailure {
+                                    vm.message = it.message?.takeIf(String::isNotBlank) ?: "Could not save the cover."
+                                }
                         }
                     }
                     .padding(horizontal = 16.dp),
