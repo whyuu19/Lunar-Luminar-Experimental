@@ -95,11 +95,11 @@ private fun RetouchSlider(vm: EditorViewModel, clipId: String, label: String, ke
         onStart = { vm.beginGesture("retouch-$key") },
         onDone = {
             held = null
-            vm.endGesture()
+            vm.endGesture("retouch-$key")
         },
         onCancel = {
             held = null
-            vm.endGesture(cancelled = true)
+            vm.endGesture("retouch-$key", cancelled = true)
         },
         title = label,
     )
