@@ -52,8 +52,11 @@ object ProjectValidator {
             error("clip.id.duplicate", "$.tracks", "Clip ID '${id.value}' occurs more than once.")
         }
 
-        if (project.tracks.none { it.kind == TrackKind.MAIN_VIDEO }) {
+        val mainTrackCount = project.tracks.count { it.kind == TrackKind.MAIN_VIDEO }
+        if (mainTrackCount == 0) {
             warning("track.main.missing", "$.tracks", "The project has no main-video track.")
+        } else if (mainTrackCount > 1) {
+            error("track.main.duplicate", "$.tracks", "A project can contain only one main-video track.")
         }
 
         val timebase = TimelineTimebase(project.format.frameRate)
