@@ -48,19 +48,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.ExportListener
-import io.github.artcraftandroid.capcraft.core.ExportSettings
-import io.github.artcraftandroid.capcraft.core.GifSettings
-import io.github.artcraftandroid.capcraft.core.Motion
-import io.github.artcraftandroid.capcraft.core.cancelExport
-import io.github.artcraftandroid.capcraft.core.exportPath
-import io.github.artcraftandroid.capcraft.core.exportSize
-import io.github.artcraftandroid.capcraft.core.startExport
-import io.github.artcraftandroid.capcraft.core.startGifExport
-import io.github.artcraftandroid.capcraft.engine.ExportService
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.intoBitmap
-import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.application.export.ExportCallbacks
+import io.github.artcraftandroid.capcraft.application.export.ExportRunRequest
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -104,7 +93,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
 
     BackHandler {
         if (stage is Stage.Running) {
-            runCatching { cancelExport() }
+            runCatching { vm.cancelExport() }
         }
         onClose()
     }
@@ -116,75 +105,64 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         ) {
             runCatching { notify.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
         }
-        val s = vm.session ?: return@LaunchedEffect
-        val t = vm.timeline ?: return@LaunchedEffect
+        val t = vm.timeline
+        if (!vm.hasOpenSession || t == null) {
+            stage = Stage.Failed("The editing session is no longer available.")
+            return@LaunchedEffect
+        }
+        val res = exportResolutionOf(vm)
+        val size = vm.exportOutputDimensions(t.width.toInt(), t.height.toInt(), res)
         if (vm.exportPhoto) {
-            // a photo: the frame under the playhead at the chosen size, saved straight to Pictures
-            val size = exportSize(t.width, t.height, exportResolutionOf(vm).toUInt())
+            // A photo uses the frame under the playhead and the same export-frame port as video cover.
             val at = vm.playhead.coerceIn(0, (t.durationUs - 1).coerceAtLeast(0))
-            val picture = withContext(Threads.preview) {
-                runCatching { s.frame(at, size[0], size[1], Motion.STILL).intoBitmap(null) }.getOrNull()
-            }
+            val picture = vm.renderExportStillFrame(at, size.width, size.height)
             cover = picture
             val uri = picture?.let { withContext(Dispatchers.IO) { publishPhoto(context, it) } }
             stage = if (uri != null) Stage.Done(uri) else Stage.Failed("The photo could not be saved.")
             return@LaunchedEffect
         }
-        cover = withContext(Threads.preview) {
-            runCatching {
-                val w = 360
-                val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
-                s.frame(0, w.toUInt(), h.coerceAtLeast(2).toUInt(), Motion.STILL).intoBitmap(null)
-            }.getOrNull()
-        }
-        val short = min(t.width.toInt(), t.height.toInt())
-        val res = exportResolutionOf(vm)
-        val size = exportSize(t.width, t.height, res.toUInt())
-        val kbps = exportKbps(vm, size[0].toInt(), size[1].toInt())
+
+        cover = runCatching {
+            val w = 360
+            val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
+            vm.renderExportStillFrame(0L, w, h.coerceAtLeast(2))
+        }.getOrNull()
+
+        val kbps = exportKbps(vm, size.width, size.height)
         val gif = vm.exportGif
         val name = "CapCraft_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + if (gif) ".gif" else ".mp4"
-        val out = withContext(Threads.commands) { exportPath(name) }
         val appContext = context.applicationContext
-        val listener = object : ExportListener {
+        val callbacks = object : ExportCallbacks {
             override fun onProgress(fraction: Float) {
-                ExportService.progress(appContext, fraction)
                 scope.launch(Dispatchers.Main) { progress = fraction }
             }
 
-            override fun onDone(path: String) {
+            override fun onCompleted(outputPath: String) {
                 scope.launch {
-                    val uri = withContext(Dispatchers.IO) { if (gif) publishGif(appContext, File(path)) else publish(appContext, File(path)) }
-                    ExportService.finish(appContext, if (gif) "Saved to Pictures" else "Saved to your device")
+                    val uri = withContext(Dispatchers.IO) {
+                        if (gif) publishGif(appContext, File(outputPath)) else publish(appContext, File(outputPath))
+                    }
                     stage = Stage.Done(uri)
                 }
             }
 
             override fun onFailed(message: String, cancelled: Boolean) {
-                ExportService.finish(appContext, if (cancelled) null else "Export failed")
                 scope.launch(Dispatchers.Main) {
                     if (cancelled) onClose() else stage = Stage.Failed(message)
                 }
             }
         }
-        // the app may go to the background now: the service keeps it going
-        ExportService.start(appContext)
-        val started = withContext(Threads.commands) {
-            runCatching {
-                if (gif) {
-                    startGifExport(s, GifSettings(out, vm.gifSize.toUInt(), vm.gifFps.toUInt()), listener)
-                } else {
-                    startExport(
-                        s,
-                        ExportSettings(res.toUInt(), vm.exportFps.toUInt(), kbps.toUInt(), false, out),
-                        listener,
-                    )
-                }
-            }
-        }
-        started.onFailure {
-            ExportService.finish(appContext, null)
-            stage = Stage.Failed(it.userMessage)
-        }
+        val request = ExportRunRequest(
+            fileName = name,
+            isGif = gif,
+            resolution = res,
+            framesPerSecond = vm.exportFps,
+            bitrateKbps = kbps,
+            gifSize = vm.gifSize,
+            gifFramesPerSecond = vm.gifFps,
+        )
+        runCatching { vm.startExport(request, callbacks) }
+            .onFailure { stage = Stage.Failed(it.message ?: "Export could not be started.") }
     }
 
     // keep the screen on while exporting
@@ -209,7 +187,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clickable {
-                if (stage is Stage.Running) runCatching { cancelExport() }
+                if (stage is Stage.Running) runCatching { vm.cancelExport() }
                 onClose()
             }, contentAlignment = Alignment.Center) {
                 Glyph(if (stage is Stage.Done) LucideIcons.ChevronLeft else LucideIcons.X, Palette.Text, size = 26.dp)
