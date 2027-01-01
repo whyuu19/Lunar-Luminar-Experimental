@@ -36,7 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
-import io.github.artcraftandroid.capcraft.core.ClipBox
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.core.SpeechListener
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.engine.Threads
@@ -194,11 +194,11 @@ fun CustomCutoutPanel(vm: EditorViewModel) {
 @Composable
 fun CutoutSurface(vm: EditorViewModel, modifier: Modifier) {
     val clip = vm.selectedClip ?: return
-    val session = vm.session
+    val hasOpenSession = vm.hasOpenSession
     val playhead = vm.playhead
-    val box by produceState<ClipBox?>(null, session, vm.timeline?.revision, playhead, clip.id) {
-        val s = session ?: return@produceState
-        value = withContext(Threads.commands) { runCatching { s.clipBoxes(playhead) }.getOrDefault(emptyList()) }.firstOrNull { it.clipId == clip.id }
+    val box by produceState<PreviewOverlayBoxPresentation?>(null, hasOpenSession, vm.timeline?.revision, playhead, clip.id) {
+        if (!hasOpenSession) return@produceState
+        value = vm.readClipTransform(clip.id, playhead)
     }
     val shape = remember(clip.json) { clipShape(vm, clip) }
     val latestBox by rememberUpdatedState(box)
