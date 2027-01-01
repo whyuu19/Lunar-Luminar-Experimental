@@ -30,12 +30,35 @@ import io.github.artcraftandroid.capcraft.domain.timeline.TimelineTrimEdge
  * compatibility persistence/history owner until its backend is replaced by the canonical store.
  */
 internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
-    private val timebase = TimelineTimebase(
+    private var timebase = TimelineTimebase(
         RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
     )
-    private val sourcePresentation = presentation
+    private var sourcePresentation = presentation
     private val workspace = ProjectWorkspace(presentation.toProjectSnapshot(timebase))
     private val editor = TimelineEditor(workspace)
+
+    /**
+     * Reconciles the long-lived canonical workspace with a refreshed legacy read model.
+     * Revisions are kept monotonic even when the legacy session has an independent counter.
+     */
+    fun synchronize(presentation: TimelinePresentation) {
+        val nextTimebase = TimelineTimebase(
+            RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
+        )
+        val nextRevision = maxOf(
+            presentation.revision.coerceAtLeast(0L),
+            Math.addExact(workspace.snapshot.revision, 1L),
+        )
+        val nextSnapshot = presentation.toProjectSnapshot(nextTimebase).copy(
+            id = workspace.snapshot.id,
+            revision = nextRevision,
+            createdAtEpochMillis = workspace.snapshot.createdAtEpochMillis,
+            updatedAtEpochMillis = maxOf(workspace.snapshot.updatedAtEpochMillis, 0L),
+        )
+        workspace.replaceSnapshot(nextSnapshot)
+        timebase = nextTimebase
+        sourcePresentation = presentation
+    }
 
     fun normalize(mutation: EditorMutation): EditorMutation = when (mutation) {
         is EditorMutation.MoveClip -> normalizeMove(mutation)
