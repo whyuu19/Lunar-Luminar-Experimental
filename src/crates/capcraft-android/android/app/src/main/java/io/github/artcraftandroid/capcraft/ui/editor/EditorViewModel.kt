@@ -928,7 +928,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             dispatchMutation(
                 EditorMutation.SetClipKeyframes(
                     values.map { (property, value) -> ClipKeyframeUpdate(box.clipId, property, at, value) },
-                    gestureId,
+                    transactionId,
                 ),
             )
         } else {
@@ -938,7 +938,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                     EditorValue.ObjectValue(values.associate { (key, value) ->
                         key to EditorValue.NumberValue(value)
                     }),
-                    gestureId,
+                    transactionId,
                 ),
             )
         }
