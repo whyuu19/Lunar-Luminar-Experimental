@@ -1,0 +1,1227 @@
+package io.github.artcraftandroid.capcraft.application.legacy
+
+import android.content.Context
+import android.net.Uri
+import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
+import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
+import io.github.artcraftandroid.capcraft.core.importLook as legacyImportLook
+import io.github.artcraftandroid.capcraft.core.removeLook as legacyRemoveLook
+import io.github.artcraftandroid.capcraft.core.setLinkage as legacySetLinkage
+import io.github.artcraftandroid.capcraft.core.setMuted as legacySetMuted
+
+import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
+import io.github.artcraftandroid.capcraft.application.editor.FontFacePresentation
+import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
+import io.github.artcraftandroid.capcraft.application.editor.PackageParameterPresentation
+import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelPresentation
+import io.github.artcraftandroid.capcraft.application.editor.VoicePresentation
+import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
+import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
+import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceState
+import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
+import io.github.artcraftandroid.capcraft.core.MobileSession
+import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.core.SpeechListener
+import io.github.artcraftandroid.capcraft.core.TrackListener
+import io.github.artcraftandroid.capcraft.core.TranscriptLine
+import io.github.artcraftandroid.capcraft.core.TranscriptListener
+import io.github.artcraftandroid.capcraft.core.Voice
+import io.github.artcraftandroid.capcraft.core.SpeechModel
+import io.github.artcraftandroid.capcraft.core.captionModels
+import io.github.artcraftandroid.capcraft.core.voiceModels
+import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
+import io.github.artcraftandroid.capcraft.core.voices
+import io.github.artcraftandroid.capcraft.core.cancelTracking as legacyCancelTracking
+import io.github.artcraftandroid.capcraft.core.cancelSpeech as legacyCancelSpeech
+import io.github.artcraftandroid.capcraft.core.cancelIsolateVoice as legacyCancelIsolateVoice
+import io.github.artcraftandroid.capcraft.core.cancelMotionBlur as legacyCancelMotionBlur
+import io.github.artcraftandroid.capcraft.core.cancelEnhance as legacyCancelEnhance
+import io.github.artcraftandroid.capcraft.core.cancelStabilize as legacyCancelStabilize
+import io.github.artcraftandroid.capcraft.core.cancelSmoothSlowMotion as legacyCancelSmoothSlowMotion
+import io.github.artcraftandroid.capcraft.core.cancelDeflicker as legacyCancelDeflicker
+import io.github.artcraftandroid.capcraft.core.fontFaces as legacyFontFaces
+import io.github.artcraftandroid.capcraft.core.packages as legacyPackages
+import io.github.artcraftandroid.capcraft.core.detectBeats as legacyDetectBeats
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.core.clearPlayback
+import io.github.artcraftandroid.capcraft.core.deleteProject
+import io.github.artcraftandroid.capcraft.core.isPlaying
+import io.github.artcraftandroid.capcraft.core.pause
+import io.github.artcraftandroid.capcraft.core.play
+import io.github.artcraftandroid.capcraft.core.positionUs
+import io.github.artcraftandroid.capcraft.core.seek
+import io.github.artcraftandroid.capcraft.engine.Media
+import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Transitional application adapter for the previous editor session.
+ *
+ * This class is the transitional anti-corruption adapter for the previous editor session.
+ * It alone owns MobileSession, legacy timeline records, playback, command dispatch, and native
+ * resource release. The ViewModel receives only EditorCoordinator and immutable presentation data.
+ */
+class LegacyEditorCoordinator(
+    private val projectPath: String,
+    private val applicationContext: Context,
+) : EditorCoordinator {
+    private val mutableState = MutableStateFlow(EditorWorkspaceState())
+    override val state: StateFlow<EditorWorkspaceState> = mutableState.asStateFlow()
+
+    var legacySession: MobileSession? = null
+        private set
+
+    override val hasActiveSession: Boolean
+        get() = legacySession != null
+
+    var legacyTimeline: TimelineView? = null
+        private set
+
+    /** Long-lived canonical timeline workspace bridge for the active editor session. */
+    private var canonicalTimelineBridge: LegacyTimelineCommandBridge? = null
+
+    /** Native timeline execution receipts retained for the next canonical reconciliation step. */
+    private var lastTimelineExecutionResult: LegacyTimelineExecutionAdapter.Result? = null
+    private val timelineExecutionAdapter = LegacyTimelineExecutionAdapter()
+
+    /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
+    fun createPreviewCoordinator(context: Context): PreviewCoordinator =
+        LegacyPreviewCoordinator(context, sessionProvider = { legacySession })
+
+    private var ownedExportCoordinator: ExportCoordinator? = null
+
+    fun createExportCoordinator(context: Context): ExportCoordinator =
+        LegacyExportCoordinator(context, sessionProvider = { legacySession }).also {
+            ownedExportCoordinator = it
+        }
+
+    override suspend fun open(request: OpenEditorWorkspace) {
+        check(legacySession == null) { "An editor session is already open." }
+        val opened = withContext(Threads.commands) {
+            MobileSession.open(request.projectLocation)
+        }
+        legacySession = opened
+        val initialTimeline = withContext(Threads.commands) { opened.view() }
+        legacyTimeline = initialTimeline
+        canonicalTimelineBridge = LegacyTimelineCommandBridge(initialTimeline.toPresentation())
+        mutableState.value = EditorWorkspaceState(
+            isOpen = true,
+            timeline = initialTimeline.toPresentation(),
+            canUndo = initialTimeline.canUndo,
+            canRedo = initialTimeline.canRedo,
+        )
+    }
+
+    override suspend fun dispatch(intent: EditorIntent) {
+        when (intent) {
+            is EditorIntent.Seek -> {
+                val duration = legacyTimeline?.durationUs ?: 0L
+                val target = intent.positionUs.coerceIn(0L, duration.coerceAtLeast(0L))
+                withContext(Threads.commands) { seek(target) }
+                publishPlayhead(target)
+            }
+            EditorIntent.Play -> {
+                val end = legacyTimeline?.durationUs ?: 0L
+                if (end > 0L) {
+                    val current = mutableState.value.playheadUs
+                    val from = if (current >= end - 30_000L) 0L else current
+                    withContext(Threads.commands) { play(from) }
+                    mutableState.value = mutableState.value.copy(
+                        playheadUs = from,
+                        isPlaying = true,
+                        userMessage = null,
+                    )
+                }
+            }
+            EditorIntent.Pause -> {
+                withContext(Threads.commands) { pause() }
+                publishPlaying(false)
+            }
+            EditorIntent.PlaybackTick -> refreshPlaybackClock()
+            is EditorIntent.ApplyMutation -> applyMutation(intent.mutation)
+            EditorIntent.EndGesture -> withContext(Threads.commands) {
+                legacySession?.endGesture()
+            }
+            EditorIntent.Undo -> applyHistoryStep(undo = true)
+            EditorIntent.Redo -> applyHistoryStep(undo = false)
+            is EditorIntent.SelectClip -> publishSelection(intent.clipId)
+            EditorIntent.Save -> save()
+        }
+    }
+
+    /** Executes typed application operations through the temporary legacy backend adapter. */
+    private suspend fun applyMutation(mutation: EditorMutation) {
+        val active = legacySession ?: error("No editor session is open.")
+        // Timeline gestures pass through the frame-accurate domain engine before the transitional
+        // adapter forwards the normalized command to the existing media/session backend.
+        val normalizedMutation = canonicalTimelineBridge?.normalize(mutation) ?: mutation
+        val updated = when (normalizedMutation) {
+            is EditorMutation.UpdateClipProperties -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "updateClip")
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("patch", normalizedMutation.properties.toJsonObject()),
+                normalizedMutation.gestureId,
+            )
+            is EditorMutation.SetTrackMuted -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setTrackFlag")
+                    .put("trackId", normalizedMutation.trackId)
+                    .put("flag", "muted")
+                    .put("value", normalizedMutation.muted),
+            )
+            is EditorMutation.UpdateClipPropertiesBatch -> withContext(Threads.commands) {
+                require(normalizedMutation.updates.isNotEmpty()) { "At least one clip update is required." }
+                val batch = JSONArray()
+                normalizedMutation.updates.forEach { update ->
+                    batch.put(JSONObject().put("op", "updateClip")
+                        .put("clipId", update.clipId)
+                        .put("patch", update.properties.toJsonObject()))
+                }
+                active.applyBatch(batch.toString())
+            }
+            is EditorMutation.SplitClips -> executeTimelineMutation(active, normalizedMutation)
+            is EditorMutation.DuplicateClip -> executeTimelineMutation(active, normalizedMutation)
+            is EditorMutation.TrimClip -> executeTimelineMutation(active, normalizedMutation)
+            is EditorMutation.ReorderMainClip -> withContext(Threads.commands) {
+                require(normalizedMutation.targetIndex >= 0) { "The target main-track position is invalid." }
+                active.reorderMain(normalizedMutation.clipId, normalizedMutation.targetIndex.toUInt())
+            }
+            is EditorMutation.MoveClip -> executeTimelineMutation(active, normalizedMutation)
+            is EditorMutation.ArrangeClip -> withContext(Threads.commands) {
+                active.arrange(normalizedMutation.clipId, normalizedMutation.targetClipId, normalizedMutation.above)
+            }
+            is EditorMutation.SetLayerReach -> withContext(Threads.commands) {
+                active.setReach(normalizedMutation.clipId, normalizedMutation.everyVideo)
+            }
+            is EditorMutation.ToggleClipKeyframe -> withContext(Threads.commands) {
+                active.toggleKeyframe(normalizedMutation.clipId, normalizedMutation.atMicroseconds)
+            }
+            is EditorMutation.SetLastingText -> withContext(Threads.commands) {
+                active.lastingText(normalizedMutation.clipId)
+            }
+            is EditorMutation.AutoSplitText -> withContext(Threads.commands) {
+                active.autoSplitText(normalizedMutation.clipId)
+            }
+            is EditorMutation.SetClipKeyframes -> withContext(Threads.commands) {
+                require(normalizedMutation.updates.isNotEmpty()) { "At least one keyframe update is required." }
+                val batch = JSONArray()
+                normalizedMutation.updates.forEach { update ->
+                    val command = JSONObject().put("op", "setClipKey")
+                        .put("clipId", update.clipId)
+                        .put("property", update.property)
+                        .put("at", update.at)
+                        .put("value", update.value)
+                    update.ease?.let { command.put("ease", JSONArray(it)) }
+                    batch.put(command)
+                }
+                active.apply(batch.toString(), normalizedMutation.gestureId)
+            }
+            is EditorMutation.SetClipSpeed -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setClipSpeed")
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("speed", normalizedMutation.speed),
+                normalizedMutation.gestureId,
+            )
+            is EditorMutation.SetClipSpeedCurve -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setClipSpeedCurve")
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("curve", normalizedMutation.curve.toJsonValue()),
+            )
+            is EditorMutation.ApplyClipAnimation -> withContext(Threads.commands) {
+                val batch = JSONArray()
+                normalizedMutation.clearKeyProperties.forEach { property ->
+                    batch.put(JSONObject().put("op", "clearClipKeys")
+                        .put("clipId", normalizedMutation.clipId).put("property", property))
+                }
+                normalizedMutation.keyframes.forEach { update ->
+                    val command = JSONObject().put("op", "setClipKey")
+                        .put("clipId", update.clipId)
+                        .put("property", update.property)
+                        .put("at", update.at)
+                        .put("value", update.value)
+                    update.ease?.let { command.put("ease", JSONArray(it)) }
+                    batch.put(command)
+                }
+                normalizedMutation.clipProperties?.let { properties ->
+                    batch.put(JSONObject().put("op", "updateClip")
+                        .put("clipId", normalizedMutation.clipId)
+                        .put("patch", properties.toJsonObject()))
+                }
+                batch.put(JSONObject().put("op", "setTimelineExtra")
+                    .put("key", normalizedMutation.timelineExtraKey)
+                    .put("value", normalizedMutation.timelineExtraValue.toJsonValue()))
+                active.applyBatch(batch.toString())
+            }
+            is EditorMutation.ReattachAudio -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "reattachAudio").put("clipId", normalizedMutation.clipId),
+            )
+            is EditorMutation.SetClipRotation -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setClipTransform")
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("rotation", normalizedMutation.rotationDegrees),
+            )
+            is EditorMutation.SetTimelineExtra -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setTimelineExtra")
+                    .put("key", normalizedMutation.key)
+                    .put("value", normalizedMutation.value?.toJsonValue() ?: JSONObject.NULL),
+            )
+            is EditorMutation.EnterCaptions -> withContext(Threads.commands) {
+                active.enterCaptions(normalizedMutation.text, normalizedMutation.atMicroseconds)
+            }
+            is EditorMutation.CutTimelineRange -> withContext(Threads.commands) {
+                require(normalizedMutation.startMicroseconds >= 0L && normalizedMutation.endMicroseconds > normalizedMutation.startMicroseconds) {
+                    "The selected transcript range is invalid."
+                }
+                active.cutRange(normalizedMutation.startMicroseconds, normalizedMutation.endMicroseconds)
+            }
+            is EditorMutation.AddCutoutStroke -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "addCutoutStroke")
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("stroke", JSONObject(normalizedMutation.strokeJson)),
+            )
+            is EditorMutation.ApplyVideoQualitySettings -> withContext(Threads.commands) {
+                val batch = JSONArray()
+                    .put(JSONObject().put("op", "updateClip")
+                        .put("clipId", normalizedMutation.clipId)
+                        .put("patch", JSONObject().put("videoEffects", normalizedMutation.videoEffects.toJsonArray())))
+                    .put(JSONObject().put("op", "setTimelineExtra")
+                        .put("key", normalizedMutation.timelineExtraKey)
+                        .put("value", normalizedMutation.timelineExtraValue.toJsonValue()))
+                active.apply(batch.toString(), normalizedMutation.gestureId)
+            }
+            is EditorMutation.DeleteClips -> executeTimelineMutation(active, normalizedMutation)
+            is EditorMutation.RestackClip -> withContext(Threads.commands) {
+                active.restack(normalizedMutation.clipId, normalizedMutation.amount)
+            }
+            is EditorMutation.SetClipBackground -> withContext(Threads.commands) {
+                active.setClipBackground(normalizedMutation.clipId, normalizedMutation.backgroundJson)
+            }
+            is EditorMutation.SetProjectBackground -> withContext(Threads.commands) {
+                active.setBackground(normalizedMutation.backgroundJson)
+            }
+            is EditorMutation.SetClipLoudnessMatch -> withContext(Threads.commands) {
+                active.matchLoudness(normalizedMutation.clipId, normalizedMutation.enabled)
+            }
+            is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
+                val assetIds = normalizedMutation.sourcePaths.map { active.import(it).id }
+                active.addToMain(assetIds, normalizedMutation.positionUs)
+            }
+            is EditorMutation.AddOverlayFromPath -> withContext(Threads.commands) {
+                active.addOverlay(active.import(normalizedMutation.sourcePath).id, normalizedMutation.positionUs)
+            }
+            is EditorMutation.AddAudioFromPath -> withContext(Threads.commands) {
+                active.addAudio(active.importSound(normalizedMutation.sourcePath).id, normalizedMutation.positionUs)
+            }
+            is EditorMutation.AddStickerFromPath -> withContext(Threads.commands) {
+                active.addSticker(active.import(normalizedMutation.sourcePath).id, normalizedMutation.positionUs, normalizedMutation.durationUs)
+            }
+            is EditorMutation.ReplaceClipMedia -> withContext(Threads.commands) {
+                active.replaceMedia(normalizedMutation.clipId, normalizedMutation.sourcePath)
+            }
+            is EditorMutation.ReverseClip -> withContext(Threads.commands) {
+                active.reverse(normalizedMutation.clipId)
+            }
+            is EditorMutation.SetBackgroundImage -> withContext(Threads.commands) {
+                val background = JSONObject().put("kind", "image").put("path", normalizedMutation.sourcePath).toString()
+                if (normalizedMutation.clipId != null) active.setClipBackground(normalizedMutation.clipId, background)
+                else active.setBackground(background)
+            }
+            is EditorMutation.SetCanvasSize -> withContext(Threads.commands) {
+                require(normalizedMutation.width >= 2 && normalizedMutation.height >= 2) {
+                    "Canvas dimensions must be at least 2 × 2."
+                }
+                val resized = active.setCanvas(normalizedMutation.width.toUInt(), normalizedMutation.height.toUInt())
+                if (normalizedMutation.reapplyCollageLayout) {
+                    active.collage()?.let { active.layCollage(resized, it.ids, it.layout) } ?: resized
+                } else {
+                    resized
+                }
+            }
+            is EditorMutation.SetCollageLayout -> withContext(Threads.commands) {
+                val collage = active.collage() ?: error("This project has no collage layout.")
+                active.layCollage(active.view(), collage.ids, normalizedMutation.layout)
+            }
+            is EditorMutation.ImportCaptions -> withContext(Threads.commands) {
+                active.importCaptions(normalizedMutation.contents)
+            }
+            is EditorMutation.CreateCollageFromPaths -> withContext(Threads.commands) {
+                require(normalizedMutation.sourcePaths.isNotEmpty()) { "Choose at least one photo for the collage." }
+                val media = normalizedMutation.sourcePaths.take(9).map { active.import(it) }
+                var view = active.addToMain(listOf(media.first().id), 0L)
+                val clipIds = mutableListOf(
+                    view.rows.first { it.kind == RowKind.MAIN }.clips.first().id,
+                )
+                // Match the existing collage workflow: make the canvas square before placing overlays.
+                view = active.setCanvas(1080u, 1080u)
+                media.drop(1).forEach { item ->
+                    view = active.addOverlay(item.id, 0L)
+                    clipIds += view.createdId
+                }
+                active.layCollage(view, clipIds, 0)
+            }
+            is EditorMutation.CreateAutoCutFromPaths -> withContext(Threads.commands) {
+                require(normalizedMutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
+                val mediaIds = normalizedMutation.sourcePaths.take(20).map { active.import(it).id }
+                var view = active.addToMain(mediaIds, 0L)
+                val mainOrder = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
+                mainOrder.forEachIndexed { index, clipId ->
+                    val clip = view.rows.asSequence().flatMap { it.clips.asSequence() }
+                        .firstOrNull { it.id == clipId } ?: return@forEachIndexed
+                    // Photos keep a 1.5 s moment; videos alternate between 2.0 s and 1.6 s.
+                    val wantedDurationUs = if (clip.kind == "image") {
+                        1_500_000L
+                    } else if (index % 2 == 0) {
+                        2_000_000L
+                    } else {
+                        1_600_000L
+                    }
+                    val spareUs = clip.durationUs - wantedDurationUs
+                    if (spareUs > 100_000L) {
+                        if (clip.kind != "image") {
+                            view = active.trim(clipId, true, spareUs / 2)
+                        }
+                        val current = view.rows.asSequence().flatMap { it.clips.asSequence() }
+                            .firstOrNull { it.id == clipId } ?: return@forEachIndexed
+                        view = active.trim(clipId, false, -(current.durationUs - wantedDurationUs))
+                    }
+                }
+                val transitionIds = listOf(
+                    "concat.dissolve",
+                    "concat.zoom-transition",
+                    "capcraft.fade-white",
+                    "concat.slide",
+                    "concat.blur-dissolve",
+                    "concat.push",
+                )
+                val batch = JSONArray()
+                view.rows.first { it.kind == RowKind.MAIN }.clips.drop(1).forEachIndexed { index, clip ->
+                    batch.put(
+                        JSONObject().put("op", "updateClip")
+                            .put("clipId", clip.id)
+                            .put(
+                                "patch",
+                                JSONObject().put(
+                                    "transitionIn",
+                                    JSONObject()
+                                        .put("id", transitionIds[index % transitionIds.size])
+                                        .put("duration", 0.4),
+                                ),
+                            ),
+                    )
+                }
+                if (batch.length() > 0) view = active.applyBatch(batch.toString())
+                view
+            }
+            is EditorMutation.AddShape -> withContext(Threads.commands) {
+                active.addShape(normalizedMutation.positionUs, normalizedMutation.styleJson, normalizedMutation.name)
+            }
+            is EditorMutation.AddText -> withContext(Threads.commands) {
+                active.addText(normalizedMutation.positionUs, normalizedMutation.durationUs, normalizedMutation.styleJson)
+            }
+            is EditorMutation.AddLayer -> withContext(Threads.commands) {
+                active.addLayer(normalizedMutation.effectId, normalizedMutation.name, normalizedMutation.positionUs, normalizedMutation.durationUs)
+            }
+            is EditorMutation.MoveClipToOverlay -> withContext(Threads.commands) {
+                active.toOverlay(normalizedMutation.clipId)
+            }
+            is EditorMutation.MoveClipToMain -> withContext(Threads.commands) {
+                active.toMain(normalizedMutation.clipId)
+            }
+            is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
+                active.extractAudio(normalizedMutation.clipId)
+            }
+            is EditorMutation.FreezeClip -> withContext(Threads.commands) {
+                active.freeze(normalizedMutation.clipId, normalizedMutation.positionUs)
+            }
+            is EditorMutation.SetMainClipsFill -> withContext(Threads.commands) {
+                val main = legacyTimeline?.rows?.firstOrNull { it.kind == RowKind.MAIN }
+                    ?: error("The main track is unavailable.")
+                val batch = JSONArray()
+                main.clips.forEach { clip ->
+                    batch.put(JSONObject().put("op", "setClipTransform")
+                        .put("clipId", clip.id)
+                        .put("scale", if (normalizedMutation.fill) 1.0 else 1.0))
+                }
+                if (batch.length() == 0) active.view() else active.applyBatch(batch.toString())
+            }
+        }
+        legacyTimeline = updated
+        canonicalTimelineBridge?.synchronize(updated.toPresentation())
+        mutableState.value = mutableState.value.copy(
+            timeline = updated.toPresentation(),
+            canUndo = updated.canUndo,
+            canRedo = updated.canRedo,
+            userMessage = null,
+        )
+    }
+
+    /**
+     * Runs timeline-native work behind a result-bearing adapter. The receipt preserves actual
+     * native-created/removed clip IDs for reconciliation; the legacy session still owns history.
+     */
+    private suspend fun executeTimelineMutation(
+        active: MobileSession,
+        mutation: EditorMutation,
+    ): TimelineView {
+        val before = legacyTimeline ?: withContext(Threads.commands) { active.view() }
+        // Never let a failed operation leave an older receipt looking like the latest execution.
+        lastTimelineExecutionResult = null
+        val result = timelineExecutionAdapter.execute(active, before, mutation)
+        // Retain only a fresh, internally consistent receipt. The native timeline itself is
+        // still published even if the receipt fails validation; it simply cannot drive lineage work.
+        lastTimelineExecutionResult = result.takeIf { canonicalTimelineBridge?.accepts(it) == true }
+        return result.timeline
+    }
+
+    private suspend fun applyLegacyPayload(
+        active: MobileSession,
+        payload: JSONObject,
+        gestureId: String? = null,
+    ): TimelineView = withContext(Threads.commands) {
+        active.apply(payload.toString(), gestureId)
+    }
+
+    private fun EditorValue.ObjectValue.toJsonObject(): JSONObject =
+        JSONObject().also { result ->
+            fields.forEach { (key, value) -> result.put(key, value.toJsonValue()) }
+        }
+
+    private fun EditorValue.toJsonValue(): Any = when (this) {
+        is EditorValue.ObjectValue -> toJsonObject()
+        is EditorValue.ArrayValue -> JSONArray().also { result ->
+            items.forEach { result.put(it.toJsonValue()) }
+        }
+        is EditorValue.StringValue -> value
+        is EditorValue.NumberValue -> value
+        is EditorValue.BooleanValue -> value
+        EditorValue.NullValue -> JSONObject.NULL
+    }
+
+    private suspend fun applyHistoryStep(undo: Boolean) {
+        val active = legacySession ?: return
+        val result = withContext(Threads.commands) {
+            val name = if (undo) active.undoName() else active.redoName()
+            val updated = if (undo) active.undo() else active.redo()
+            name to updated
+        }
+        legacyTimeline = result.second
+        canonicalTimelineBridge?.synchronize(result.second.toPresentation())
+        mutableState.value = mutableState.value.copy(
+            timeline = result.second.toPresentation(),
+            canUndo = result.second.canUndo,
+            canRedo = result.second.canRedo,
+            userMessage = result.first.takeIf(String::isNotEmpty)?.let {
+                (if (undo) "Undo: " else "Redo: ") + it
+            },
+        )
+    }
+
+    /** Reads the legacy playback clock on its owning dispatcher. */
+    private suspend fun refreshPlaybackClock(): EditorWorkspaceState =
+        withContext(Threads.commands) {
+            val current = mutableState.value
+            if (!current.isPlaying) return@withContext current
+
+            val end = legacyTimeline?.durationUs ?: 0L
+            val position = runCatching { positionUs() }.getOrDefault(current.playheadUs)
+            val stillPlaying = runCatching { isPlaying() }.getOrDefault(false)
+            val reachedEnd = end > 0L && position >= end
+            val next = current.copy(
+                playheadUs = if (reachedEnd) end else position,
+                isPlaying = stillPlaying && !reachedEnd,
+            )
+            mutableState.value = next
+            if (reachedEnd) runCatching { pause() }
+            next
+        }
+
+    fun publishLegacyTimeline(value: TimelineView?) {
+        legacyTimeline = value
+        if (value == null) {
+            canonicalTimelineBridge = null
+            lastTimelineExecutionResult = null
+        }
+        else if (canonicalTimelineBridge == null) canonicalTimelineBridge = LegacyTimelineCommandBridge(value.toPresentation())
+        else canonicalTimelineBridge?.synchronize(value.toPresentation())
+        mutableState.value = mutableState.value.copy(
+            timeline = value?.toPresentation(),
+            canUndo = value?.canUndo ?: false,
+            canRedo = value?.canRedo ?: false,
+            isOpen = value != null || legacySession != null,
+        )
+    }
+
+    fun publishPlayhead(value: Long) {
+        mutableState.value = mutableState.value.copy(playheadUs = value.coerceAtLeast(0L))
+    }
+
+    fun publishPlaying(value: Boolean) {
+        mutableState.value = mutableState.value.copy(isPlaying = value)
+    }
+
+    fun publishSelection(value: String?) {
+        mutableState.value = mutableState.value.copy(selectedClipId = value)
+    }
+
+    override suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation> {
+        val active = legacySession ?: return emptyList()
+        return withContext(Threads.commands) {
+            runCatching {
+                active.clipBoxes(playheadUs).map { box ->
+                    PreviewOverlayBoxPresentation(
+                        clipId = box.clipId,
+                        cx = box.cx,
+                        cy = box.cy,
+                        width = box.width,
+                        height = box.height,
+                        scale = box.scale,
+                        rotation = box.rotation,
+                        offsetX = box.offsetX,
+                        offsetY = box.offsetY,
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /** Synchronous legacy metadata read retained behind the adapter for existing UI selectors. */
+    override fun readTimelineExtra(key: String): String? =
+        runCatching { legacySession?.extra(key) }.getOrNull()
+
+    override fun readClipJson(clipId: String): String? =
+        legacyTimeline?.rows?.firstNotNullOfOrNull { row ->
+            row.clips.firstOrNull { it.id == clipId }?.json
+        }
+
+    override fun readCaptionCount(): Int =
+        runCatching { legacySession?.captionCount()?.toInt() }.getOrDefault(0)
+
+    override fun readCollage(): CollagePresentation? =
+        runCatching { legacySession?.collage()?.let { CollagePresentation(it.ids, it.layout) } }.getOrNull()
+
+    override fun readProjectFonts(): List<ProjectFontPresentation> =
+        runCatching { legacySession?.projectFonts().orEmpty().map { ProjectFontPresentation(it.family, it.path) } }.getOrDefault(emptyList())
+
+    override suspend fun readBackground(clipId: String?): String? {
+        val active = legacySession ?: return null
+        return withContext(Threads.commands) {
+            runCatching { if (clipId != null) active.clipBackground(clipId) else active.background() }.getOrNull()
+        }
+    }
+
+    override suspend fun setLinkage(enabled: Boolean) {
+        withContext(Threads.commands) { legacySetLinkage(enabled) }
+    }
+
+    override suspend fun setMuted(muted: Boolean) {
+        withContext(Threads.commands) { legacySetMuted(muted) }
+    }
+
+    override suspend fun importMedia(uri: Uri): String = withContext(Threads.commands) {
+        Media.importUri(applicationContext, projectPath, uri).absolutePath
+    }
+
+    override suspend fun importLookFromUri(uri: Uri): String = withContext(Threads.commands) {
+        val name = Media.displayName(applicationContext.contentResolver, uri)
+        require(name.endsWith(".cube", ignoreCase = true)) { "Choose a .cube file" }
+        val file = java.io.File(
+            java.io.File(applicationContext.cacheDir, "looks").apply { mkdirs() },
+            Media.safeName(name),
+        )
+        applicationContext.contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Could not read the file.")
+        try {
+            legacyImportLook(file.absolutePath)
+        } finally {
+            file.delete()
+        }
+    }
+
+    override suspend fun importLook(sourcePath: String): String =
+        withContext(Threads.commands) { legacyImportLook(sourcePath) }
+
+    override suspend fun removeLook(id: String) {
+        withContext(Threads.commands) { legacyRemoveLook(id) }
+    }
+
+
+    override suspend fun cancelSmoothSlowMotion() {
+        withContext(Threads.commands) { legacyCancelSmoothSlowMotion() }
+    }
+
+    override suspend fun cancelDeflicker() {
+        withContext(Threads.commands) { legacyCancelDeflicker() }
+    }
+
+    override suspend fun fontFaces(): List<FontFacePresentation> = withContext(Threads.thumbnails) {
+        legacyFontFaces().map { face -> FontFacePresentation(face.family, face.path) }
+    }
+
+    override suspend fun packages(kind: String): List<PackagePresentation> = withContext(Threads.thumbnails) {
+        legacyPackages(kind).map { item ->
+            PackagePresentation(
+                id = item.id,
+                name = item.name,
+                category = item.category,
+                intensity = item.intensity,
+                params = item.params.map { parameter ->
+                    PackageParameterPresentation(
+                        key = parameter.key,
+                        label = parameter.label,
+                        min = parameter.min,
+                        max = parameter.max,
+                        step = parameter.step,
+                        default = parameter.default,
+                    )
+                },
+            )
+        }
+    }
+
+    override suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.smoothSlowMotion(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) { result?.let(::publishLegacyTimeline); callbacks.onCompleted() }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.removeFlicker(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) { result?.let(::publishLegacyTimeline); callbacks.onCompleted() }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun autoReframe(
+        clipId: String,
+        canvasWidth: Int,
+        canvasHeight: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        require(canvasWidth >= 2 && canvasHeight >= 2)
+        withContext(Threads.commands) {
+            val current = legacyTimeline ?: active.view()
+            val canvasUpdated = if (current.width.toInt() != canvasWidth || current.height.toInt() != canvasHeight) {
+                active.setCanvas(canvasWidth.toUInt(), canvasHeight.toUInt())
+            } else {
+                current
+            }
+            active.autoReframe(clipId, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) =
+                    callbacks.onProgress(fraction, stage)
+
+                override fun onDone(result: TimelineView?) {
+                    publishLegacyTimeline(result ?: canvasUpdated)
+                    callbacks.onCompleted()
+                }
+
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelStabilize() {
+        withContext(Threads.commands) { legacyCancelStabilize() }
+    }
+
+    override suspend fun detectBeats(clipId: String, dense: Boolean): List<Double> {
+        val clip = legacyTimeline?.rows?.firstNotNullOfOrNull { row -> row.clips.firstOrNull { it.id == clipId } }
+            ?: error("The selected clip is no longer available.")
+        val speed = clip.speed.takeIf { it > 0.0 } ?: 1.0
+        val end = if (clip.mediaDurationUs > 0L) clip.mediaDurationUs
+        else clip.sourceStartUs + (clip.durationUs * speed).toLong()
+        return withContext(Threads.commands) {
+            legacyDetectBeats(clip.path, projectPath, 0L, end, dense).map { it.toDouble() / 1_000_000.0 }
+        }
+    }
+
+    override suspend fun stabilize(
+        clipId: String,
+        level: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        require(level >= 0)
+        withContext(Threads.commands) {
+            active.stabilize(clipId, level.toUInt(), object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) =
+                    callbacks.onProgress(fraction, stage)
+
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun removeBackground(
+        clipId: String,
+        enabled: Boolean,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.removeBackground(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelBackground() {
+        withContext(Threads.commands) { legacySession?.cancelBackground() }
+    }
+
+    override suspend fun autoCaptions(
+        modelId: String,
+        replaceExisting: Boolean,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.autoCaptions(modelId, replaceExisting, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun autoLyrics(
+        modelId: String,
+        replaceExisting: Boolean,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.autoLyrics(modelId, replaceExisting, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun speakText(
+        text: String,
+        atMicroseconds: Long,
+        modelId: String,
+        voiceIndex: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.speakText(text, atMicroseconds, modelId, voiceIndex, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun textToSpeech(
+        clipId: String,
+        modelId: String,
+        voiceIndex: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.textToSpeech(clipId, modelId, voiceIndex, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelSpeech() {
+        withContext(Threads.commands) { legacyCancelSpeech() }
+    }
+
+    override suspend fun speechModels(kind: SpeechModelCatalog): List<SpeechModelPresentation> =
+        withContext(Threads.thumbnails) {
+            val models = when (kind) {
+                SpeechModelCatalog.CAPTIONS -> captionModels()
+                SpeechModelCatalog.VOICE -> voiceModels()
+                else -> emptyList()
+            }
+            models.map { model ->
+                SpeechModelPresentation(
+                    id = model.id,
+                    family = model.family,
+                    label = model.label,
+                    downloaded = model.downloaded,
+                    sizeBytes = model.sizeBytes.toLong(),
+                )
+            }
+        }
+
+    override suspend fun availableVoices(): List<VoicePresentation> =
+        withContext(Threads.thumbnails) {
+            voices().map { voice -> VoicePresentation(voice.id, voice.name, voice.family) }
+        }
+
+    override suspend fun downloadSpeechModel(
+        modelId: String,
+        family: String,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        withContext(Threads.commands) {
+            downloadSpeechModel(modelId, family, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun enterCaptionsSpoken(
+        text: String,
+        atMicroseconds: Long,
+        modelId: String,
+        voiceId: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        val selectedVoice = withContext(Threads.thumbnails) {
+            voices().firstOrNull { it.id == voiceId } ?: error("The selected voice is unavailable.")
+        }
+        withContext(Threads.commands) {
+            active.enterCaptionsSpoken(text, atMicroseconds, modelId, selectedVoice, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun transcribe(modelId: String, callbacks: EditorTranscriptCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.transcript(modelId, object : TranscriptListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(lines: List<TranscriptLine>) {
+                    callbacks.onCompleted(lines.map { TranscriptLineData(it.startUs, it.endUs, it.text) })
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun removeTranscriptPauses(
+        minimumSilenceMicroseconds: Long,
+        lines: List<TranscriptLineData>,
+    ): List<TranscriptLineData> {
+        val active = legacySession ?: error("No editor session is open.")
+        val result = withContext(Threads.commands) {
+            active.removePauses(
+                minimumSilenceMicroseconds,
+                lines.map { TranscriptLine(it.startUs, it.endUs, it.text) },
+            )
+        }
+        publishLegacyTimeline(result.view)
+        return result.lines.map { TranscriptLineData(it.startUs, it.endUs, it.text) }
+    }
+
+    override suspend fun readSmartStrokes(clipId: String, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.readSmartStrokes(clipId, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun bodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.bodyEffect(clipId, kind, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+            publishLegacyTimeline(active.view())
+        }
+    }
+
+    override suspend fun isolateVoice(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.isolateVoice(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelIsolateVoice() {
+        withContext(Threads.commands) { legacyCancelIsolateVoice() }
+    }
+
+    override suspend fun motionBlur(
+        clipId: String,
+        blur: Int,
+        blend: Int,
+        direction: Int,
+        times: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.motionBlur(clipId, blur.toUInt(), blend.toUInt(), direction.toUInt(), times.toUInt(), object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelMotionBlur() {
+        withContext(Threads.commands) { legacyCancelMotionBlur() }
+    }
+
+    override suspend fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.enhance(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelEnhance() {
+        withContext(Threads.commands) { legacyCancelEnhance() }
+    }
+
+    override suspend fun track(
+        clipId: String,
+        x: Double,
+        y: Double,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.track(clipId, x, y, object : TrackListener {
+                override fun onProgress(fraction: Float) =
+                    callbacks.onProgress(fraction, "tracking")
+
+                override fun onDone(result: TimelineView) {
+                    publishLegacyTimeline(result)
+                    callbacks.onCompleted()
+                }
+
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cameraTrack(
+        clipId: String,
+        x: Double,
+        y: Double,
+        zoom: Double,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.cameraTrack(clipId, x, y, zoom, object : TrackListener {
+                override fun onProgress(fraction: Float) =
+                    callbacks.onProgress(fraction, "camera-tracking")
+
+                override fun onDone(result: TimelineView) {
+                    publishLegacyTimeline(result)
+                    callbacks.onCompleted()
+                }
+
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelTracking() {
+        withContext(Threads.commands) { legacyCancelTracking() }
+    }
+
+    override suspend fun addFontFromPath(sourcePath: String): String {
+        val active = legacySession ?: error("No editor session is open.")
+        val (family, updated) = withContext(Threads.commands) {
+            val importedFamily = active.addFont(sourcePath).firstOrNull()?.family
+                ?: error("The selected file did not contain a usable font.")
+            importedFamily to active.view()
+        }
+        legacyTimeline = updated
+        mutableState.value = mutableState.value.copy(
+            timeline = updated.toPresentation(),
+            canUndo = updated.canUndo,
+            canRedo = updated.canRedo,
+            userMessage = null,
+        )
+        return family
+    }
+
+    override suspend fun exportCaptionsSrt(): String {
+        val active = legacySession ?: error("No editor session is open.")
+        return withContext(Threads.commands) { active.captionsSrt() }
+    }
+
+    override suspend fun save() {
+        withContext(Threads.commands) { runCatching { legacySession?.save() } }
+    }
+
+    override suspend fun close() {
+        runCatching { ownedExportCoordinator?.cancel() }
+        val empty = legacyTimeline?.rows?.all { it.clips.isEmpty() } ?: false
+        withContext(Threads.commands) {
+            runCatching { pause() }
+            runCatching { clearPlayback() }
+            if (empty) runCatching { deleteProject(projectPath) }
+            else runCatching { legacySession?.save() }
+        }
+        mutableState.value = mutableState.value.copy(isOpen = false, isPlaying = false)
+    }
+
+    /** Non-suspending ViewModel cleanup; session and native resource destruction stay here. */
+    override fun release() {
+        runCatching { ownedExportCoordinator?.cancel() }
+        ownedExportCoordinator = null
+        runCatching { legacySession?.save() }
+        runCatching { clearPlayback() }
+        runCatching { legacySession?.destroy() }
+        legacySession = null
+        legacyTimeline = null
+        canonicalTimelineBridge = null
+        mutableState.value = EditorWorkspaceState()
+    }
+
+    private fun TimelineView.toPresentation(): TimelinePresentation =
+        TimelinePresentation(
+            width = width.toInt(),
+            height = height.toInt(),
+            fpsNumerator = fpsNum.coerceAtLeast(1L),
+            fpsDenominator = fpsDen.coerceAtLeast(1L),
+            durationUs = durationUs,
+            revision = revision,
+            canUndo = canUndo,
+            canRedo = canRedo,
+            rows = rows.map { row ->
+                TimelineRowPresentation(
+                    trackId = row.trackId,
+                    kind = row.kind.toPresentationKind(),
+                    muted = row.muted,
+                    visible = row.visible,
+                    allVideos = row.allVideos,
+                    clips = row.clips.map { clip ->
+                        TimelineClipPresentation(
+                            id = clip.id,
+                            mediaId = clip.mediaId,
+                            kind = clip.kind,
+                            path = clip.path,
+                            name = clip.name,
+                            text = clip.text,
+                            startUs = clip.startUs,
+                            durationUs = clip.durationUs,
+                            sourceStartUs = clip.sourceStartUs,
+                            mediaDurationUs = clip.mediaDurationUs,
+                            speed = clip.speed,
+                            volume = clip.volume,
+                            fadeInUs = clip.fadeInUs,
+                            fadeOutUs = clip.fadeOutUs,
+                            keysUs = clip.keysUs,
+                            audible = clip.audible,
+                            muted = clip.muted,
+                            effectId = clip.effectId,
+                            mediaWidth = clip.mediaWidth.toInt(),
+                            mediaHeight = clip.mediaHeight.toInt(),
+                        )
+                    },
+                )
+            },
+        )
+
+    private fun RowKind.toPresentationKind(): TimelineLaneKind = when (this) {
+        RowKind.MAIN -> TimelineLaneKind.MAIN
+        RowKind.OVERLAY -> TimelineLaneKind.OVERLAY
+        RowKind.AUDIO -> TimelineLaneKind.AUDIO
+        RowKind.TEXT -> TimelineLaneKind.TEXT
+        RowKind.EFFECT -> TimelineLaneKind.EFFECT
+        RowKind.FILTER -> TimelineLaneKind.FILTER
+    }
+}
