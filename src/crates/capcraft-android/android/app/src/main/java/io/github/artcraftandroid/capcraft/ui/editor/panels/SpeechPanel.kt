@@ -33,17 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.SpeechListener
-import io.github.artcraftandroid.capcraft.core.SpeechModel
-import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.core.Voice
-import io.github.artcraftandroid.capcraft.core.cancelSpeech
-import io.github.artcraftandroid.capcraft.core.captionModels
-import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
-import io.github.artcraftandroid.capcraft.core.voiceModels
-import io.github.artcraftandroid.capcraft.core.voices
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelPresentation
+import io.github.artcraftandroid.capcraft.application.editor.VoicePresentation
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
@@ -65,8 +58,8 @@ private sealed interface Job {
 @Composable
 fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
     val scope = rememberCoroutineScope()
-    var models by remember { mutableStateOf<List<SpeechModel>>(emptyList()) }
-    var voiceList by remember { mutableStateOf<List<Voice>>(emptyList()) }
+    var models by remember { mutableStateOf<List<SpeechModelPresentation>>(emptyList()) }
+    var voiceList by remember { mutableStateOf<List<VoicePresentation>>(emptyList()) }
     var model by remember { mutableIntStateOf(0) }
     var voice by remember { mutableStateOf<Int?>(null) }
     var job by remember { mutableStateOf<Job>(Job.Idle) }
@@ -78,34 +71,31 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
     var words by remember { mutableStateOf("") }
 
     LaunchedEffect(refresh) {
-        withContext(Threads.thumbnails) {
-            runCatching {
-                if (captions) {
-                    // the smallest multilingual model and the English one
-                    captionModels().filter { it.id == "tiny" || it.id == "base.en" || it.id == "base" }
-                } else {
-                    // the compact Kokoro first: the smallest download that reads in many voices
-                    voiceModels().sortedBy { m ->
-                        when {
-                            m.id.contains("kokoro-int8") -> 0
-                            m.id.contains("kokoro") -> 1
-                            else -> 2
-                        }
+        vm.loadSpeechModels(if (captions) SpeechModelCatalog.CAPTIONS else SpeechModelCatalog.VOICE) { available ->
+            models = if (captions) {
+                available.filter { it.id == "tiny" || it.id == "base.en" || it.id == "base" }
+            } else {
+                available.sortedBy { model ->
+                    when {
+                        model.id.contains("kokoro-int8") -> 0
+                        model.id.contains("kokoro") -> 1
+                        else -> 2
                     }
                 }
-            }.getOrDefault(emptyList()) to runCatching {
-                // voices read as they are, not cloned from a recording
-                if (captions) emptyList() else voices().filter { !it.name.contains("clone", ignoreCase = true) }
-            }.getOrDefault(emptyList())
-        }.let { (m, v) ->
-            models = m
-            voiceList = v
+            }
+            if (!captions) {
+                vm.loadAvailableVoices { voices ->
+                    voiceList = voices.filter { !it.name.contains("clone", ignoreCase = true) }
+                }
+            } else {
+                voiceList = emptyList()
+            }
         }
     }
-    DisposableEffect(Unit) { onDispose { if (job is Job.Running) runCatching { cancelSpeech() } } }
+    DisposableEffect(Unit) { onDispose { if (job is Job.Running) vm.cancelSpeechProcessing() } }
 
-    val listener = remember {
-        object : SpeechListener {
+    val callbacks = remember {
+        object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) {
                     val label = when (stage) {
@@ -118,25 +108,33 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
                     job = Job.Running(label, fraction)
                 }
             }
-
-            override fun onDone(result: TimelineView?) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) {
                     job = Job.Idle
-                    if (result != null) {
-                        vm.applyView(result)
-                        vm.panel = null
-                        vm.message = if (captions) "Captions added" else "Speech added"
-                    } else {
-                        refresh++
-                    }
+                    vm.panel = null
+                    vm.message = if (captions) "Captions added" else "Speech added"
                 }
             }
-
             override fun onFailed(message: String) {
                 scope.launch(Dispatchers.Main) {
                     job = Job.Idle
                     vm.message = message
                 }
+            }
+        }
+    }
+    val downloadCallbacks = remember {
+        object : EditorProcessingCallbacks {
+            override fun onProgress(fraction: Float, stage: String) {
+                scope.launch(Dispatchers.Main) {
+                    job = Job.Running(if (stage == "download") "Downloading" else "Preparing", fraction)
+                }
+            }
+            override fun onCompleted() {
+                scope.launch(Dispatchers.Main) { job = Job.Idle; refresh++ }
+            }
+            override fun onFailed(message: String) {
+                scope.launch(Dispatchers.Main) { job = Job.Idle; vm.message = message }
             }
         }
     }
@@ -200,7 +198,7 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
                         trackColor = Palette.Disabled,
                     )
                     Spacer(Modifier.height(10.dp))
-                    Text("Cancel", style = Type.BodyStrong, modifier = Modifier.clickable { runCatching { cancelSpeech() }; job = Job.Idle })
+                    Text("Cancel", style = Type.BodyStrong, modifier = Modifier.clickable { vm.cancelSpeechProcessing(); job = Job.Idle })
                 }
                 Job.Idle -> {
                     val m = chosen
@@ -218,27 +216,19 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
                                 val target = m ?: return@clickable
                                 if (!target.downloaded) {
                                     job = Job.Running("Downloading", 0f)
-                                    runCatching { downloadSpeechModel(target.id, target.family, listener) }
-                                        .onFailure { job = Job.Idle; vm.message = it.userMessage }
+                                    vm.downloadSpeechModel(target.id, target.family, downloadCallbacks)
                                     return@clickable
                                 }
-                                val s = vm.session ?: return@clickable
                                 if (captions) {
                                     job = Job.Running("Reading the sound", 0f)
-                                    scope.launch(Threads.commands) {
-                                        runCatching { s.autoCaptions(target.id, replace && existing > 0, listener) }
-                                            .onFailure { e -> launch(Dispatchers.Main) { job = Job.Idle; vm.message = e.userMessage } }
-                                    }
+                                    vm.runAutoCaptions(target.id, replace && existing > 0, callbacks)
                                 } else {
                                     val v = voice ?: return@clickable
                                     if (typed && words.isBlank()) return@clickable
                                     job = Job.Running("Generating", 0f)
                                     val at = vm.playhead
-                                    scope.launch(Threads.commands) {
-                                        runCatching {
-                                            if (clipId == null) s.speakText(words, at, target.id, v, listener) else s.textToSpeech(clipId, target.id, v, listener)
-                                        }.onFailure { e -> launch(Dispatchers.Main) { job = Job.Idle; vm.message = e.userMessage } }
-                                    }
+                                    if (clipId == null) vm.runSpeakText(words, at, target.id, v, callbacks)
+                                    else vm.runTextToSpeech(clipId, target.id, v, callbacks)
                                 }
                             },
                         contentAlignment = Alignment.Center,
@@ -281,7 +271,7 @@ private fun voiceLabel(raw: String): String {
     return if (parts.size >= 2 && parts.first().length == 2) "$name$accent" else name
 }
 
-private fun mb(bytes: ULong): String = "%.0f MB".format(bytes.toLong() / 1_048_576.0)
+private fun mb(bytes: Long): String = "%.0f MB".format(bytes / 1_048_576.0)
 
 @Suppress("unused")
 private val unusedFloat = mutableFloatStateOf(0f)
