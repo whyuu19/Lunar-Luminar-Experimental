@@ -453,20 +453,23 @@ fun TickRuler(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     onStart()
-                    val start = latest
-                    var sent = start
-                    while (true) {
-                        val e = awaitPointerEvent()
-                        val c = e.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!c.pressed) break
-                        val v = (start - (c.position.x - down.position.x) / gap).roundToInt().toFloat().coerceIn(range)
-                        if (v != sent) {
-                            sent = v
-                            onChange(v)
+                    try {
+                        val start = latest
+                        var sent = start
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!c.pressed) break
+                            val v = (start - (c.position.x - down.position.x) / gap).roundToInt().toFloat().coerceIn(range)
+                            if (v != sent) {
+                                sent = v
+                                onChange(v)
+                            }
+                            c.consume()
                         }
-                        c.consume()
+                    } finally {
+                        onDone()
                     }
-                    onDone()
                 }
             },
     ) {
