@@ -463,14 +463,31 @@ Added coordinator-backed operations for background removal, auto captions, auto 
 
 Manual caption creation and transcript range cutting were added to EditorMutation. Basic Transform, Graphs, Transitions, Animation presets, speed/speed-curve controls, caption style propagation, filter/adjust Apply to All, and common clip actions now use typed mutation entry points or typed multi-clip batches. Existing panel UI and control flow were preserved.
 
-## 35. Remaining Phase 0 blockers identified by source audit
+## 35. Updated Phase 0 source-audit status
 
-Phase 0 remains In Progress. The remaining known UI-to-legacy paths are:
+The earlier blocker list for voiceover captions, transcript operations, Custom Cutout, Video Quality, and the generic panel bridge is superseded: those paths have since been moved to typed mutations or coordinator-backed operations. The `LegacyEditorOperations.kt` facade, ViewModel `session` / `edit` / `command` compatibility methods, and raw coordinator command bridge have been removed.
 
-1. Enter Captions voiceover generation still invokes the legacy session directly.
-2. Transcript recognition and pause removal still use the legacy session/edit facade.
-3. Custom Cutout still invokes legacy smart-stroke/background operations and one transitional command path.
-4. Video Quality still submits a combined raw command payload.
-5. The restricted LegacyEditorOperations facade and transitional raw-command bridge must be reduced to zero UI call sites, while remaining platform/editor preview and export wiring is completed and reviewed.
+A source-level scan of all 39 editor panel files found no remaining `vm.session`, `vm.edit { }`, or `vm.command(...)` call sites. Dock, Timeline, EditorScreen's keyframe control, and PreviewOverlay now dispatch semantic mutations. Collage layout code is in the application legacy adapter package rather than the UI panel package.
 
-No build, test, APK execution, device validation, benchmark, or CI was run. Those remain deferred to Phase 11.
+**Phase 0 remains In Progress.** The remaining work is no longer generic panel write coupling; it is read-model and platform-boundary completion:
+
+1. Replace the remaining UI-facing legacy `TimelineView`, `ClipView`, and `RowKind` dependencies with application presentation models. The ViewModel still exposes legacy timeline/session-derived read data, and Dock still consumes `ClipView` / `RowKind`.
+2. Move Performance Diagnostics behind an application diagnostics port and immutable presentation model; its screen currently imports core and engine diagnostics directly.
+3. Complete the main preview and export adapter review, including request cancellation, Activity recreation, editor close, export job ownership, and resource release.
+4. Perform a complete source-level dependency review and update the Phase 0 completion checklist only after those boundaries are clean.
+
+No build, test, APK execution, device validation, benchmark, or CI was run. All executable verification remains deferred to Phase 11.
+
+## 36. Application-owned editor presentation models
+
+Moved `TimelineLaneKind`, `TimelineClipPresentation`, `TimelineRowPresentation`, `TimelinePresentation`, and `PreviewOverlayBoxPresentation` from the UI package into `application/editor/presentation`. The legacy coordinator now maps legacy session values into application-owned presentation contracts without importing UI packages. The UI retains only timeline time/duration formatting helpers.
+
+## 37. Transitional panel bridge removal and interaction migration
+
+Deleted `LegacyEditorOperations.kt` after migrating all editor panel actions to typed mutations or semantic ViewModel/coordinator methods. Removed the ViewModel's nullable facade property and generic `edit` / raw `command` methods, together with the transitional coordinator API/implementation. No panel call site depends on those bridges.
+
+Additional typed interaction mutations now cover split, duplicate, trim, reorder-main, move-clip, keyframe toggle, and preview-overlay transform gestures. The transform keyframe batch preserves the existing `preview-transform` gesture grouping. Video Quality uses one composite typed mutation; voiceover captions, transcribe, pause removal, smart-stroke read, cutout-stroke insertion, and related async operations are coordinator-owned.
+
+The collage layout math and legacy session command adapter moved into `application/legacy/LegacyCollageLayout.kt`, removing the legacy coordinator's import from `ui.editor.panels`.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

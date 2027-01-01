@@ -687,14 +687,14 @@ No build/test/CI success may be claimed before the relevant checks have actually
 - **README roadmap:** this document.
 - **Implementation roadmap:** Phase 0 is In Progress; foundational domain/timebase/engine API contracts are committed.
 - **New engine modules:** not yet implemented as a complete replacement.
-- **Legacy UI coupling:** Timeline.kt, PreviewOverlay.kt, HomeScreen.kt, ExportScreen.kt, ExportSheet.kt, EditorScreen preview, CoverEditor, and timeline thumbnails consume Lunar-owned presentation models/ports. `LegacyEditorCoordinator` owns editor lifecycle/playback/history and executes typed common mutations plus file-backed add-to-main, overlay/audio/sticker insertion, clip replace/reverse, background image, canvas sizing, caption import, composite Collage/AutoCut workflows, font import, and SRT caption readback. `EditorViewModel` still borrows the transitional session for remaining panel-specific editing; a marked raw-command bridge also remains.
+- **Legacy UI coupling:** Editor panel writes now use typed mutations or semantic coordinator operations; the `LegacyEditorOperations` facade and generic `vm.edit {}` / `vm.command(...)` bridges have been removed. `LegacyEditorCoordinator` is the only owner of the old `MobileSession` adapter. Timeline and overlay presentation contracts live under `application/editor/presentation`, with layout/formatting helpers kept in UI. Remaining Phase 0 work is concentrated in legacy timeline read models still exposed by `EditorViewModel`/some panels, the diagnostics screen's direct core/engine imports, and final preview/export lifecycle and dependency review.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
 ### Phase tracking
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Architecture foundation and legacy decoupling | In Progress — Timeline, Overlay, project library, export, preview, thumbnail, editor lifecycle, typed common/file-backed mutations, composite Collage/AutoCut workflows, font import, and SRT caption readback established; remaining panel-specific commands still use transitional session access |
+| 0 | Architecture foundation and legacy decoupling | In Progress — typed panel/timeline/preview writes, async feature coordinator paths, and presentation contracts established; generic panel facade/raw command bridge removed; remaining legacy read-model, diagnostics, preview/export lifecycle, and source dependency review outstanding |
 | 1 | Project Core | Planned |
 | 2 | Timeline Engine | Planned |
 | 3 | Media Engine | Planned |
@@ -801,3 +801,11 @@ Clip speed and speed-curve presets now use typed EditorMutation variants, preser
 ### Phase 0 progress — asynchronous feature and bulk-panel migration
 
 The editor coordinator now owns the active paths for background removal, speech generation, auto captions/lyrics, body effects, voice isolation, motion blur, and enhancement. The associated panels consume UI-neutral progress/completion/failure callbacks and request cancellation through the ViewModel/coordinator. Beats panel session guarding now reads coordinator state. Manual caption entry and transcript range cutting use typed mutations. The remaining known legacy UI paths are Enter Captions voiceover generation, Transcript recognition and pause removal, Custom Cutout stroke/background processing, and Video Quality's combined raw command batch. The transitional panel facade/raw command bridge remains until these and the remaining preview/editor wiring are resolved.
+
+### Phase 0 progress — typed panel and timeline interaction closure
+
+The remaining direct panel operations were migrated: voiceover captions, transcript recognition/pause removal, smart-stroke reading, cutout strokes, Video Quality settings, clip split/duplicate/delete, trim, main-track reorder, clip move, keyframe toggle, and preview transform updates. These use typed mutations or semantic coordinator operations. The existing panel layout, preview interaction, and save/selection paths were preserved.
+
+The unused `LegacyEditorOperations` facade was deleted, along with the ViewModel's `session`, `edit`, and `command` compatibility APIs and the raw coordinator command bridge. The collage layout algorithm moved from the UI panel file into `application/legacy/LegacyCollageLayout.kt`. Timeline and overlay presentation data types moved into `application/editor/presentation`; clock/duration formatting remains in UI.
+
+A source-level scan found no `vm.session`, `vm.edit { }`, or `vm.command(...)` call sites in the 39 editor panel source files. This does not close Phase 0: the editor still exposes legacy timeline read models through the ViewModel, and diagnostics/preview/export lifecycle boundaries need final review.
