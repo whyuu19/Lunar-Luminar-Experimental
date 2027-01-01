@@ -271,3 +271,12 @@ The ViewModel's clip-transform read now honours its requested timestamp. Obsolet
 A static source-marker comparison found references for all 50 declared EditorMutation variants across the dispatcher and specialized executors. This confirms route references only; it is not compilation or runtime proof.
 
 **Still open:** exact external-file/derived-asset lifecycle and rollback evidence for operations whose generated files live outside the canonical native project document; final end-to-end audit of every active feature entrypoint; and Phase 2 exit review. Phase 2 remains **IN PROGRESS**. No build, test, Gradle, APK, benchmark, device check, or CI was run; executable verification remains deferred to Phase 11.
+
+
+## Follow-up — timeline failure boundary and resource identity details (2027-01-02)
+
+Native timeline receipt validation and before/after partial-failure observation now live in LegacyTimelineMutationCoordinator rather than LegacyEditorCoordinator. The session coordinator delegates the operation and receives only the timeline result plus an accepted receipt; canonical full-project transaction reconciliation remains at the outer mutation boundary.
+
+Direct coordinator resource transactions now include exact returned identity details where the action exposes them: imported media records its project-local file path, imported looks record their resource IDs, and font imports record the resolved family and source path. This supplements the full native project snapshot rather than claiming that the snapshot itself tracks every external file.
+
+The active panel cleanup also covers video-quality auto-adjustment and voiceover package metadata. These now use the same ViewModel/application ports as effect browsing and font selection. No native media helper or engine dispatcher remains in those migrated panels.
