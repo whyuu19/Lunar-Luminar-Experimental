@@ -40,7 +40,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.ClipBox
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.SpeechListener
 import io.github.artcraftandroid.capcraft.core.TimelineView
@@ -87,7 +87,7 @@ internal fun clipShape(vm: EditorViewModel, clip: ClipView): FloatArray {
  * its width and height: back through the clip's place on the frame ([b]), its straightening and
  * its crop ([shape], from [clipShape]). Null off the clip.
  */
-internal fun sourcePoint(b: ClipBox, shape: FloatArray, clip: ClipView, p: Offset, w: Float, h: Float): Offset? {
+internal fun sourcePoint(b: PreviewOverlayBoxPresentation, shape: FloatArray, clip: ClipView, p: Offset, w: Float, h: Float): Offset? {
     val cx = (b.cx * w).toFloat()
     val cy = (b.cy * h).toFloat()
     val a = Math.toRadians(-b.rotation).toFloat()
@@ -334,11 +334,11 @@ private fun ChromaSlider(
 fun ChromaSurface(vm: EditorViewModel, modifier: Modifier) {
     val clip = vm.selectedClip ?: return
     val at = ChromaPick.at ?: return
-    val session = vm.session
+    val hasOpenSession = vm.hasOpenSession
     val playhead = vm.playhead
-    val box by produceState<ClipBox?>(null, session, vm.timeline?.revision, playhead, clip.id) {
-        val s = session ?: return@produceState
-        value = withContext(Threads.commands) { runCatching { s.clipBoxes(playhead) }.getOrDefault(emptyList()) }.firstOrNull { it.clipId == clip.id }
+    val box by produceState<PreviewOverlayBoxPresentation?>(null, hasOpenSession, vm.timeline?.revision, playhead, clip.id) {
+        if (!hasOpenSession) return@produceState
+        value = vm.readClipTransform(clip.id, playhead)
     }
     val speed = clip.speed.takeIf { it > 0 } ?: 1.0
     val sourceUs = if (clip.kind == "video") {
