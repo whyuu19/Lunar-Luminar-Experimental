@@ -943,3 +943,12 @@ Split, duplicate, trim, move, and delete now pass through a dedicated `LegacyTim
 The timeline execution receipt now retains the exact pre-mutation native snapshot, normalized typed mutation, post-mutation native snapshot, operation kind, and created/removed clip-ID sets. The coordinator clears the previous receipt before each execution, preventing stale receipt reuse after a failed operation.
 
 Created/removed ID sets are not treated as parent-child lineage: split/duplicate mapping must come from explicit backend metadata or a separately validated reconciliation algorithm. This is groundwork for canonical reconciliation, not a transfer of mutation/history ownership. Native undo/redo remains authoritative, UI remains unchanged, and no build/test/CI was run; verification remains reserved for Phase 11.
+
+
+### Phase 2 progress — loss-aware legacy snapshot conversion
+
+The legacy-to-canonical timeline snapshot converter now preserves clip metadata previously omitted: media ID, kind, path, display name, text, media duration, speed, volume, fades, keyframe timestamps, audible/muted state, effect ID, and media dimensions. Track-level `allVideos` and timeline duration are retained as namespaced canonical properties.
+
+A canonical media asset is created and linked only when a nonblank native media ID maps consistently to a nonblank source path and a supported media kind (`video`, `audio`, or `image`). Ambiguous or incomplete mappings remain unlinked rather than guessed; clip metadata is still retained for later reconciliation.
+
+This reduces conversion loss but does not transfer mutation/history ownership or make canonical state authoritative. UI is unchanged. No build/test/CI was run; executable verification remains reserved for Phase 11.
