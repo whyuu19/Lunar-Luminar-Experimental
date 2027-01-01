@@ -50,11 +50,20 @@ internal class LegacyTimelineExecutionAdapter {
     ): Result = withContext(Threads.commands) {
         val beforeIds = before.rows.asSequence().flatMap { it.clips.asSequence() }
             .map { it.id }.toSet()
+        var explicitLineage = emptyList<ClipLineage>()
 
         val (operation, updated) = when (mutation) {
             is EditorMutation.SplitClips -> {
                 require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to split." }
-                Operation.SPLIT to session.split(mutation.clipIds, mutation.atMicroseconds)
+                val split = session.splitWithLineage(mutation.clipIds, mutation.atMicroseconds)
+                explicitLineage = split.lineage.map { mapping ->
+                    ClipLineage(
+                        kind = LineageKind.SPLIT,
+                        sourceClipId = mapping.sourceClipId,
+                        resultClipIds = setOf(mapping.sourceClipId, mapping.createdTailClipId),
+                    )
+                }
+                Operation.SPLIT to split.timeline
             }
             is EditorMutation.DuplicateClip ->
                 Operation.DUPLICATE to session.duplicate(mutation.clipId)
@@ -88,18 +97,7 @@ internal class LegacyTimelineExecutionAdapter {
                 mutation.clipId in beforeIds &&
                 mutation.clipId in afterIds ->
                 listOf(ClipLineage(LineageKind.DUPLICATE, mutation.clipId, setOf(createdId)))
-            operation == Operation.SPLIT &&
-                mutation is EditorMutation.SplitClips &&
-                mutation.clipIds.size == 1 &&
-                createdId != null &&
-                createdId in afterIds &&
-                mutation.clipIds.single() in beforeIds &&
-                mutation.clipIds.single() in afterIds ->
-                listOf(ClipLineage(
-                    LineageKind.SPLIT,
-                    mutation.clipIds.single(),
-                    setOf(mutation.clipIds.single(), createdId),
-                ))
+            operation == Operation.SPLIT -> explicitLineage
             else -> emptyList()
         }
         Result(
