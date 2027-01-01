@@ -675,7 +675,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Stores or clears a speed curve from immutable points; JSON encoding stays in the ViewModel. */
-    fun setClipSpeedCurve(clipId: String, points: List<Pair<Double, Double>>?) {
+    fun setClipSpeedCurve(
+        clipId: String,
+        points: List<Pair<Double, Double>>?,
+        gestureId: String? = null,
+    ) {
         val curve = points?.let { values ->
             JSONArray().apply {
                 values.forEach { (at, speed) ->
@@ -683,7 +687,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 }
             }
         } ?: JSONObject.NULL
-        command(JSONObject().put("op", "setClipSpeedCurve").put("clipId", clipId).put("curve", curve))
+        command(
+            JSONObject().put("op", "setClipSpeedCurve").put("clipId", clipId).put("curve", curve),
+            gestureId,
+        )
     }
 
     /** Changes the project canvas and reapplies the existing collage layout as one legacy edit flow. */
@@ -737,6 +744,36 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun duplicateClip(clipId: String) {
         if (clipId.isBlank()) return
         edit(select = { it.createdId.ifEmpty { null } }) { duplicate(clipId) }
+    }
+
+    /** Splits one clip at an absolute timeline position. */
+    fun splitClip(clipId: String, atMicroseconds: Long) {
+        if (clipId.isBlank() || atMicroseconds < 0L) return
+        edit { split(listOf(clipId), atMicroseconds) }
+    }
+
+    /** Trims the leading or trailing edge by the supplied timeline delta. */
+    fun trimClip(clipId: String, leadingEdge: Boolean, deltaMicroseconds: Long) {
+        if (clipId.isBlank() || deltaMicroseconds == 0L) return
+        edit { trim(clipId, leadingEdge, deltaMicroseconds) }
+    }
+
+    /** Reorders a clip on the main track to the requested zero-based index. */
+    fun reorderMainClip(clipId: String, targetIndex: Int) {
+        if (clipId.isBlank() || targetIndex < 0) return
+        edit { reorderMain(clipId, targetIndex.toUInt()) }
+    }
+
+    /** Moves an overlay one or more positions in its current stacking order. */
+    fun restackClip(clipId: String, amount: Int) {
+        if (clipId.isBlank() || amount == 0) return
+        edit { restack(clipId, amount) }
+    }
+
+    /** Applies one prepared set of commands as a single legacy edit operation. */
+    fun applyTimelineBatch(batch: JSONArray) {
+        if (batch.length() == 0) return
+        edit { applyBatch(batch.toString()) }
     }
 
     private fun normalizeRotation(value: Double): Double {
