@@ -30,6 +30,7 @@ internal class LegacyAsyncMutationLifecycle(
         result: TimelineView?,
         currentProjectId: ProjectId?,
         hasActiveSession: Boolean,
+        currentCanonicalRevision: () -> Long?,
         publishResult: (TimelineView) -> Unit,
         currentTimeline: () -> TimelineView?,
     ) {
@@ -55,7 +56,7 @@ internal class LegacyAsyncMutationLifecycle(
         val completion = EditorMutationExecutionCompletion(
             value = Unit,
             nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
-            canonicalRevisionAfter = currentProjectId?.let { request.revisionsBefore.canonicalBefore },
+            canonicalRevisionAfter = currentCanonicalRevision(),
             evidence = after?.let {
                 MutationStateEvidence.TimelineProjection(
                     beforeRevision = request.revisionsBefore.nativeBefore,
