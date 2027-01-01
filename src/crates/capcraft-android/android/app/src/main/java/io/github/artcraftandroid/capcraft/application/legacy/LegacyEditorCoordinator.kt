@@ -113,7 +113,7 @@ class LegacyEditorCoordinator(
 
     /** Native timeline execution receipts retained for the next canonical reconciliation step. */
     private var lastTimelineExecutionResult: LegacyTimelineExecutionAdapter.Result? = null
-    private val timelineExecutionAdapter = LegacyTimelineExecutionAdapter()
+    private val timelineMutationCoordinator = LegacyTimelineMutationCoordinator()
     private val mutationExecutionBoundary = EditorMutationExecutionBoundary()
     private val playbackCoordinator = LegacyPlaybackCoordinator()
     private val historyCoordinator = LegacyHistoryCoordinator()
@@ -661,14 +661,14 @@ class LegacyEditorCoordinator(
         val before = legacyTimeline ?: withContext(Threads.commands) { active.view() }
         // Never let a failed operation leave an older receipt looking like the latest execution.
         lastTimelineExecutionResult = null
-        val result = timelineExecutionAdapter.execute(active, before, mutation)
-        // Consume a fresh receipt into the canonical mirror as one atomic timeline command.
-        // If reconciliation cannot preserve identity/metadata, resnapshot from native state rather
-        // than allowing a stale mirror to normalize the next user operation.
-        val reconciled = canonicalTimelineBridge?.reconcile(result) == true
-        if (!reconciled) canonicalTimelineBridge?.synchronize(result.timeline.toPresentation())
-        lastTimelineExecutionResult = result.takeIf { reconciled }
-        return result.timeline
+        val execution = timelineMutationCoordinator.execute(
+            session = active,
+            before = before,
+            mutation = mutation,
+            canonicalBridge = canonicalTimelineBridge,
+        )
+        lastTimelineExecutionResult = execution.acceptedReceipt
+        return execution.timeline
     }
 
     private suspend fun applyLegacyPayload(
