@@ -860,3 +860,8 @@ Audio Effects and Animation panels now use `TimelineClipPresentation` for select
 ### Phase 0 progress — background panel read model
 
 BackgroundPanel now resolves its target clip and main lane from `TimelinePresentation` / `TimelineClipPresentation` and keys its background refresh to the presentation revision. This removes its remaining direct `TimelineView`, `ClipView`, and `RowKind` reads. Phase 0 remains in progress because EditorViewModel still owns legacy timeline mutation results and exposes several compatibility helpers; these require further boundary extraction before closure.
+
+
+### Phase 0 progress — speed and blend panel presentation
+
+The remaining selected-clip panels in `PanelHost` now use `selectedClipPresentation`; clip metadata reads use the coordinator-backed `clipJson` accessor rather than reading a JSON field from a legacy clip object. `SpeedCurveEditor` now accepts `TimelineClipPresentation`. This narrows the UI-facing legacy clip surface further, while ViewModel's own legacy timeline state and compatibility operations remain open work.

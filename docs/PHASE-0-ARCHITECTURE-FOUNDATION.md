@@ -574,3 +574,10 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 BackgroundPanel now uses `timelinePresentation` and `selectedClipPresentation` to choose the active main-track clip. Its refresh effect keys off the presentation revision. No layout or panel behavior was intentionally changed. Phase 0 remains open: `EditorViewModel` still imports legacy `TimelineView`, `ClipView`, and `RowKind` for mutation results, beat calculations, and compatibility methods. Those boundaries must be migrated before Phase 1.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 46. Speed and blend panel presentation migration
+
+Speed, Blend, Volume, Opacity, and Fade panels now resolve selection through `selectedClipPresentation`. Speed-curve metadata is read via `EditorViewModel.clipJson`, which routes through `EditorCoordinator.readClipJson`; `SpeedCurveEditor` accepts `TimelineClipPresentation` instead of `ClipView`. Panel controls and editing behavior are preserved. Phase 0 is not closed because the ViewModel still holds a legacy `TimelineView` state and exposes legacy compatibility operations.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

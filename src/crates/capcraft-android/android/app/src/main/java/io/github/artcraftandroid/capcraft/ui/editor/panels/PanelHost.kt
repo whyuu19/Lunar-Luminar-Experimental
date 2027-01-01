@@ -522,11 +522,11 @@ private fun posToSpeed(p: Float) = exp(ln(MIN_SPEED) + p * (ln(MAX_SPEED) - ln(M
 
 @Composable
 private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
     val tab = if (curve) 1 else 0
     // the pitch choice sits in the bar, at the left of the title, as the reference has it; a sound's
     // speed has it at the top right instead, with no durations
-    val pitchFollows = remember(clip.json) { vm.clipJson(clip.id)?.optBoolean("preservePitch", true) == false }
+    val pitchFollows = remember(clip.id) { vm.clipJson(clip.id)?.optBoolean("preservePitch", true) == false }
     val sound = clip.kind == "audio"
     val pitch: @Composable () -> Unit = {
         Row(
@@ -583,8 +583,8 @@ private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
                 }
             }
         } else {
-            val current: List<Pair<Double, Double>>? = remember(clip.json) {
-                runCatching { JSONObject(clip.json).optJSONArray("speedCurve") }.getOrNull()?.let { a ->
+            val current: List<Pair<Double, Double>>? = remember(clip.id) {
+                runCatching { vm.clipJson(clip.id)?.optJSONArray("speedCurve") }.getOrNull()?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it).let { p -> p.optDouble("at") to p.optDouble("speed") } }
                 }
             }
@@ -708,8 +708,8 @@ private fun BlendSample(id: String) {
 /** How an overlay mixes with what is under it: the modes across, and how strongly under them. */
 @Composable
 private fun BlendPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
-    val json = remember(clip.json) { vm.clipJson(clip.id) }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
+    val json = remember(clip.id) { vm.clipJson(clip.id) }
     val current = json?.optString("blend")?.ifEmpty { "normal" } ?: "normal"
     var v by remember(clip.id) { mutableFloatStateOf(((json?.optDouble("opacity", 1.0) ?: 1.0) * 100).toFloat()) }
     PanelFrame("Splice", vm, height = 190.dp) {
@@ -733,10 +733,10 @@ private fun BlendPanel(vm: EditorViewModel) {
 
 @Composable
 private fun VolumePanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
     // the slider's middle is 100%: the left half runs to silence, the right half up to 1000%
     var at by remember(clip.id) { mutableFloatStateOf(volumeToSlider((clip.volume * 100).toFloat())) }
-    val chain = remember(clip.json) {
+    val chain = remember(clip.id) {
         vm.clipJson(clip.id)?.optJSONArray("filters")?.let { c -> (0 until c.length()).map { c.getJSONObject(it).optString("id") } }.orEmpty()
     }
 
@@ -866,7 +866,7 @@ fun CheckChip(label: String, on: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun OpacityPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
     val start = remember(clip.id) { vm.clipJson(clip.id)?.optDouble("opacity", 1.0) ?: 1.0 }
     var v by remember(clip.id) { mutableFloatStateOf((start * 100).toFloat()) }
     PanelFrame("Opacity", vm, height = 170.dp) {
@@ -886,7 +886,7 @@ private fun OpacityPanel(vm: EditorViewModel) {
 
 @Composable
 private fun FadePanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
     val json = remember(clip.id) { vm.clipJson(clip.id) }
     val max = (clip.durationUs / 2e6).toFloat().coerceAtMost(10f).coerceAtLeast(0.1f)
     var fadeIn by remember(clip.id) { mutableFloatStateOf((json?.optDouble("fadeIn", 0.0) ?: 0.0).toFloat().coerceAtMost(max)) }

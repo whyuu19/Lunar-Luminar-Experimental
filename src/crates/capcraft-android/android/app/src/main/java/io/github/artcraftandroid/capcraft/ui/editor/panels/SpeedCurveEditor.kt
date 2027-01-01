@@ -33,7 +33,7 @@ import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
-import io.github.artcraftandroid.capcraft.core.ClipView
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
@@ -63,7 +63,7 @@ private fun meanOf(points: List<Pair<Double, Double>>): Double {
  * their neighbours. Add beat puts a point at the playhead; Delete beat takes the chosen one away.
  */
 @Composable
-fun SpeedCurveEditor(vm: EditorViewModel, clip: ClipView, start: List<Pair<Double, Double>>, onBack: () -> Unit) {
+fun SpeedCurveEditor(vm: EditorViewModel, clip: TimelineClipPresentation, start: List<Pair<Double, Double>>, onBack: () -> Unit) {
     var points by remember(clip.id) { mutableStateOf(start.sortedBy { it.first }) }
     var chosen by remember(clip.id) { mutableIntStateOf(-1) }
     val sourceSeconds = clip.durationUs * clip.speed / 1e6
