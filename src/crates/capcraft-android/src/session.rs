@@ -574,7 +574,7 @@ impl MobileSession {
         let mut state = self.lock();
         state.session.replace_project(snapshot.project);
         // Validate every fallible field before mutating the live session so restoration is atomic.
-        state.session.set_name(project_name)?;
+        state.session.set_name(project_name).map_err(MobileError::Failed)?;
         state.names = crate::history::Names::new(&state.session);
         state.flat = None;
         state.scrubbed.clear();
