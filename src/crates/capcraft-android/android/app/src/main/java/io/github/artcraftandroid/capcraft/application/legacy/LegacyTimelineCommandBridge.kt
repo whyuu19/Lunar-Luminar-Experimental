@@ -81,15 +81,28 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             .flatMap { it.clips.asSequence() }
             .map { it.id }
             .toSet()
+        // Compare the complete immutable presentation, not only IDs: the same clips may have
+        // moved or changed properties since a receipt was captured.
+        if (result.beforeTimeline.toPresentation().rows != sourcePresentation.rows) return false
         if (beforeIds != currentIds) return false
         if (result.createdClipIds != afterIds - beforeIds) return false
         if (result.removedClipIds != beforeIds - afterIds) return false
         return when (result.mutation) {
-            is EditorMutation.SplitClips -> result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT
-            is EditorMutation.DuplicateClip -> result.operation == LegacyTimelineExecutionAdapter.Operation.DUPLICATE
-            is EditorMutation.TrimClip -> result.operation == LegacyTimelineExecutionAdapter.Operation.TRIM
-            is EditorMutation.MoveClip -> result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE
-            is EditorMutation.DeleteClips -> result.operation == LegacyTimelineExecutionAdapter.Operation.DELETE
+            is EditorMutation.SplitClips ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT
+            is EditorMutation.DuplicateClip ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.DUPLICATE &&
+                    result.createdClipIds.size == 1 && result.removedClipIds.isEmpty()
+            is EditorMutation.TrimClip ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.TRIM &&
+                    result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty()
+            is EditorMutation.MoveClip ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE &&
+                    result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty()
+            is EditorMutation.DeleteClips ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.DELETE &&
+                    result.createdClipIds.isEmpty() &&
+                    result.removedClipIds.all { it in result.mutation.clipIds }
             else -> false
         }
     }
