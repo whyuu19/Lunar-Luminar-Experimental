@@ -749,7 +749,7 @@ The editor coordinator now also owns typed operations for shape/text/layer creat
 
 ### Phase 0 progress — legacy helper and query isolation
 
-**Historical migration note — superseded by the active-route revalidation below:** an earlier incremental entry recorded preview/query isolation in a different integration snapshot. The current configured source still has direct session reads in `EditorViewModel` and direct session access in `BasicPanel`; treat the bottom-of-file Phase 2 revalidation and `docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md` as authoritative for current status.
+**Historical migration note — superseded by current source revalidation:** an earlier snapshot described direct `BasicPanel` session access. That panel has since moved its transform query behind `EditorTimelineReadCoordinator` and immutable `ClipTransformPresentation`; `EditorScreen` also uses preview-port methods instead of reading the session for frame rendering. The remaining direct native ownership is in `EditorViewModel` itself. See `docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md` for the current map.
 
 
 ### Phase 0 progress — ViewModel session boundary reduction
@@ -1049,7 +1049,7 @@ A fresh source re-read confirms the integration blocker is still present in the 
 - `EditorScreen` creates `EditorViewModel.Factory(app, path)` and calls `vm.open(...)`; it does not call `CapCraftApplication.createEditorWorkspace`.
 - `EditorViewModel` directly imports `MobileSession`, stores `session: MobileSession?` and `timeline: TimelineView?`, opens the native session itself, and exposes `edit(block: MobileSession.() -> TimelineView)`.
 - Playback/history/save/close paths still call native session methods. The UI preview loop and cover capture also call `session.frame(...)` directly through the ViewModel.
-- `BasicPanel` reads `vm.session` and calls `clipBoxes` through core `ClipBox` and the engine command dispatcher. `PanelHost` still has generic `vm.edit { ... }` calls for loudness matching, canvas/collage work, and batch transition updates.
+- `BasicPanel` now reads transform geometry through `EditorTimelineReadCoordinator`; `PanelHost`'s previously identified generic compound edit call sites have been replaced by named ViewModel methods. The remaining generic `MobileSession.() -> TimelineView` executor and native session lifecycle are inside `EditorViewModel`.
 - `CapCraftApplication.createEditorWorkspace` already creates an `EditorCoordinator`, `PreviewCoordinator`, and `ExportCoordinator`; `PreviewCoordinator` already exposes frame rendering and cover-save ports. These are available foundations, not proof that the active editor uses them.
 
 **Cutover safety rule:** the new screen ViewModel must open and own exactly one workspace through the application composition root. Do not open a second `MobileSession` alongside `LegacyEditorCoordinator`, and do not keep the old and new sessions concurrently writing the same project. The 56-function/state inventory in `docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md` remains the mapping baseline.
