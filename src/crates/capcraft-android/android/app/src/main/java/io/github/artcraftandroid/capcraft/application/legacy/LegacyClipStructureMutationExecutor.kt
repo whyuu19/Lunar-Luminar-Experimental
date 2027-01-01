@@ -127,7 +127,9 @@ internal class LegacyClipStructureMutationExecutor {
     suspend fun execute(
         active: MobileSession,
         mutation: EditorMutation,
-    ): TimelineView? = when (mutation) {
+        recordSideEffects: (List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>) -> Unit = {},
+    ): TimelineView? {
+        val result = when (mutation) {
         is EditorMutation.ReorderMainClip -> withContext(Threads.commands) {
             require(mutation.targetIndex >= 0) { "The target main-track position is invalid." }
             active.reorderMain(mutation.clipId, mutation.targetIndex.toUInt())
@@ -195,6 +197,115 @@ internal class LegacyClipStructureMutationExecutor {
             active.matchLoudness(mutation.clipId, mutation.enabled)
         }
         else -> null
+        }
+        if (result != null) recordSideEffects(clipStructureAppliedSideEffects(mutation, result))
+        return result
+    }
+}
+
+
+private fun clipStructureAppliedSideEffects(
+    mutation: EditorMutation,
+    result: TimelineView,
+): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
+    fun applied(
+        kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+        ids: Set<String>,
+        operation: String,
+    ) = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+        kind = kind,
+        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+        affectedIds = ids,
+        details = mapOf(
+            "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(operation),
+        ),
+    )
+    return when (mutation) {
+        is EditorMutation.ReorderMainClip -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                setOf(mutation.clipId),
+                "main-track clip reordered to index ${mutation.targetIndex}",
+            ),
+        )
+        is EditorMutation.ArrangeClip -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId, mutation.targetClipId),
+                "clip stacking order changed",
+            ),
+        )
+        is EditorMutation.SetLayerReach -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "effect layer reach updated",
+            ),
+        )
+        is EditorMutation.ToggleClipKeyframe -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "clip keyframe toggled",
+            ),
+        )
+        is EditorMutation.SetLastingText -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "text clip duration updated",
+            ),
+        )
+        is EditorMutation.AutoSplitText -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "text clip automatically split",
+            ),
+        )
+        is EditorMutation.EnterCaptions -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                result.createdId.takeIf(String::isNotBlank)?.let(::setOf) ?: emptySet(),
+                "caption entries inserted into the timeline",
+            ),
+        )
+        is EditorMutation.CutTimelineRange -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                result.createdId.takeIf(String::isNotBlank)?.let(::setOf) ?: emptySet(),
+                "selected timeline range cut",
+            ),
+        )
+        is EditorMutation.RestackClip -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "clip stacking position updated",
+            ),
+        )
+        is EditorMutation.SetClipBackground -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                setOf(mutation.clipId),
+                "clip background applied",
+            ),
+        )
+        is EditorMutation.SetProjectBackground -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                emptySet(),
+                "project background applied",
+            ),
+        )
+        is EditorMutation.SetClipLoudnessMatch -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "clip loudness matching updated",
+            ),
+        )
+        else -> emptyList()
     }
 }
 
