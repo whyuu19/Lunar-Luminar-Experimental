@@ -35,7 +35,6 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
     )
     private var sourcePresentation = presentation
     private val workspace = ProjectWorkspace(presentation.toProjectSnapshot(timebase))
-    private val editor = TimelineEditor(workspace)
 
     /**
      * Reconciles the long-lived canonical workspace with a refreshed legacy read model.
@@ -60,6 +59,13 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
         sourcePresentation = presentation
     }
 
+    /**
+     * Builds a disposable command workspace for intent preflight. The retained workspace is a
+     * session mirror until native mutation ownership migrates; preflight must not advance that
+     * mirror before the legacy backend has accepted the corresponding operation.
+     */
+    private fun previewEditor(): TimelineEditor = TimelineEditor(ProjectWorkspace(workspace.snapshot))
+
     fun normalize(mutation: EditorMutation): EditorMutation = when (mutation) {
         is EditorMutation.MoveClip -> normalizeMove(mutation)
         is EditorMutation.TrimClip -> normalizeTrim(mutation)
@@ -75,14 +81,14 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
         val destinationTrackId = TrackId(mutation.trackId)
         val start = timebase.microsecondsToFrame(mutation.startMicroseconds.coerceAtLeast(0L))
         val result = if (located.track.id == destinationTrackId) {
-            editor.moveClip(
+            previewEditor().moveClip(
                 trackId = located.track.id,
                 clipId = located.clip.id,
                 newStart = start,
                 overlapPolicy = TimelineOverlapPolicy.ALLOW,
             ).requireApplied()
         } else {
-            editor.moveClipToTrack(
+            previewEditor().moveClipToTrack(
                 sourceTrackId = located.track.id,
                 destinationTrackId = destinationTrackId,
                 clipId = located.clip.id,
@@ -105,7 +111,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
         }
         if (proposedBoundaryUs < 0L) return mutation
         val boundary = timebase.microsecondsToFrame(proposedBoundaryUs)
-        val result = editor.trimClip(
+        val result = previewEditor().trimClip(
             trackId = located.track.id,
             clipId = located.clip.id,
             edge = if (mutation.leadingEdge) TimelineTrimEdge.START else TimelineTrimEdge.END,
@@ -133,7 +139,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             val located = TimelineQueries.findClip(workspace.snapshot, ClipId(rawId)) ?: return@forEach
             val range = io.github.artcraftandroid.capcraft.domain.timeline.TimelineFrameRange.from(located.clip)
             if (splitFrame.value > range.startInclusive.value && splitFrame.value < range.endExclusive.value) {
-                editor.splitClip(located.track.id, located.clip.id, splitFrame).requireApplied()
+                previewEditor().splitClip(located.track.id, located.clip.id, splitFrame).requireApplied()
             }
         }
         return mutation.copy(atMicroseconds = timebase.frameToMicroseconds(splitFrame))
@@ -141,7 +147,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
 
     private fun normalizeDuplicate(mutation: EditorMutation.DuplicateClip): EditorMutation {
         val located = TimelineQueries.findClip(workspace.snapshot, ClipId(mutation.clipId)) ?: return mutation
-        editor.duplicateClip(
+        previewEditor().duplicateClip(
             trackId = located.track.id,
             clipId = located.clip.id,
             offsetFrames = located.clip.duration.value,
@@ -153,7 +159,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
     private fun normalizeDelete(mutation: EditorMutation.DeleteClips): EditorMutation {
         mutation.clipIds.forEach { rawId ->
             val located = TimelineQueries.findClip(workspace.snapshot, ClipId(rawId)) ?: return@forEach
-            editor.deleteClip(located.track.id, located.clip.id).requireApplied()
+            previewEditor().deleteClip(located.track.id, located.clip.id).requireApplied()
         }
         return mutation
     }
