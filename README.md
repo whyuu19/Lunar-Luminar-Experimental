@@ -865,3 +865,8 @@ BackgroundPanel now resolves its target clip and main lane from `TimelinePresent
 ### Phase 0 progress — speed and blend panel presentation
 
 The remaining selected-clip panels in `PanelHost` now use `selectedClipPresentation`; clip metadata reads use the coordinator-backed `clipJson` accessor rather than reading a JSON field from a legacy clip object. `SpeedCurveEditor` now accepts `TimelineClipPresentation`. This narrows the UI-facing legacy clip surface further, while ViewModel's own legacy timeline state and compatibility operations remain open work.
+
+
+### Phase 0 progress — ID-based clip commands
+
+EditorViewModel clip-edit commands now accept clip IDs instead of `ClipView` objects. Cleaner, lane movement, audio extraction/recovery, linkage, freeze, mirror, rotate, replace, and reverse operations dispatch through typed mutations using IDs. Beat-time presentation reads use `TimelineClipPresentation`; the Dock uses presentation clip IDs and the presentation playhead lookup. The remaining legacy `ClipView` use is limited to ViewModel-owned playhead/photo metadata helpers pending a richer read model. Phase 0 remains in progress.

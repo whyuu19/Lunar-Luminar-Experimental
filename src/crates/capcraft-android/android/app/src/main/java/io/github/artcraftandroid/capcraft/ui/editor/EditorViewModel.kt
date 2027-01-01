@@ -10,9 +10,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.RowKind
-import io.github.artcraftandroid.capcraft.core.RowView
+import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.userMessage
@@ -746,10 +745,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             "stabilize" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.Stabilize }
             "cover" -> editingCover = true
             "ratio" -> panel = Panel.Ratio
-            "reverse" -> mainClipAtPlayhead()?.let { selected = it.id; reverse(it) }
-            "noise" -> mainClipAtPlayhead()?.let { selected = it.id; toggleCleaner(it, "concat.denoise", "Noise reduction") }
-            "enhancevoice" -> mainClipAtPlayhead()?.let { selected = it.id; toggleCleaner(it, "concat.enhance-voice", "Voice enhancement") }
-            "extract" -> mainClipAtPlayhead()?.let { extractAudio(it) }
+            "reverse" -> mainClipAtPlayhead()?.let { selected = it.id; reverse(it.id) }
+            "noise" -> mainClipAtPlayhead()?.let { selected = it.id; toggleCleaner(it.id, "concat.denoise", "Noise reduction") }
+            "enhancevoice" -> mainClipAtPlayhead()?.let { selected = it.id; toggleCleaner(it.id, "concat.enhance-voice", "Voice enhancement") }
+            "extract" -> mainClipAtPlayhead()?.let { extractAudio(it.id) }
             "enhance" -> mainClipAtPlayhead()?.let { selected = it.id; panel = Panel.Quality }
             "transcript" -> panel = Panel.Transcript
             "soundfx" -> panel = Panel.SoundFx
@@ -789,13 +788,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    fun clip(id: String): ClipView? = timeline?.rows?.firstNotNullOfOrNull { row -> row.clips.firstOrNull { it.id == id } }
-
-    fun rowOf(id: String): RowView? = timeline?.rows?.firstOrNull { row -> row.clips.any { it.id == id } }
-
-    val selectedClip: ClipView? get() = selected?.let { clip(it) }
-
-    val selectedRow: RowKind? get() = selected?.let { rowOf(it)?.kind }
+    val selectedRow: TimelineLaneKind? get() = selected?.let { timelineRowOf(it)?.kind }
 
     /** The main-track clip under the playhead. */
     fun mainClipAtPlayhead(): ClipView? {
@@ -1106,7 +1099,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
 
     /** Where [clip]'s beats fall on the timeline, those inside the clip. */
-    fun beatTimes(clip: ClipView): List<Long> {
+    fun beatTimes(clip: TimelineClipPresentation): List<Long> {
         val marks = beats[clip.mediaId] ?: return emptyList()
         val speed = clip.speed.takeIf { it > 0 } ?: 1.0
         return marks.map { clip.startUs + ((it * 1e6 - clip.sourceStartUs) / speed).toLong() }
@@ -1114,7 +1107,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Every beat on the timeline, for edges to snap to. */
-    fun allBeatTimes(): List<Long> = timeline?.rows.orEmpty().flatMap { r -> r.clips.flatMap { beatTimes(it) } }
+    fun allBeatTimes(): List<Long> = timelinePresentation?.rows.orEmpty().flatMap { r -> r.clips.flatMap { beatTimes(it) } }
 
     /** Sets the beats of the file behind a clip (null or empty takes them off), as one undo step. */
     fun setBeats(mediaId: String, marks: List<Double>?) {
@@ -1125,8 +1118,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Puts the sound package [id] on [clip]'s sound, or takes it off, saying which. */
-    fun toggleCleaner(clip: ClipView, id: String, name: String) {
-        val j = clipJson(clip.id) ?: return
+    fun toggleCleaner(clipId: String, id: String, name: String) {
+        val j = clipJson(clipId) ?: return
         val old = j.optJSONArray("filters") ?: org.json.JSONArray()
         val next = org.json.JSONArray()
         var had = false
@@ -1137,10 +1130,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (!had) {
             val all = org.json.JSONArray().put(JSONObject().put("id", id).put("params", JSONObject()))
             for (i in 0 until next.length()) all.put(next.getJSONObject(i))
-            patch(clip.id, JSONObject().put("filters", all))
-        } else {
-            patch(clip.id, JSONObject().put("filters", next))
-        }
+            patch(clipId, JSONObject().put("filters", all))
+        } else patch(clipId, JSONObject().put("filters", next))
         message = if (had) "$name off" else "$name on"
     }
 
@@ -1149,111 +1140,72 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         ?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     fun toggleMainSound() {
-        val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
+        val main = timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN } ?: return
         dispatchMutation(EditorMutation.SetTrackMuted(main.trackId, !main.muted))
         message = if (main.muted) "Clip audio on" else "Clip audio muted"
     }
 
-    fun switchToOverlay(clip: ClipView) {
-        dispatchMutation(EditorMutation.MoveClipToOverlay(clip.id)) { selected = clip.id }
+    fun switchToOverlay(clipId: String) {
+        dispatchMutation(EditorMutation.MoveClipToOverlay(clipId)) { selected = clipId }
     }
-
-    fun switchToMain(clip: ClipView) {
-        dispatchMutation(EditorMutation.MoveClipToMain(clip.id)) { selected = clip.id }
+    fun switchToMain(clipId: String) {
+        dispatchMutation(EditorMutation.MoveClipToMain(clipId)) { selected = clipId }
     }
-
-    fun extractAudio(clip: ClipView) {
-        dispatchMutation(EditorMutation.ExtractAudio(clip.id)) { selected = it.createdId.ifEmpty { null } }
+    fun extractAudio(clipId: String) {
+        dispatchMutation(EditorMutation.ExtractAudio(clipId)) { selected = it.createdId.ifEmpty { null } }
     }
-
-    /** Whether [clip]'s sound was pulled out onto a track of its own and is still there. */
-    fun extracted(clip: ClipView): Boolean {
-        val mark = "\"detachedFrom\":\"${clip.id}\""
-        return timeline?.rows?.any { row -> row.clips.any { it.json.contains(mark) } } == true
-    }
-
-    /** Takes [clip]'s extracted sound back into it, the sound's track clip gone. */
-    fun recoverAudio(clip: ClipView) {
-        dispatchMutation(EditorMutation.ReattachAudio(clip.id))
-    }
-
-    /** The project's linkage note: the main clips whose followers stay put. */
+    fun extracted(clipId: String): Boolean =
+        timelinePresentation?.rows.orEmpty().any { row -> row.clips.any { clipJson(it.id)?.optString("detachedFrom") == clipId } }
+    fun recoverAudio(clipId: String) { dispatchMutation(EditorMutation.ReattachAudio(clipId)) }
     private fun linkageNote(): JSONObject =
         runCatching { editorCoordinator.readTimelineExtra(LINKAGE_EXTRA)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
-
-    /** Whether what sits over main clip [clip] stays put when it moves. */
-    fun unlinked(clip: ClipView): Boolean {
+    fun unlinked(clipId: String): Boolean {
         val ids = linkageNote().optJSONArray("unlinked") ?: return false
-        return (0 until ids.length()).any { ids.optString(it) == clip.id }
+        return (0 until ids.length()).any { ids.optString(it) == clipId }
     }
-
-    /** Frees what sits over main clip [clip] from it, or ties it back, as one undo step. */
-    fun toggleUnlinked(clip: ClipView) {
+    fun toggleUnlinked(clipId: String) {
         val note = linkageNote()
         val ids = note.optJSONArray("unlinked") ?: org.json.JSONArray()
         val next = org.json.JSONArray()
         var had = false
-        for (i in 0 until ids.length()) ids.optString(i).let { if (it == clip.id) had = true else next.put(it) }
-        if (!had) next.put(clip.id)
+        for (i in 0 until ids.length()) ids.optString(i).let { if (it == clipId) had = true else next.put(it) }
+        if (!had) next.put(clipId)
         if (next.length() == 0) note.remove("unlinked") else note.put("unlinked", next)
         dispatchMutation(EditorMutation.SetTimelineExtra(LINKAGE_EXTRA, if (note.length() == 0) null else note.toEditorObjectValue()))
         message = if (had) "Linked to this clip" else "Unlinked from this clip"
     }
-
-    fun freeze(clip: ClipView) {
-        dispatchMutation(EditorMutation.FreezeClip(clip.id, playhead)) {
-            selected = it.createdId.ifEmpty { clip.id }
-        }
+    fun freeze(clipId: String) {
+        dispatchMutation(EditorMutation.FreezeClip(clipId, playhead)) { selected = it.createdId.ifEmpty { clipId } }
     }
-
-    fun mirror(clip: ClipView) {
-        val flipped = clipJson(clip.id)?.optBoolean("flipH", false) ?: false
-        patch(clip.id, JSONObject().put("flipH", !flipped))
+    fun mirror(clipId: String) {
+        val flipped = clipJson(clipId)?.optBoolean("flipH", false) ?: false
+        patch(clipId, JSONObject().put("flipH", !flipped))
     }
-
-    fun rotate(clip: ClipView) {
-        val now = clipJson(clip.id)?.optDouble("rotation", 0.0) ?: 0.0
+    fun rotate(clipId: String) {
+        val now = clipJson(clipId)?.optDouble("rotation", 0.0) ?: 0.0
         var next = now + 90.0
         if (next > 180.0) next -= 360.0
-        dispatchMutation(EditorMutation.SetClipRotation(clip.id, next))
+        dispatchMutation(EditorMutation.SetClipRotation(clipId, next))
     }
-
-    fun replace(clip: ClipView, uri: Uri) {
+    fun replace(clipId: String, uri: Uri) {
         if (!hasSession) return
         viewModelScope.launch {
             busy = "Importing"
             val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrElse {
-                busy = null
-                fail(it)
-                return@launch
+                busy = null; fail(it); return@launch
             }
-            applyMutationNow(EditorMutation.ReplaceClipMedia(clip.id, importedPath))
+            applyMutationNow(EditorMutation.ReplaceClipMedia(clipId, importedPath))
             busy = null
         }
     }
-
-    fun reverse(clip: ClipView) {
+    fun reverse(clipId: String) {
         if (!hasSession) return
         viewModelScope.launch {
             busy = "Reversing"
-            applyMutationNow(EditorMutation.ReverseClip(clip.id))
+            applyMutationNow(EditorMutation.ReverseClip(clipId))
             busy = null
         }
     }
-
-    // UI-facing id overloads keep Dock and other presentation consumers independent of ClipView.
-    fun toggleCleaner(clipId: String, id: String, name: String) = clip(clipId)?.let { toggleCleaner(it, id, name) }
-    fun switchToOverlay(clipId: String) = clip(clipId)?.let(::switchToOverlay)
-    fun switchToMain(clipId: String) = clip(clipId)?.let(::switchToMain)
-    fun extractAudio(clipId: String) = clip(clipId)?.let(::extractAudio)
-    fun extracted(clipId: String): Boolean = clip(clipId)?.let(::extracted) ?: false
-    fun recoverAudio(clipId: String) = clip(clipId)?.let(::recoverAudio)
-    fun unlinked(clipId: String): Boolean = clip(clipId)?.let(::unlinked) ?: false
-    fun toggleUnlinked(clipId: String) = clip(clipId)?.let(::toggleUnlinked)
-    fun freeze(clipId: String) = clip(clipId)?.let(::freeze)
-    fun mirror(clipId: String) = clip(clipId)?.let(::mirror)
-    fun rotate(clipId: String) = clip(clipId)?.let(::rotate)
-    fun replace(clipId: String, uri: Uri) = clip(clipId)?.let { replace(it, uri) }
 
     /** Adds a title at the playhead, selects it and hands its id to [onCreated]. */
     fun addText(style: JSONObject, durationUs: Long = 3_000_000, onCreated: (String) -> Unit = {}) {

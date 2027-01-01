@@ -381,7 +381,7 @@ private fun clipTools(vm: EditorViewModel, clip: TimelineClipPresentation, row: 
             Tool("animation", "Animations", LucideIcons.SquarePlay) { vm.panel = Panel.Animation },
             duplicate,
             delete,
-            Tool("mirror", "Mirror", LucideIcons.FlipVertical2) { vm.mirror(clip) },
+            Tool("mirror", "Mirror", LucideIcons.FlipVertical2) { vm.mirror(clip.id) },
             divider("d-stickermore"),
             // several titles and stickers at once, starting with this one
             Tool("multiselect", "Multi-select", LucideIcons.SquareCheckBig) {
@@ -469,20 +469,20 @@ private fun clipTools(vm: EditorViewModel, clip: TimelineClipPresentation, row: 
             if (video) {
                 add(divider("d-sound"))
                 // once its sound is out on a track of its own, the clip offers only to take it back
-                if (vm.extracted(clip)) {
+                if (vm.extracted(clip.id)) {
                     add(Tool("recover", "Recover audio", LucideIcons.Undo2) { vm.recoverAudio(clip.id) })
                 } else {
                     add(Tool("extract", "Extract audio", LucideIcons.AudioLines, enabled = clip.audible) { vm.extractAudio(clip.id) })
                     add(Tool("isolate", "Isolate voice", LucideIcons.Speech, enabled = clip.audible) { vm.panel = Panel.IsolateVoice })
                     add(Tool("noise", "Reduce noise", LucideIcons.AudioWaveform, enabled = clip.audible) { vm.toggleCleaner(clip.id, "concat.denoise", "Noise reduction") })
                     add(Tool("voice", "Audio effects", LucideIcons.Headphones, enabled = clip.audible) { vm.panel = Panel.Packages("audio", Panel.Target.Clip) })
-                    add(Tool("enhance", "Enhance voice", LucideIcons.MicVocal, enabled = clip.audible) { vm.toggleCleaner(clip, "concat.enhance-voice", "Voice enhancement") })
+                    add(Tool("enhance", "Enhance voice", LucideIcons.MicVocal, enabled = clip.audible) { vm.toggleCleaner(clip.id, "concat.enhance-voice", "Voice enhancement") })
                 }
             }
             add(divider("d-time"))
             if (video) {
                 add(Tool("freeze", "Freeze", LucideIcons.GalleryHorizontal, enabled = inside) { vm.freeze(clip.id) })
-                add(Tool("reverse", "Reverse", LucideIcons.RotateCcw) { vm.reverse(clip) })
+                add(Tool("reverse", "Reverse", LucideIcons.RotateCcw) { vm.reverse(clip.id) })
             }
             add(Tool("mask", "Mask", LucideIcons.CircleDashed) { vm.panel = Panel.Mask })
             if (main) {
@@ -514,8 +514,8 @@ private fun clipTools(vm: EditorViewModel, clip: TimelineClipPresentation, row: 
             Tool("fade", "Fade", LucideIcons.ChartSpline) { vm.panel = Panel.Fade },
             Tool("isolate", "Isolate voice", LucideIcons.Speech) { vm.panel = Panel.IsolateVoice },
             Tool("voice", "Audio effects", LucideIcons.Headphones) { vm.panel = Panel.Packages("audio", Panel.Target.Clip) },
-            Tool("enhance", "Enhance voice", LucideIcons.MicVocal) { vm.toggleCleaner(clip, "concat.enhance-voice", "Voice enhancement") },
-            Tool("noise", "Reduce noise", LucideIcons.AudioWaveform) { vm.toggleCleaner(clip, "concat.denoise", "Noise reduction") },
+            Tool("enhance", "Enhance voice", LucideIcons.MicVocal) { vm.toggleCleaner(clip.id, "concat.enhance-voice", "Voice enhancement") },
+            Tool("noise", "Reduce noise", LucideIcons.AudioWaveform) { vm.toggleCleaner(clip.id, "concat.denoise", "Noise reduction") },
             Tool("transcript", "Transcript", LucideIcons.FileText) { vm.panel = Panel.Transcript },
         )
         "text", "shape" -> listOf(
@@ -600,7 +600,7 @@ fun ToolSearch(vm: EditorViewModel, onClose: () -> Unit) {
     val found = if (words.isEmpty()) emptyList() else effects.filter { it.name.contains(words, ignoreCase = true) }.take(8)
 
     /** The clip a suggestion acts on: the selected picture, or the main clip under the playhead. */
-    fun target() = selected?.takeIf { it.kind == "video" || it.kind == "image" } ?: vm.mainClipAtPlayhead()
+    fun target() = selected?.takeIf { it.kind == "video" || it.kind == "image" } ?: vm.mainClipPresentationAtPlayhead()
 
     androidx.activity.compose.BackHandler(onBack = onClose)
     Box(

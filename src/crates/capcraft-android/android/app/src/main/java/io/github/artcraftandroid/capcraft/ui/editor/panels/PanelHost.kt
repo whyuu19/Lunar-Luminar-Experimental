@@ -932,7 +932,7 @@ fun frameFor(w: Int, h: Int): Pair<Int, Int> =
 
 @Composable
 private fun RatioPanel(vm: EditorViewModel) {
-    val t = vm.timeline ?: return
+    val t = vm.timelinePresentation ?: return
     PanelFrame("Ratio", vm, height = 180.dp) {
         Row(
             Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
@@ -981,7 +981,7 @@ private fun RatioPanel(vm: EditorViewModel) {
 
 /** The first main-track picture's frame, or the current one. */
 private fun originalFrame(vm: EditorViewModel): Pair<Int, Int> {
-    val t = vm.timeline
+    val t = vm.timelinePresentation
     return vm.originalSize ?: ((t?.width?.toInt() ?: 1080) to (t?.height?.toInt() ?: 1920))
 }
 

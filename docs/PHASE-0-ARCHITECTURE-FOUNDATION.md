@@ -581,3 +581,10 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Speed, Blend, Volume, Opacity, and Fade panels now resolve selection through `selectedClipPresentation`. Speed-curve metadata is read via `EditorViewModel.clipJson`, which routes through `EditorCoordinator.readClipJson`; `SpeedCurveEditor` accepts `TimelineClipPresentation` instead of `ClipView`. Panel controls and editing behavior are preserved. Phase 0 is not closed because the ViewModel still holds a legacy `TimelineView` state and exposes legacy compatibility operations.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 47. ID-based clip command migration
+
+The editor ViewModel no longer exposes `clip(id)`, `selectedClip`, `rowOf`, or ClipView-based edit command overloads. Clip editing actions are expressed by stable clip ID and dispatched as typed `EditorMutation` values. Beat-time calculation and aggregation use `TimelineClipPresentation`. Dock call sites now pass IDs and use `mainClipPresentationAtPlayhead`; RatioPanel reads timeline dimensions from `TimelinePresentation`. The remaining legacy `ClipView` dependency is confined to ViewModel playhead/photo metadata helpers and will be removed when the presentation model carries all required media metadata.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
