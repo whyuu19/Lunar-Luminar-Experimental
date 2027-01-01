@@ -507,7 +507,7 @@ internal class LegacyTimelineCommandBridge(
                 kind = kind,
                 sourceLocation = first.path,
                 displayName = first.name.ifBlank { first.path.substringAfterLast('/').ifBlank { mediaId } },
-                durationMicroseconds = first.mediaDurationUs.takeIf { it >= 0L },
+                durationMicroseconds = first.mediaDurationUs.takeIf { it > 0L },
                 width = first.mediaWidth.takeIf { it > 0 },
                 height = first.mediaHeight.takeIf { it > 0 },
                 properties = mapOf(
