@@ -142,8 +142,14 @@ class LegacyEditorCoordinator(
         check(legacyTimeline == null) { "An editor workspace is already open." }
         released = false
         asyncMutationRegistry.reopen()
-        val opened = withContext(Threads.commands) {
-            MobileSession.open(request.projectLocation)
+        val opened = try {
+            withContext(Threads.commands) {
+                MobileSession.open(request.projectLocation)
+            }
+        } catch (failure: Throwable) {
+            asyncMutationRegistry.closeAndDrain()
+            released = true
+            throw failure
         }
         val initialState = try {
             withContext(Threads.commands) {
@@ -155,6 +161,7 @@ class LegacyEditorCoordinator(
             withContext(NonCancellable + Threads.commands) {
                 runCatching { opened.destroy() }
             }
+            asyncMutationRegistry.closeAndDrain()
             released = true
             throw failure
         }
