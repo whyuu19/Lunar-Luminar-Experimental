@@ -116,32 +116,104 @@ internal class LegacyAsyncMutationLifecycle(
             }
             val sideEffects = if (beforeProject != null && afterProject != null) {
                 val changed = beforeProject != afterProject
-                listOf(
-                    MutationSideEffect(
-                        kind = MutationSideEffectKind.OTHER,
-                        status = if (changed) MutationSideEffectStatus.APPLIED else MutationSideEffectStatus.SKIPPED,
-                        affectedIds = (
-                            identities.createdClips.map { it.value } +
-                                identities.removedClips.map { it.value } +
-                                identities.modifiedClips.map { it.value } +
-                                identities.createdTracks.map { it.value } +
-                                identities.removedTracks.map { it.value } +
-                                identities.modifiedTracks.map { it.value } +
-                                identities.createdAssets.map { it.value } +
-                                identities.removedAssets.map { it.value } +
-                                identities.modifiedAssets.map { it.value }
-                            ).toSet(),
-                        details = mapOf(
-                            "callback" to ProjectValue.StringValue(
-                                if (changed) {
-                                    "The callback completed and its full native project state was captured."
-                                } else {
-                                    "The callback completed and the full project snapshot was unchanged."
-                                },
+                buildList {
+                    if (identities.createdAssets.isNotEmpty() || identities.removedAssets.isNotEmpty() || identities.modifiedAssets.isNotEmpty()) {
+                        add(
+                            MutationSideEffect(
+                                kind = MutationSideEffectKind.ASSET_DERIVED,
+                                status = MutationSideEffectStatus.APPLIED,
+                                affectedIds = (
+                                    identities.createdAssets.map { it.value } +
+                                        identities.removedAssets.map { it.value } +
+                                        identities.modifiedAssets.map { it.value }
+                                    ).toSet(),
+                                details = mapOf(
+                                    "callback" to ProjectValue.StringValue("Asynchronous processing changed derived project assets."),
+                                ),
                             ),
-                        ),
-                    ),
-                )
+                        )
+                    }
+                    if (identities.modifiedClips.isNotEmpty()) {
+                        add(
+                            MutationSideEffect(
+                                kind = MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                status = MutationSideEffectStatus.APPLIED,
+                                affectedIds = identities.modifiedClips.map { it.value }.toSet(),
+                                details = mapOf(
+                                    "callback" to ProjectValue.StringValue("Asynchronous processing changed existing clip state."),
+                                ),
+                            ),
+                        )
+                    }
+                    if (identities.createdClips.isNotEmpty() || identities.removedClips.isNotEmpty()) {
+                        add(
+                            MutationSideEffect(
+                                kind = MutationSideEffectKind.OTHER,
+                                status = MutationSideEffectStatus.APPLIED,
+                                affectedIds = (
+                                    identities.createdClips.map { it.value } +
+                                        identities.removedClips.map { it.value }
+                                    ).toSet(),
+                                details = mapOf(
+                                    "callback" to ProjectValue.StringValue("Asynchronous processing created or removed timeline clips."),
+                                ),
+                            ),
+                        )
+                    }
+                    if (identities.createdTracks.isNotEmpty()) {
+                        add(
+                            MutationSideEffect(
+                                kind = MutationSideEffectKind.TRACK_CREATED,
+                                status = MutationSideEffectStatus.APPLIED,
+                                affectedIds = identities.createdTracks.map { it.value }.toSet(),
+                                details = mapOf(
+                                    "callback" to ProjectValue.StringValue("Asynchronous processing created timeline tracks."),
+                                ),
+                            ),
+                        )
+                    }
+                    if (identities.removedTracks.isNotEmpty()) {
+                        add(
+                            MutationSideEffect(
+                                kind = MutationSideEffectKind.TRACK_REMOVED,
+                                status = MutationSideEffectStatus.APPLIED,
+                                affectedIds = identities.removedTracks.map { it.value }.toSet(),
+                                details = mapOf(
+                                    "callback" to ProjectValue.StringValue("Asynchronous processing removed timeline tracks."),
+                                ),
+                            ),
+                        )
+                    }
+                    if (identities.modifiedTracks.isNotEmpty()) {
+                        add(
+                            MutationSideEffect(
+                                kind = MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                                status = MutationSideEffectStatus.APPLIED,
+                                affectedIds = identities.modifiedTracks.map { it.value }.toSet(),
+                                details = mapOf(
+                                    "callback" to ProjectValue.StringValue("Asynchronous processing changed track-level project resources."),
+                                ),
+                            ),
+                        )
+                    }
+                    if (isEmpty()) {
+                        add(
+                            MutationSideEffect(
+                                kind = MutationSideEffectKind.OTHER,
+                                status = if (changed) MutationSideEffectStatus.APPLIED else MutationSideEffectStatus.SKIPPED,
+                                details = mapOf(
+                                    "callback" to ProjectValue.StringValue(
+                                        if (changed) {
+                                            "The complete project snapshot changed without a projected identity delta."
+                                        } else {
+                                            "The callback completed and the full project snapshot was unchanged."
+                                        },
+                                    ),
+                                ),
+                            ),
+                        )
+                    }
+                }
             } else {
                 listOf(
                     MutationSideEffect(
