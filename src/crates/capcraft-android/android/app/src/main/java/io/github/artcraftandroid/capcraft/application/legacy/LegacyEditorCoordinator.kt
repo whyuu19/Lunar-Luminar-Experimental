@@ -1166,24 +1166,82 @@ class LegacyEditorCoordinator(
     private suspend fun applyHistoryStep(undo: Boolean) {
         val active = legacySession ?: return
         val bridge = canonicalTimelineBridge ?: return
-        val result = historyCoordinator.step(
-            undo = undo,
-            bridge = bridge,
-        ) { nativeProjectJson ->
-            withContext(Threads.commands) {
-                active.restoreProjectJson(nativeProjectJson)
-            }
-        } ?: return
-        val timeline = result.timeline
-        val presentation = timeline.toPresentation()
-        bridge.acceptRestoredPresentation(presentation)
-        legacyTimeline = timeline
-        mutableState.value = mutableState.value.copy(
-            timeline = presentation,
-            canUndo = bridge.canUndo,
-            canRedo = bridge.canRedo,
-            userMessage = result.actionName,
+        if (if (undo) !bridge.canUndo else !bridge.canRedo) {
+            mutableState.value = mutableState.value.copy(
+                userMessage = if (undo) "Nothing to undo" else "Nothing to redo",
+            )
+            return
+        }
+
+        val beforeSnapshot = bridge.snapshot
+        val beforeNativeRevision = legacyTimeline?.revision?.coerceAtLeast(0L)
+        val request = EditorMutationExecutionRequest(
+            transactionId = UUID.randomUUID().toString(),
+            projectId = bridge.projectId,
+            intent = MutationIntent(
+                operationId = if (undo) "editor.history.undo" else "editor.history.redo",
+            ),
+            origin = MutationOrigin.USER,
+            historyGroup = MutationHistoryGroup(
+                groupId = null,
+                boundary = MutationHistoryBoundary.ATOMIC,
+            ),
+            revisionsBefore = MutationRevisionRange(
+                nativeBefore = beforeNativeRevision,
+                nativeAfter = null,
+                canonicalBefore = beforeSnapshot.revision,
+                canonicalAfter = null,
+            ),
+            beforeProjectSnapshot = beforeSnapshot,
         )
+
+        mutationExecutionBoundary.execute(
+            request = request,
+            onTransaction = ::recordMutationTransaction,
+        ) {
+            val result = historyCoordinator.step(
+                undo = undo,
+                bridge = bridge,
+            ) { nativeProjectJson ->
+                withContext(Threads.commands) {
+                    active.restoreProjectJson(nativeProjectJson)
+                }
+            } ?: error(if (undo) "There is no project history entry to undo." else "There is no project history entry to redo.")
+
+            val timeline = result.timeline
+            val presentation = timeline.toPresentation()
+            bridge.acceptRestoredPresentation(presentation)
+            active.clearNativeHistory()
+            legacyTimeline = timeline
+            mutableState.value = mutableState.value.copy(
+                timeline = presentation,
+                canUndo = bridge.canUndo,
+                canRedo = bridge.canRedo,
+                userMessage = result.actionName,
+            )
+            val afterSnapshot = bridge.snapshot
+            EditorMutationExecutionCompletion(
+                value = Unit,
+                nativeRevisionAfter = timeline.revision.coerceAtLeast(0L),
+                canonicalRevisionAfter = afterSnapshot.revision,
+                evidence = MutationStateEvidence.CompleteProject(
+                    before = beforeSnapshot,
+                    after = afterSnapshot,
+                ),
+                identities = beforeSnapshot.toMutationIdentityDelta(afterSnapshot),
+                sideEffects = listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        details = mapOf(
+                            "history" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                if (undo) "Canonical project snapshot restored by Undo." else "Canonical project snapshot restored by Redo.",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        }
     }
 
     /** Reads and publishes the legacy playback clock on its owning dispatcher. */
