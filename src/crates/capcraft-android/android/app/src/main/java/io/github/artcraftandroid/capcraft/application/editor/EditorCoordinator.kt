@@ -1,5 +1,6 @@
 package io.github.artcraftandroid.capcraft.application.editor
 
+import android.net.Uri
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +61,8 @@ interface EditorCoordinator {
     suspend fun track(clipId: String, x: Double, y: Double, callbacks: EditorProcessingCallbacks)
     suspend fun cameraTrack(clipId: String, x: Double, y: Double, zoom: Double, callbacks: EditorProcessingCallbacks)
     suspend fun cancelTracking()
+    suspend fun importMedia(uri: Uri): String
+    suspend fun importLookFromUri(uri: Uri): String
     suspend fun importLook(sourcePath: String): String
     suspend fun removeLook(id: String)
     suspend fun addFontFromPath(sourcePath: String): String

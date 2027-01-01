@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.capcraft.application.legacy
 
 import android.content.Context
+import android.net.Uri
 import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.core.importLook as legacyImportLook
@@ -47,6 +48,7 @@ import io.github.artcraftandroid.capcraft.core.pause
 import io.github.artcraftandroid.capcraft.core.play
 import io.github.artcraftandroid.capcraft.core.positionUs
 import io.github.artcraftandroid.capcraft.core.seek
+import io.github.artcraftandroid.capcraft.engine.Media
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
@@ -69,6 +71,7 @@ import org.json.JSONObject
  */
 class LegacyEditorCoordinator(
     private val projectPath: String,
+    private val applicationContext: Context,
 ) : EditorCoordinator {
     private val mutableState = MutableStateFlow(EditorWorkspaceState())
     override val state: StateFlow<EditorWorkspaceState> = mutableState.asStateFlow()
@@ -593,6 +596,27 @@ class LegacyEditorCoordinator(
 
     override suspend fun setMuted(muted: Boolean) {
         withContext(Threads.commands) { legacySetMuted(muted) }
+    }
+
+    override suspend fun importMedia(uri: Uri): String = withContext(Threads.commands) {
+        Media.importUri(applicationContext, projectPath, uri).absolutePath
+    }
+
+    override suspend fun importLookFromUri(uri: Uri): String = withContext(Threads.commands) {
+        val name = Media.displayName(applicationContext.contentResolver, uri)
+        require(name.endsWith(".cube", ignoreCase = true)) { "Choose a .cube file" }
+        val file = java.io.File(
+            java.io.File(applicationContext.cacheDir, "looks").apply { mkdirs() },
+            Media.safeName(name),
+        )
+        applicationContext.contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Could not read the file.")
+        try {
+            legacyImportLook(file.absolutePath)
+        } finally {
+            file.delete()
+        }
     }
 
     override suspend fun importLook(sourcePath: String): String =

@@ -14,7 +14,6 @@ import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.core.RowView
 import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.engine.Media
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
@@ -150,7 +149,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Owns session lifecycle and playback; all editor writes use typed coordinator mutations. */
-    private val editorCoordinator = LegacyEditorCoordinator(path)
+    private val editorCoordinator = LegacyEditorCoordinator(path, getApplication<Application>())
 
     private val thumbnailCoordinator: ThumbnailCoordinator
         get() = (getApplication<Application>() as LunarLuminarApplication).thumbnailCoordinator
@@ -560,13 +559,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (!hasSession || uris.isEmpty()) return
         viewModelScope.launch {
             busy = "Importing"
-            val sourcePaths = withContext(Threads.commands) {
-                runCatching {
-                    uris.take(9).map { uri ->
-                        Media.importUri(getApplication(), path, uri).absolutePath
-                    }
-                }
-            }.getOrElse {
+            val sourcePaths = runCatching { uris.take(9).map { editorCoordinator.importMedia(it) } }.getOrElse {
                 busy = null
                 fail(it)
                 return@launch
@@ -599,13 +592,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (!hasSession || uris.isEmpty()) return
         viewModelScope.launch {
             busy = "Making your video"
-            val sourcePaths = withContext(Threads.commands) {
-                runCatching {
-                    uris.take(20).map { uri ->
-                        Media.importUri(getApplication(), path, uri).absolutePath
-                    }
-                }
-            }.getOrElse {
+            val sourcePaths = runCatching { uris.take(20).map { editorCoordinator.importMedia(it) } }.getOrElse {
                 busy = null
                 fail(it)
                 return@launch
@@ -693,22 +680,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun importLook(uri: Uri, then: (String) -> Unit) {
         viewModelScope.launch {
             busy = "Importing"
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val app = getApplication<Application>()
-                    val name = Media.displayName(app.contentResolver, uri)
-                    if (!name.endsWith(".cube", ignoreCase = true)) throw IllegalArgumentException("Choose a .cube file")
-                    // copied under its own name, which the look takes; the engine keeps its own copy
-                    val file = java.io.File(java.io.File(app.cacheDir, "looks").apply { mkdirs() }, Media.safeName(name))
-                    app.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
-                        ?: throw IllegalStateException("Could not read the file.")
-                    try {
-                        editorCoordinator.importLook(file.absolutePath)
-                    } finally {
-                        file.delete()
-                    }
-                }
-            }
+            val result = runCatching { editorCoordinator.importLookFromUri(uri) }
             busy = null
             result.onSuccess(then).onFailure { fail(it) }
         }
@@ -726,13 +698,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun importFont(uri: Uri, then: (String) -> Unit) {
         if (!hasSession) return
         viewModelScope.launch {
-            val file = withContext(Threads.commands) {
-                runCatching { Media.importUri(getApplication(), path, uri) }
-            }.getOrElse {
+            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrElse {
                 fail(it)
                 return@launch
             }
-            val family = runCatching { editorCoordinator.addFontFromPath(file.absolutePath) }
+            val family = runCatching { editorCoordinator.addFontFromPath(importedPath) }
                 .onFailure { fail(it) }
                 .getOrNull() ?: return@launch
             timeline = editorCoordinator.legacyTimeline
@@ -755,9 +725,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (!hasSession || uris.isEmpty()) return
         viewModelScope.launch {
             busy = "Importing"
-            val sourcePaths = withContext(Threads.commands) {
-                runCatching { uris.map { Media.importUri(getApplication(), path, it).absolutePath } }
-            }.getOrElse {
+            val sourcePaths = runCatching { uris.map { editorCoordinator.importMedia(it) } }.getOrElse {
                 busy = null
                 fail(it)
                 return@launch
@@ -808,15 +776,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (!hasSession) return
         viewModelScope.launch {
             busy = "Importing"
-            val file = withContext(Threads.commands) {
-                runCatching { Media.importUri(getApplication(), path, uri) }
-            }.getOrElse {
+            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrElse {
                 busy = null
                 fail(it)
                 return@launch
             }
-            val mutation = if (asAudio) EditorMutation.AddAudioFromPath(file.absolutePath, playhead)
-            else EditorMutation.AddOverlayFromPath(file.absolutePath, playhead)
+            val mutation = if (asAudio) EditorMutation.AddAudioFromPath(importedPath, playhead)
+            else EditorMutation.AddOverlayFromPath(importedPath, playhead)
             val updated = applyMutationNow(mutation)
             busy = null
             selected = updated?.createdId?.ifEmpty { null }
@@ -1255,14 +1221,12 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (!hasSession) return
         viewModelScope.launch {
             busy = "Importing"
-            val file = withContext(Threads.commands) {
-                runCatching { Media.importUri(getApplication(), path, uri) }
-            }.getOrElse {
+            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrElse {
                 busy = null
                 fail(it)
                 return@launch
             }
-            applyMutationNow(EditorMutation.ReplaceClipMedia(clip.id, file.absolutePath))
+            applyMutationNow(EditorMutation.ReplaceClipMedia(clip.id, importedPath))
             busy = null
         }
     }
@@ -1308,13 +1272,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun setBackgroundImage(uri: Uri, clipId: String?) {
         if (!hasSession) return
         viewModelScope.launch {
-            val file = withContext(Threads.commands) {
-                runCatching { Media.importUri(getApplication(), path, uri) }
-            }.getOrElse {
+            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrElse {
                 fail(it)
                 return@launch
             }
-            applyMutationNow(EditorMutation.SetBackgroundImage(clipId, file.absolutePath))
+            applyMutationNow(EditorMutation.SetBackgroundImage(clipId, importedPath))
         }
     }
 
@@ -1335,8 +1297,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** A picture of the user's own, copied into the project and placed as a sticker. */
     fun addStickerFrom(uri: Uri) {
         viewModelScope.launch {
-            val file = withContext(Threads.commands) { runCatching { Media.importUri(getApplication(), path, uri) }.getOrNull() }
-            if (file == null) message = "Could not add that picture" else addSticker(file)
+            val importedPath = runCatching { editorCoordinator.importMedia(uri) }.getOrNull()
+            if (importedPath == null) message = "Could not add that picture"
+            else dispatchMutation(EditorMutation.AddStickerFromPath(importedPath, playhead, 3_000_000L)) {
+                selected = it.createdId.ifEmpty { null }
+            }
         }
     }
 

@@ -840,3 +840,8 @@ Caption/voice model catalogs, available voice metadata, and speech model downloa
 ### Phase 0 progress — beat detection and stabilization cancellation
 
 Beat detection and stabilization cancellation now cross the application coordinator. `LegacyEditorCoordinator` resolves the selected media internally, runs native beat detection and returns seconds as application values; the Beats panel now consumes `TimelineClipPresentation` and no longer imports core clip/detection APIs or engine dispatchers. Stabilize cancellation is a ViewModel/coordinator operation instead of a direct native global call from the panel.
+
+
+### Phase 0 progress — project media import boundary
+
+The editor coordinator now owns URI-to-project media imports and `.cube` look staging/import. ViewModel no longer imports the engine `Media` helper for Collage, AutoCut, main-track import, audio/overlay add, look import, font import, clip replace, background image, or sticker import. The legacy adapter owns the project path, application context, content resolver access, safe-name handling, and engine file import. The UI-facing calls now pass a `Uri` through the coordinator and receive a project-owned path.

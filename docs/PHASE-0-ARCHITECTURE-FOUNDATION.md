@@ -544,3 +544,12 @@ Added `EditorCoordinator.detectBeats(clipId, dense)` and `cancelStabilize()`. Th
 Added coordinator-backed stabilization cancellation; StabilizePanel now asks the ViewModel to cancel rather than importing and calling the legacy native cancellation function directly. The existing progress labels, controls, and user-facing panel layout remain unchanged.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 45. Project media import boundary
+
+Added `EditorCoordinator.importMedia(Uri)` and `importLookFromUri(Uri)`. `LegacyEditorCoordinator` now receives the application context and owns the previous `Media.importUri`, display-name, safe-name, and temporary `.cube` staging operations. The ViewModel no longer imports `engine.Media` or performs engine-backed file import itself.
+
+Migrated project media preparation for Collage, AutoCut, Add to Main, Add File (audio/overlay), Replace Clip, Set Background Image, Add Sticker From URI, font import, and look import. The operation still returns a project-owned absolute path to typed mutations or the font/look application operation. Content stream reading for captions export/import and user-selected save destination remains in the platform-facing ViewModel because it is direct URI document I/O rather than media-engine project import.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
