@@ -146,7 +146,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         clipId: String,
         atMicroseconds: Long,
     ): PreviewOverlayBoxPresentation? =
-        editorCoordinator.previewOverlayBoxes(playhead).firstOrNull { it.clipId == clipId }
+        editorCoordinator.previewOverlayBoxes(atMicroseconds).firstOrNull { it.clipId == clipId }
 
     suspend fun readBackgroundJson(clipId: String?): String? =
         editorCoordinator.readBackground(clipId)
