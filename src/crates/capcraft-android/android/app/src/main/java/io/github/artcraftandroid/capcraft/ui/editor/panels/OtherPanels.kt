@@ -362,7 +362,7 @@ fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null,
         keep("loop", loopAnim)
         if (mine.length() == 0) all.remove(clip.id) else all.put(clip.id, mine)
         batch.put(JSONObject().put("op", "setTimelineExtra").put("key", ANIMATIONS).put("value", if (all.length() == 0) JSONObject.NULL else all))
-        vm.edit { applyBatch(batch.toString()) }
+        vm.applyTimelineBatch(batch)
     }
 
     val current = when (tab) { 0 -> inAnim; 1 -> outAnim; else -> if (looping) loopAnim else comboAnim }
