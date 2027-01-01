@@ -169,7 +169,9 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             if (addedTrackIds.size != 1) return false
             val addedTrack = incoming.tracks.singleOrNull { it.id in addedTrackIds } ?: return false
             if (addedTrack.kind != TrackKind.OVERLAY) return false
-            if (addedTrack.clips.none { it.id == ClipId(mutation.clipId) }) return false
+            if (addedTrack.clips.size != 1 || addedTrack.clips.single().id != ClipId(mutation.clipId)) {
+                return false
+            }
         }
         val currentClips = current.tracks.flatMap { it.clips }.associateBy { it.id }
         val lineageSourcesByCreatedId = buildMap<ClipId, ClipId> {
@@ -223,6 +225,8 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             ProjectCommand.ReplaceTimelineState(
                 tracks = reconciledTracks,
                 properties = nextProperties,
+                allowSingleOverlayTrackCreation = addedTrackIds.isNotEmpty() &&
+                    result.mutation is EditorMutation.MoveClipToOverlay,
                 metadata = io.github.artcraftandroid.capcraft.domain.model.ProjectCommandMetadata(
                     expectedRevision = current.revision,
                 ),
