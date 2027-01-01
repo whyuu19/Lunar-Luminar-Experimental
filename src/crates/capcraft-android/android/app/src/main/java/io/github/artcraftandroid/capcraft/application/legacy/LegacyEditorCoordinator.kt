@@ -1647,12 +1647,20 @@ class LegacyEditorCoordinator(
 
     override suspend fun close() {
         runCatching { ownedExportCoordinator?.cancel() }
-        val empty = legacyTimeline?.rows?.all { it.clips.isEmpty() } ?: false
+        val active = legacySession
+        // A borrowed coordinator may have had legacy edits applied outside its typed mutation
+        // route. Refresh before deciding whether this project is empty, so close never acts on a
+        // stale timeline projection.
+        val latest = active?.let { session ->
+            runCatching { withContext(Threads.commands) { session.view() } }.getOrNull()
+        }
+        if (latest != null) publishLegacyTimeline(latest)
+        val empty = latest?.rows?.all { it.clips.isEmpty() } ?: false
         withContext(Threads.commands) {
             runCatching { pause() }
             runCatching { clearPlayback() }
             if (empty) runCatching { deleteProject(projectPath) }
-            else runCatching { legacySession?.save() }
+            else runCatching { active?.save() }
         }
         mutableState.value = mutableState.value.copy(isOpen = false, isPlaying = false)
     }
