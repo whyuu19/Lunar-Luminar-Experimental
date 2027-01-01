@@ -227,7 +227,7 @@ class TimelineEditor(private val workspace: ProjectWorkspace) {
         val clips = track.clips.flatMap { clip ->
             if (clip.id == clipId) listOf(left, right) else listOf(clip)
         }
-        return commit(trackId, clips, setOf(clipId, newRightClipId), TimelineOverlapPolicy.REJECT, metadata)
+        return commit(trackId, clips, setOf(clipId, newRightClipId), TimelineOverlapPolicy.ALLOW, metadata)
     }
 
     fun deleteClip(
@@ -283,6 +283,9 @@ class TimelineEditor(private val workspace: ProjectWorkspace) {
         val newById = normalized.clips.associateBy { it.id }
         val changedIds = (oldById.keys + newById.keys).filter { oldById[it] != newById[it] }
             .sortedBy { it.value }
+        if (changedIds.isEmpty()) {
+            return TimelineEditOutcome.Applied(snapshot, emptyList(), snap)
+        }
         return when (val outcome = workspace.dispatch(
             ProjectCommand.ReplaceTrackClips(trackId, normalized.clips, metadata),
         )) {
