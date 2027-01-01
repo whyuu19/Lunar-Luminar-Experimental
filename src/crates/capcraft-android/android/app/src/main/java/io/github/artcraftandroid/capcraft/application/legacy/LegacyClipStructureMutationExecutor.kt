@@ -13,6 +13,117 @@ import kotlinx.coroutines.withContext
  * LegacyEditorCoordinator. A null result means this executor does not own the mutation type.
  */
 internal class LegacyClipStructureMutationExecutor {
+    private suspend fun executeWithFailureEvidence(
+        active: MobileSession,
+        operation: String,
+        affectedClipIds: Set<String>,
+        block: suspend () -> TimelineView,
+    ): TimelineView = withContext(Threads.commands) {
+        val before = active.view()
+        try {
+            block()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw LegacyClipStructureCancellation(
+                operation = operation,
+                knownSideEffects = observeFailureSideEffects(before, active, affectedClipIds),
+                cause = cancelled,
+            )
+        } catch (failure: Exception) {
+            throw LegacyClipStructureFailure(
+                operation = operation,
+                knownSideEffects = observeFailureSideEffects(before, active, affectedClipIds),
+                cause = failure,
+            )
+        }
+    }
+
+    private fun observeFailureSideEffects(
+        before: TimelineView,
+        active: MobileSession,
+        affectedClipIds: Set<String>,
+    ): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
+        val after = runCatching { active.view() }.getOrNull()
+        val effects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+        fun record(
+            kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+            status: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus,
+            ids: Set<String>,
+            detail: String,
+        ) {
+            effects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                kind = kind,
+                status = status,
+                affectedIds = ids,
+                details = mapOf(
+                    "nativeSnapshotEvidence" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(detail),
+                ),
+            )
+        }
+        if (after != null) {
+            val beforeTrackIds = before.rows.map { it.id }.toSet()
+            val afterTrackIds = after.rows.map { it.id }.toSet()
+            val createdTracks = afterTrackIds - beforeTrackIds
+            val removedTracks = beforeTrackIds - afterTrackIds
+            if (createdTracks.isNotEmpty()) {
+                record(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                    createdTracks,
+                    "New track identities were observed after the compound operation failed.",
+                )
+            }
+            if (removedTracks.isNotEmpty()) {
+                record(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_REMOVED,
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                    removedTracks,
+                    "Removed track identities were observed after the compound operation failed.",
+                )
+            }
+            val beforeClipIds = before.rows.flatMap { it.clips }.map { it.id }.toSet()
+            val afterClipIds = after.rows.flatMap { it.clips }.map { it.id }.toSet()
+            val createdClips = afterClipIds - beforeClipIds
+            val removedClips = beforeClipIds - afterClipIds
+            if (createdClips.isNotEmpty()) {
+                record(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                    createdClips,
+                    "New clip identities were observed after the compound operation failed.",
+                )
+            }
+            if (removedClips.isNotEmpty()) {
+                record(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                    removedClips,
+                    "Removed clip identities were observed after the compound operation failed.",
+                )
+            }
+        }
+        if (affectedClipIds.isNotEmpty()) {
+            record(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+                affectedClipIds,
+                if (after == null) {
+                    "The native timeline could not be read after failure; target clip state is unknown."
+                } else {
+                    "The native operation failed; target clip property and lane state are not fully described by identity differences."
+                },
+            )
+        }
+        if (effects.isEmpty()) {
+            record(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+                emptySet(),
+                "No partial identity delta could be observed after the compound operation failed.",
+            )
+        }
+        effects
+    }
+
     suspend fun execute(
         active: MobileSession,
         mutation: EditorMutation,
@@ -21,29 +132,55 @@ internal class LegacyClipStructureMutationExecutor {
             require(mutation.targetIndex >= 0) { "The target main-track position is invalid." }
             active.reorderMain(mutation.clipId, mutation.targetIndex.toUInt())
         }
-        is EditorMutation.ArrangeClip -> withContext(Threads.commands) {
+        is EditorMutation.ArrangeClip -> executeWithFailureEvidence(
+            active = active,
+            operation = "ArrangeClip",
+            affectedClipIds = setOf(mutation.clipId, mutation.targetClipId),
+        ) {
             active.arrange(mutation.clipId, mutation.targetClipId, mutation.above)
         }
-        is EditorMutation.SetLayerReach -> withContext(Threads.commands) {
+        is EditorMutation.SetLayerReach -> executeWithFailureEvidence(
+            active = active,
+            operation = "SetLayerReach",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
             active.setReach(mutation.clipId, mutation.everyVideo)
         }
         is EditorMutation.ToggleClipKeyframe -> withContext(Threads.commands) {
             active.toggleKeyframe(mutation.clipId, mutation.atMicroseconds)
         }
-        is EditorMutation.SetLastingText -> withContext(Threads.commands) {
+        is EditorMutation.SetLastingText -> executeWithFailureEvidence(
+            active = active,
+            operation = "SetLastingText",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
             active.lastingText(mutation.clipId)
         }
-        is EditorMutation.AutoSplitText -> withContext(Threads.commands) {
+        is EditorMutation.AutoSplitText -> executeWithFailureEvidence(
+            active = active,
+            operation = "AutoSplitText",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
             active.autoSplitText(mutation.clipId)
         }
-        is EditorMutation.EnterCaptions -> withContext(Threads.commands) {
+        is EditorMutation.EnterCaptions -> executeWithFailureEvidence(
+            active = active,
+            operation = "EnterCaptions",
+            affectedClipIds = emptySet(),
+        ) {
             active.enterCaptions(mutation.text, mutation.atMicroseconds)
         }
-        is EditorMutation.CutTimelineRange -> withContext(Threads.commands) {
+        is EditorMutation.CutTimelineRange -> {
             require(mutation.startMicroseconds >= 0L && mutation.endMicroseconds > mutation.startMicroseconds) {
                 "The selected transcript range is invalid."
             }
-            active.cutRange(mutation.startMicroseconds, mutation.endMicroseconds)
+            executeWithFailureEvidence(
+                active = active,
+                operation = "CutTimelineRange",
+                affectedClipIds = emptySet(),
+            ) {
+                active.cutRange(mutation.startMicroseconds, mutation.endMicroseconds)
+            }
         }
         is EditorMutation.RestackClip -> withContext(Threads.commands) {
             active.restack(mutation.clipId, mutation.amount)
@@ -58,5 +195,27 @@ internal class LegacyClipStructureMutationExecutor {
             active.matchLoudness(mutation.clipId, mutation.enabled)
         }
         else -> null
+    }
+}
+
+
+private class LegacyClipStructureFailure(
+    operation: String,
+    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    cause: Exception,
+) : Exception(
+    "$operation failed after ${knownSideEffects.size} observed side effect(s): ${cause.message ?: cause::class.simpleName}",
+    cause,
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence
+
+private class LegacyClipStructureCancellation(
+    operation: String,
+    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    cause: kotlinx.coroutines.CancellationException,
+) : kotlinx.coroutines.CancellationException(
+    "$operation was cancelled after ${knownSideEffects.size} observed side effect(s): ${cause.message ?: "cancelled"}",
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+    init {
+        initCause(cause)
     }
 }
