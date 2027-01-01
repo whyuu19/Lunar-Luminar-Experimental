@@ -219,6 +219,7 @@ interface MutationFailureEvidence {
     val knownSideEffects: List<MutationSideEffect>
     val postStateEvidence: MutationStateEvidence? get() = null
     val postIdentityDelta: MutationIdentityDelta? get() = null
+    val revisionsBefore: MutationRevisionRange? get() = null
     val nativeRevisionAfter: Long? get() = null
     val canonicalRevisionAfter: Long? get() = null
 }
