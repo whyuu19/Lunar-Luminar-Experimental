@@ -47,13 +47,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
 import io.github.artcraftandroid.capcraft.ui.editor.ClipView
-import io.github.artcraftandroid.capcraft.core.PackageInfo
 import io.github.artcraftandroid.capcraft.ui.editor.RowKind
-import io.github.artcraftandroid.capcraft.core.packages
-import io.github.artcraftandroid.capcraft.core.still
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -64,25 +60,24 @@ import io.github.artcraftandroid.capcraft.ui.editor.Panel
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The engine's packages of [kind], loaded once. */
+/** The application's package presentation records for [kind], loaded once. */
 @Composable
-fun rememberPackages(kind: String): List<PackageInfo> {
+fun rememberPackages(vm: EditorViewModel, kind: String): List<PackagePresentation> {
     val list by produceState(PackageCache.get(kind) ?: emptyList(), kind, PackageCache.version.intValue) {
-        value = PackageCache.get(kind) ?: withContext(Threads.thumbnails) { packages(kind) }.also { PackageCache.put(kind, it) }
+        value = PackageCache.get(kind) ?: vm.packages(kind).also { PackageCache.put(kind, it) }
     }
     return list
 }
 
 private object PackageCache {
-    private val map = HashMap<String, List<PackageInfo>>()
+    private val map = HashMap<String, List<PackagePresentation>>()
     /** Bumped when a kind's packages change (a look imported or removed), so its lists read them again. */
     val version = mutableIntStateOf(0)
     @Synchronized fun get(kind: String) = map[kind]
-    @Synchronized fun put(kind: String, list: List<PackageInfo>) { map[kind] = list }
+    @Synchronized fun put(kind: String, list: List<PackagePresentation>) { map[kind] = list }
     fun changed(kind: String) {
         synchronized(this) { map.remove(kind) }
         version.intValue++
@@ -152,7 +147,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     var searching by remember { mutableStateOf(false) }
     val query = if (kind == "filter") ownQuery else outerQuery
     // the colour-correction packages belong to Adjust, not to the filter shelf
-    val all = rememberPackages(kind).filter {
+    val all = rememberPackages(vm, kind).filter {
         when (kind) {
             // the colour-correction packages belong to Adjust, not to the filter shelf
             "filter" -> it.id != "concat.adjust" && it.category != "Adjust"
@@ -171,7 +166,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     val keepable = kind == "effect" || kind == "filter"
     var keptTab by remember { mutableStateOf(false) }
     val kept = remember(Favorites.version.intValue, kind) { if (keepable) Favorites.of(context, kind) else emptySet() }
-    fun keep(p: PackageInfo) {
+    fun keep(p: PackagePresentation) {
         vm.message = if (Favorites.toggle(context, kind, p.id)) "Added to favorites" else "Removed from favorites"
     }
     val shown = when {
@@ -200,11 +195,11 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     val importLook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importLook(uri) { id -> PackageCache.changed(kind); importedLook = id }
     }
-    var removing by remember { mutableStateOf<PackageInfo?>(null) }
+    var removing by remember { mutableStateOf<PackagePresentation?>(null) }
     // the chosen effect's own settings, opened by tapping its tile again
     var adjusting by remember(clip?.id) { mutableStateOf(false) }
 
-    fun apply(p: PackageInfo?) {
+    fun apply(p: PackagePresentation?) {
         if (onClip && clip != null) {
             val key = if (kind == "audio") "filters" else "videoEffects"
             val json = vm.clipJson(clip.id)
@@ -418,7 +413,7 @@ private fun BoxScope.KeptMark() {
 }
 
 /** The settings of [p] a slider can set: numbers with a range, not colours. */
-internal fun adjustable(p: PackageInfo) = p.params.filter { it.max > it.min && it.max < 1e6 }.take(4)
+internal fun adjustable(p: PackagePresentation) = p.params.filter { it.max > it.min && it.max < 1e6 }.take(4)
 
 /** Sets knob [key] of the [pkg] link on [clipId]'s chain to [value]. */
 internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: String, value: Double, gesture: String) {
@@ -432,7 +427,7 @@ internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: Stri
 
 /** A chosen effect's own settings on a clip, each on its slider, as the reference's Adjust shows them. */
 @Composable
-private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: PackageInfo, onBack: () -> Unit) {
+private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: PackagePresentation, onBack: () -> Unit) {
     val chain = vm.clipJson(clipId)?.optJSONArray("videoEffects")
     val params = (0 until (chain?.length() ?: 0)).map { chain!!.getJSONObject(it) }
         .firstOrNull { it.optString("id") == p.id }?.optJSONObject("params") ?: JSONObject()
@@ -782,16 +777,16 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
             } else {
                 0L
             }
-            val all = withContext(Threads.thumbnails) {
-                runCatching { still(c.path, at, 160u).toBitmap()?.let(::autoAdjustments) }.getOrNull()
-            }
+            val all = runCatching {
+                vm.readAutoAdjustments(c.path, at, 160)
+            }.getOrNull()
             reading = false
             if (all == null) {
                 vm.message = "Could not read the picture"
                 return@launch
             }
             val base = JSONObject()
-            all.keys().forEach { key -> if (!tool.colourOnly || key in COLOUR_KEYS) base.put(key, all.get(key)) }
+            all.forEach { (key, value) -> if (!tool.colourOnly || key in COLOUR_KEYS) base.put(key, value) }
             if (base.length() == 0) {
                 vm.message = "The picture already looks balanced"
                 return@launch
@@ -1107,11 +1102,12 @@ private fun rememberPreview(vm: EditorViewModel, id: String): android.graphics.B
     val picture = remember(id) { mutableStateOf(TileCache.get(key)) }
     LaunchedEffect(key) {
         TileCache.get(key)?.let { picture.value = it; return@LaunchedEffect }
-        if (s == null) return@LaunchedEffect
-        withContext(Threads.thumbnails) {
-            runCatching { s.frameWith(at, id, w.coerceAtLeast(2).toUInt(), h.coerceAtLeast(2).toUInt()) }.getOrNull()
-                ?.toBitmap()
-        }?.let {
+        vm.renderMediaPreviewFrame(
+            atMicroseconds = at,
+            mediaId = id,
+            width = w.coerceAtLeast(2),
+            height = h.coerceAtLeast(2),
+        )?.let {
             TileCache.put(key, it)
             picture.value = it
         }
