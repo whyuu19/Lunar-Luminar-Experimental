@@ -24,6 +24,20 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceState
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionBoundary
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionRequest
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionCompletion
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutationTransaction
+import io.github.artcraftandroid.capcraft.application.editor.MutationIntent
+import io.github.artcraftandroid.capcraft.application.editor.MutationOrigin
+import io.github.artcraftandroid.capcraft.application.editor.MutationHistoryGroup
+import io.github.artcraftandroid.capcraft.application.editor.MutationHistoryBoundary
+import io.github.artcraftandroid.capcraft.application.editor.MutationRevisionRange
+import io.github.artcraftandroid.capcraft.application.editor.MutationStateEvidence
+import io.github.artcraftandroid.capcraft.application.editor.MutationIdentityDelta
+import io.github.artcraftandroid.capcraft.application.editor.MutationIdentityEvidenceLevel
+import io.github.artcraftandroid.capcraft.application.editor.MutationClipLineage
+import java.util.UUID
 import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.core.SpeechListener
@@ -98,6 +112,11 @@ class LegacyEditorCoordinator(
     /** Native timeline execution receipts retained for the next canonical reconciliation step. */
     private var lastTimelineExecutionResult: LegacyTimelineExecutionAdapter.Result? = null
     private val timelineExecutionAdapter = LegacyTimelineExecutionAdapter()
+    private val mutationExecutionBoundary = EditorMutationExecutionBoundary()
+
+    /** Latest typed mutation transaction; evidence completeness is carried by the transaction itself. */
+    internal var lastMutationTransaction: EditorMutationTransaction? = null
+        private set
 
     /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
     fun createPreviewCoordinator(context: Context): PreviewCoordinator =
@@ -164,8 +183,101 @@ class LegacyEditorCoordinator(
         }
     }
 
-    /** Executes typed application operations through the temporary legacy backend adapter. */
+    /**
+     * One application-owned boundary for all typed EditorMutation requests.
+     *
+     * The wrapped legacy switch remains the temporary execution backend; it is not moved into the
+     * domain layer and its native history semantics are unchanged.
+     */
     private suspend fun applyMutation(mutation: EditorMutation) {
+        val active = legacySession ?: error("No editor session is open.")
+        val before = legacyTimeline ?: withContext(Threads.commands) { active.view() }
+        val bridge = canonicalTimelineBridge
+            ?: LegacyTimelineCommandBridge(before.toPresentation()).also { canonicalTimelineBridge = it }
+        val gestureId = when (mutation) {
+            is EditorMutation.UpdateClipProperties -> mutation.gestureId
+            is EditorMutation.ApplyVideoQualitySettings -> mutation.gestureId
+            is EditorMutation.SetClipKeyframes -> mutation.gestureId
+            is EditorMutation.SetClipSpeed -> mutation.gestureId
+            else -> null
+        }?.takeIf(String::isNotBlank)
+
+        val request = EditorMutationExecutionRequest(
+            transactionId = UUID.randomUUID().toString(),
+            projectId = bridge.projectId,
+            intent = MutationIntent(
+                operationId = "editor.mutation.${mutation::class.simpleName ?: "unknown"}",
+                mutation = mutation,
+            ),
+            origin = MutationOrigin.USER,
+            historyGroup = MutationHistoryGroup(
+                groupId = gestureId,
+                boundary = MutationHistoryBoundary.UNMAPPED,
+            ),
+            revisionsBefore = MutationRevisionRange(
+                nativeBefore = before.toPresentation().revision,
+                nativeAfter = null,
+                canonicalBefore = bridge.canonicalRevision,
+                canonicalAfter = null,
+            ),
+        )
+
+        mutationExecutionBoundary.execute(
+            request = request,
+            onTransaction = { lastMutationTransaction = it },
+        ) {
+            executeLegacyMutation(mutation)
+            val after = legacyTimeline ?: error("Legacy mutation completed without a timeline snapshot.")
+            val afterPresentation = after.toPresentation()
+            val acceptedReceipt = lastTimelineExecutionResult
+            EditorMutationExecutionCompletion(
+                value = Unit,
+                nativeRevisionAfter = afterPresentation.revision,
+                canonicalRevisionAfter = canonicalTimelineBridge?.canonicalRevision,
+                evidence = MutationStateEvidence.TimelineProjection(
+                    beforeRevision = before.toPresentation().revision,
+                    afterRevision = afterPresentation.revision,
+                    description = if (acceptedReceipt != null) {
+                        "The native timeline receipt was accepted and reconciled into the canonical timeline mirror; this is not a complete project snapshot."
+                    } else {
+                        "Only the resulting legacy timeline projection is available. Asset/resource changes, complete clip-property deltas, and native secondary effects are not fully evidenced."
+                    },
+                ),
+                identities = acceptedReceipt?.toMutationIdentityDelta() ?: MutationIdentityDelta(),
+            )
+        }
+    }
+
+    private fun LegacyTimelineExecutionAdapter.Result.toMutationIdentityDelta(): MutationIdentityDelta {
+        val explicitLineage = lineage.mapNotNull { mapping ->
+            val sourceId = mapping.sourceClipId
+            val resultIds = mapping.resultClipIds
+                .filterNot { it == sourceId }
+                .map { io.github.artcraftandroid.capcraft.domain.model.ClipId(it) }
+                .toSet()
+            if (resultIds.isEmpty()) {
+                null
+            } else {
+                MutationClipLineage(
+                    kind = when (mapping.kind) {
+                        LegacyTimelineExecutionAdapter.LineageKind.SPLIT -> MutationClipLineage.Kind.SPLIT
+                        LegacyTimelineExecutionAdapter.LineageKind.DUPLICATE -> MutationClipLineage.Kind.DUPLICATE
+                    },
+                    sourceClipId = io.github.artcraftandroid.capcraft.domain.model.ClipId(sourceId),
+                    resultClipIds = resultIds,
+                )
+            }
+        }
+        return MutationIdentityDelta(
+            createdClips = createdClipIds.map { io.github.artcraftandroid.capcraft.domain.model.ClipId(it) }.toSet(),
+            removedClips = removedClipIds.map { io.github.artcraftandroid.capcraft.domain.model.ClipId(it) }.toSet(),
+            clipLineage = explicitLineage,
+            evidenceLevel = MutationIdentityEvidenceLevel.PARTIAL,
+        )
+    }
+
+    /** Executes the unchanged typed mutation switch against the temporary legacy backend. */
+    private suspend fun executeLegacyMutation(mutation: EditorMutation) {
         val active = legacySession ?: error("No editor session is open.")
         // A receipt belongs only to the mutation currently being dispatched.
         lastTimelineExecutionResult = null
