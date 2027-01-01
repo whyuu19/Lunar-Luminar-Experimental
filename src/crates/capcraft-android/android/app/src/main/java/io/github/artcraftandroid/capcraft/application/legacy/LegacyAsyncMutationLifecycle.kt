@@ -51,11 +51,13 @@ internal class LegacyAsyncMutationLifecycle(
         currentTimeline: () -> TimelineView?,
     ) {
         val claim = registry.claimTerminal(request.transactionId)
-        val wasActive = claim is LegacyAsyncMutationRegistry.TerminalClaim.Active
-        val cancelled = (claim as? LegacyAsyncMutationRegistry.TerminalClaim.Cancelled)?.request
         if (claim is LegacyAsyncMutationRegistry.TerminalClaim.Missing) return
 
-        if (currentProjectId != request.projectId || !hasActiveSession) {
+        try {
+            val wasActive = claim is LegacyAsyncMutationRegistry.TerminalClaim.Active
+            val cancelled = (claim as? LegacyAsyncMutationRegistry.TerminalClaim.Cancelled)?.request
+
+            if (currentProjectId != request.projectId || !hasActiveSession) {
             if (wasActive) {
                 boundary.fail(
                     request = request,
@@ -161,15 +163,18 @@ internal class LegacyAsyncMutationLifecycle(
             identities = identities,
             sideEffects = sideEffects,
         )
-        if (wasActive) {
-            boundary.complete(request, completion, onTransaction)
-        } else {
-            boundary.completePartially(
-                request = cancelled ?: request,
-                completion = completion,
-                reason = "A terminal callback arrived after cancellation; the backend may have committed part or all of the operation.",
-                onTransaction = onTransaction,
-            )
+            if (wasActive) {
+                boundary.complete(request, completion, onTransaction)
+            } else {
+                boundary.completePartially(
+                    request = cancelled ?: request,
+                    completion = completion,
+                    reason = "A terminal callback arrived after cancellation; the backend may have committed part or all of the operation.",
+                    onTransaction = onTransaction,
+                )
+            }
+        } finally {
+            registry.finishTerminal(request.transactionId)
         }
     }
 
