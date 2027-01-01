@@ -27,6 +27,11 @@ sealed interface ProjectCommand {
     data class RemoveClip(val trackId: TrackId, val clipId: ClipId, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
     data class SetClipTransform(val clipId: ClipId, val transform: Transform2D, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
     data class SetProjectProperties(val properties: Map<String, ProjectValue>, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
+    /** Full-state replacement used when the application history adapter captures native-only fields. */
+    data class ReplaceProjectSnapshot(
+        val snapshot: ProjectSnapshot,
+        override val metadata: ProjectCommandMetadata = ProjectCommandMetadata(),
+    ) : ProjectCommand
     /** Atomic timeline batch used by TimelineEditor so multi-clip edits have one history entry. */
     data class ReplaceTrackClips(val trackId: TrackId, val clips: List<TimelineClipSnapshot>, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
     /** Atomic full-timeline reconciliation from a validated native execution receipt. */
@@ -125,6 +130,19 @@ object ProjectCommandProcessor {
                     project.copy(tracks = tracks)
                 }
                 is ProjectCommand.SetProjectProperties -> project.copy(properties = command.properties)
+                is ProjectCommand.ReplaceProjectSnapshot -> {
+                    require(command.snapshot.id == project.id) {
+                        "A project snapshot replacement cannot change project identity."
+                    }
+                    require(command.snapshot.schemaVersion == ProjectSnapshot.CURRENT_SCHEMA_VERSION) {
+                        "A project snapshot replacement must use the current schema."
+                    }
+                    command.snapshot.copy(
+                        revision = project.revision,
+                        createdAtEpochMillis = project.createdAtEpochMillis,
+                        updatedAtEpochMillis = project.updatedAtEpochMillis,
+                    )
+                }
                 is ProjectCommand.ReplaceTimelineState -> {
                     require(command.tracks.map { it.id }.distinct().size == command.tracks.size) {
                         "Timeline cannot contain duplicate track IDs."
