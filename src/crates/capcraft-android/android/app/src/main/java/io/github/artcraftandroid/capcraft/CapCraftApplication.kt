@@ -8,9 +8,12 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceServ
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyPerformanceDiagnosticsAdapter
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyProjectLibraryAdapter
+import io.github.artcraftandroid.capcraft.application.legacy.LegacyPreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.legacy.LegacyThumbnailCoordinator
 import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
 import io.github.artcraftandroid.capcraft.application.projects.ProjectLibraryPort
+import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
+import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.init
 import io.github.artcraftandroid.capcraft.core.trimMemory
 import io.github.artcraftandroid.capcraft.ui.editor.Thumbs
@@ -60,6 +63,16 @@ open class CapCraftApplication : Application() {
             export = legacy.createExportCoordinator(this),
         )
     }
+
+    /**
+     * Creates the preview port for an already-owned editor session.
+     *
+     * The provider is deliberately borrowed: this factory does not open or own another project
+     * session. It allows the active legacy editor to migrate preview rendering without creating a
+     * second MobileSession for the same project.
+     */
+    fun createPreviewCoordinator(sessionProvider: () -> MobileSession?): PreviewCoordinator =
+        LegacyPreviewCoordinator(this, sessionProvider)
 
     /** Application-scoped diagnostics read port; UI never touches engine metrics directly. */
     val performanceDiagnostics: PerformanceDiagnosticsPort by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
