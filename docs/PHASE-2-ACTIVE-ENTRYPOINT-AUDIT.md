@@ -239,3 +239,14 @@ This section supersedes the earlier Phase 2 audit statements that native `Mobile
 - Failed compound mutations capture the latest atomic post-state where available. Transactions preserve observed identity deltas and executor evidence while never claiming rollback that the native backend does not prove. A no-op success is recorded as `SKIPPED`; external file/resource side effects remain `APPLIED` even when the native project document is unchanged.
 
 **Remaining Phase 2 work:** complete the final source audit of every active panel/feature entrypoint and its presentation/port contract; confirm no user-facing mutation bypasses the canonical snapshot transaction boundary; finish coordinator/executor separation where native dispatch details remain; and reconcile the implementation with the full Phase 2 exit criteria. This is still a source-level implementation state, not a compilation or runtime certification. Builds, Gradle, tests, APK, benchmarks, device checks and CI remain deferred until Phase 11.
+
+
+## Follow-up — mutation dispatcher and project-processing isolation (2027-01-02)
+
+- The typed mutation-family `when` dispatch has moved into `LegacyEditorMutationDispatcher`. The coordinator supplies its owned session, timeline receipt executor, settings adapters, and evidence callback; the dispatcher does not own history, session lifetime, or published editor state.
+- The legacy command compatibility path continues to translate recognized JSON command shapes into sealed `EditorMutation` values. Unsupported shapes remain explicit errors rather than falling through to an untyped native session command.
+- Project-changing asynchronous processing is exclusive per active workspace because native callbacks expose full post-state snapshots rather than independent per-operation deltas. Synchronous edits, direct project-resource mutations, and Undo/Redo are rejected with visible feedback while processing or terminal reconciliation is pending. Project-independent SYSTEM resource downloads are excluded from this guard.
+- Failed import/placement/audio-extraction/freeze operations now reconcile observed timeline clip and track identity deltas. The same observation also records newly visible media IDs using the operation's imported/derived asset category when those identities can be distinguished.
+- Async terminal callbacks only notify their UI completion handlers after the canonical transaction has been published. If coordinator release drains a terminal claim while a callback is queued, that callback is suppressed rather than publishing stale UI state.
+
+These additions remain source-level changes. They do not close the remaining UI feature/presentation-port inventory or the full executor/backend separation work, and no executable verification was run. Phase 2 remains **IN PROGRESS**; all builds, tests, Gradle, APK, benchmarks, device checks, and CI remain deferred to Phase 11.
