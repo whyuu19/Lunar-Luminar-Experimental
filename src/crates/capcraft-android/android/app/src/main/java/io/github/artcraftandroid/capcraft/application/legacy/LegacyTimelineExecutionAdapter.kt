@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
  * authoritative until command and history migration lands.
  */
 internal class LegacyTimelineExecutionAdapter {
-    enum class Operation { SPLIT, DUPLICATE, TRIM, MOVE, DELETE, REORDER_MAIN }
+    enum class Operation { SPLIT, DUPLICATE, TRIM, MOVE, DELETE, REORDER_MAIN, MOVE_TO_MAIN }
 
     enum class LineageKind { SPLIT, DUPLICATE }
 
@@ -88,6 +88,8 @@ internal class LegacyTimelineExecutionAdapter {
                 require(mutation.targetIndex >= 0) { "The destination index cannot be negative." }
                 Operation.REORDER_MAIN to session.reorderMain(mutation.clipId, mutation.targetIndex.toUInt())
             }
+            is EditorMutation.MoveClipToMain ->
+                Operation.MOVE_TO_MAIN to session.toMain(mutation.clipId)
             else -> error("Unsupported timeline mutation: ${mutation::class.simpleName}")
         }
 
