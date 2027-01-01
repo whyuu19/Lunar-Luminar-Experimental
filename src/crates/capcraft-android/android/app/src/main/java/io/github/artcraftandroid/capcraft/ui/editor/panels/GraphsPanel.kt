@@ -81,7 +81,7 @@ fun GraphsPanel(vm: EditorViewModel) {
                     .put("ease", JSONArray().apply { g.points.forEach { put(it) } }),
             )
         }
-        if (batch.length() > 0) vm.edit { applyBatch(batch.toString()) }
+        if (batch.length() > 0) vm.applyTimelineBatch(batch)
     }
 
     // a curve of one's own: its handles dragged on a square below the shelf
