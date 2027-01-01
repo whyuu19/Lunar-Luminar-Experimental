@@ -942,9 +942,18 @@ pub enum Command {
     },
 }
 
+/// One exact source-to-tail identity created by a SplitClips command.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SplitLineage {
+    /// The clip that existed before the split.
+    pub source_clip_id: String,
+    /// The newly minted tail clip ID.
+    pub created_tail_clip_id: String,
+}
+
 /// What a command produced, beyond the new state: the ids it minted, so the
 /// UI can select what it just created, and whether anything changed at all.
-#[derive(Clone, Default, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     /// The id of what the command created - a clip, track, timeline, or
@@ -958,6 +967,10 @@ pub struct Outcome {
     /// snapshot for it. For a batch: whether any member changed anything.
     #[serde(default)]
     pub applied: bool,
+    /// Exact per-source tail identities produced by SplitClips. Empty for
+    /// every other command and for tolerated no-op split inputs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub split_lineage: Vec<SplitLineage>,
 }
 
 /// Why a command was refused. Every variant renders through `Display` as the
@@ -1297,17 +1310,20 @@ pub fn apply(
             let mut staged = project.clone();
             let mut created = None;
             let mut applied = false;
+            let mut split_lineage = Vec::new();
             for command in commands {
                 let outcome = apply(&mut staged, mint, command)?;
                 if outcome.created_id.is_some() {
                     created = outcome.created_id;
                 }
                 applied |= outcome.applied;
+                split_lineage.extend(outcome.split_lineage);
             }
             *project = staged;
             Ok(Outcome {
                 created_id: created,
                 applied,
+                split_lineage,
             })
         }
 
