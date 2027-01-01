@@ -122,14 +122,14 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                     result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty() &&
                     result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds
             is EditorMutation.MoveClipToOverlay -> {
-                val destinationTracks = incoming.tracks.filter { track ->
-                    track.clips.any { it.id == ClipId(result.mutation.clipId) }
+                val destinationRows = result.timeline.toPresentation().rows.filter { row ->
+                    row.clips.any { it.id == result.mutation.clipId }
                 }
                 result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE_TO_OVERLAY &&
                     result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty() &&
                     result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds &&
-                    destinationTracks.size == 1 &&
-                    destinationTracks.single().kind == TrackKind.OVERLAY
+                    destinationRows.size == 1 &&
+                    destinationRows.single().kind == TimelineLaneKind.OVERLAY
             }
             else -> false
         }
