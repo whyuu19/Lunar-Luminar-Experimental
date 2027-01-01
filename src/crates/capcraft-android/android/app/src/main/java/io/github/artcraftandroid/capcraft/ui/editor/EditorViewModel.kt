@@ -12,8 +12,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.capcraft.CapCraftApplication
-import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
+import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
+import io.github.artcraftandroid.capcraft.application.editor.EditorValue
+import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
+import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.editor.EditorTimelineReadCoordinator
+import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
 import io.github.artcraftandroid.capcraft.core.ClipView
@@ -130,11 +135,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         private set
 
     /**
-     * Preview work is routed through the application-facing port. The provider borrows this
-     * ViewModel's one existing session; it never opens or owns a second session.
+     * The workspace coordinator borrows this ViewModel's one active legacy session during the
+     * staged migration. It does not open a second session; typed mutations use the application
+     * boundary while the remaining legacy presentation operations are migrated.
      */
-    private val previewCoordinator: PreviewCoordinator =
-        (app as CapCraftApplication).createPreviewCoordinator { session }
+    private val editorWorkspace =
+        (app as CapCraftApplication).createEditorWorkspace(path) { session }
+    private val editorCoordinator = editorWorkspace.editor
+    private val previewCoordinator: PreviewCoordinator = editorWorkspace.preview
 
     private val timelineReadCoordinator: EditorTimelineReadCoordinator =
         (app as CapCraftApplication).createEditorTimelineReadCoordinator { session }
@@ -242,6 +250,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val s = opened.getOrThrow()
             session = s
             timeline = withContext(Threads.commands) { s.view() }
+            val attached = runCatching { editorCoordinator.open(OpenEditorWorkspace(path)) }
+            if (attached.isFailure) {
+                runCatching { s.destroy() }
+                session = null
+                fail(attached.exceptionOrNull() ?: IllegalStateException("Could not attach editor coordinator."))
+                return@launch
+            }
             // a photo project opened again exports a picture, as it did when it was made
             if (java.io.File(path, PHOTO_MARK).exists()) {
                 photoTab = true
@@ -672,18 +687,15 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         edit { apply(json.toString(), gesture) }
     }
 
-    /** Semantic panel action; the transitional native call stays private to this ViewModel boundary. */
+    /** Routes loudness-match changes through the active typed mutation boundary. */
     fun setClipLoudnessMatch(clipId: String, enabled: Boolean) {
-        edit { matchLoudness(clipId, enabled) }
+        dispatchMutation(EditorMutation.SetClipLoudnessMatch(clipId, enabled))
     }
 
     /** Sets playback speed while preserving the native speed gesture grouping key. */
     fun setClipSpeed(clipId: String, speed: Double) {
         require(speed > 0.0 && speed.isFinite())
-        command(
-            JSONObject().put("op", "setClipSpeed").put("clipId", clipId).put("speed", speed),
-            gesture = "speed",
-        )
+        dispatchMutation(EditorMutation.SetClipSpeed(clipId, speed, gestureId = "speed"))
     }
 
     /** Stores or clears a speed curve from immutable points; JSON encoding stays in the ViewModel. */
@@ -692,26 +704,23 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         points: List<Pair<Double, Double>>?,
         gestureId: String? = null,
     ) {
-        val curve = points?.let { values ->
-            JSONArray().apply {
-                values.forEach { (at, speed) ->
-                    put(JSONObject().put("at", at).put("speed", speed))
-                }
-            }
-        } ?: JSONObject.NULL
-        command(
-            JSONObject().put("op", "setClipSpeedCurve").put("clipId", clipId).put("curve", curve),
-            gestureId,
-        )
+        val curve: EditorValue = points?.let { values ->
+            EditorValue.ArrayValue(values.map { (at, speed) ->
+                EditorValue.ObjectValue(
+                    mapOf(
+                        "at" to EditorValue.NumberValue(at),
+                        "speed" to EditorValue.NumberValue(speed),
+                    ),
+                )
+            })
+        } ?: EditorValue.NullValue
+        dispatchMutation(EditorMutation.SetClipSpeedCurve(clipId, curve))
     }
 
     /** Changes the project canvas and reapplies the existing collage layout as one legacy edit flow. */
     fun setCanvasSizeAndRelayoutCollage(width: Int, height: Int) {
         require(width >= 2 && height >= 2)
-        edit {
-            val resized = setCanvas(width.toUInt(), height.toUInt())
-            collage()?.let { layCollage(resized, it.ids, it.layout) } ?: resized
-        }
+        dispatchMutation(EditorMutation.SetCanvasSize(width, height, reapplyCollageLayout = true))
     }
 
     /** Applies the transition panel's prepared clip updates through one native batch. */
@@ -731,61 +740,90 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         )
         if (item.keysUs.isNotEmpty()) {
             val at = ((playhead - item.startUs).toDouble() / item.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
-            val batch = JSONArray()
-            values.forEach { (property, value) ->
-                batch.put(
-                    JSONObject().put("op", "setClipKey").put("clipId", box.clipId)
-                        .put("property", property).put("at", at).put("value", value),
-                )
-            }
-            command(JSONObject().put("op", "batch").put("commands", batch), gestureId)
+            dispatchMutation(
+                EditorMutation.SetClipKeyframes(
+                    values.map { (property, value) -> ClipKeyframeUpdate(box.clipId, property, at, value) },
+                    gestureId,
+                ),
+            )
         } else {
-            val patch = JSONObject().put("op", "setClipTransform").put("clipId", box.clipId)
-            values.forEach { (property, value) -> patch.put(property, value) }
-            command(patch, gestureId)
+            dispatchMutation(
+                EditorMutation.UpdateClipProperties(
+                    box.clipId,
+                    EditorValue.ObjectValue(values.associate { (key, value) ->
+                        key to EditorValue.NumberValue(value)
+                    }),
+                    gestureId,
+                ),
+            )
         }
     }
 
-    /** Deletes selected timeline clips without exposing a session-receiver lambda to Compose. */
+    /** Deletes selected timeline clips through the active typed mutation boundary. */
     fun deleteClips(clipIds: List<String>) {
         val targets = clipIds.filter(String::isNotBlank).distinct()
-        if (targets.isNotEmpty()) edit { delete(targets) }
+        if (targets.isNotEmpty()) dispatchMutation(EditorMutation.DeleteClips(targets))
     }
 
     /** Duplicates a clip and selects the backend-created copy. */
     fun duplicateClip(clipId: String) {
         if (clipId.isBlank()) return
-        edit(select = { it.createdId.ifEmpty { null } }) { duplicate(clipId) }
+        dispatchMutation(EditorMutation.DuplicateClip(clipId)) { it.createdId.ifEmpty { null } }
     }
 
     /** Splits one clip at an absolute timeline position. */
     fun splitClip(clipId: String, atMicroseconds: Long) {
         if (clipId.isBlank() || atMicroseconds < 0L) return
-        edit { split(listOf(clipId), atMicroseconds) }
+        dispatchMutation(EditorMutation.SplitClips(listOf(clipId), atMicroseconds))
     }
 
     /** Trims the leading or trailing edge by the supplied timeline delta. */
     fun trimClip(clipId: String, leadingEdge: Boolean, deltaMicroseconds: Long) {
         if (clipId.isBlank() || deltaMicroseconds == 0L) return
-        edit { trim(clipId, leadingEdge, deltaMicroseconds) }
+        dispatchMutation(EditorMutation.TrimClip(clipId, leadingEdge, deltaMicroseconds))
     }
 
     /** Reorders a clip on the main track to the requested zero-based index. */
     fun reorderMainClip(clipId: String, targetIndex: Int) {
         if (clipId.isBlank() || targetIndex < 0) return
-        edit { reorderMain(clipId, targetIndex.toUInt()) }
+        dispatchMutation(EditorMutation.ReorderMainClip(clipId, targetIndex))
     }
 
     /** Moves an overlay one or more positions in its current stacking order. */
     fun restackClip(clipId: String, amount: Int) {
         if (clipId.isBlank() || amount == 0) return
-        edit { restack(clipId, amount) }
+        dispatchMutation(EditorMutation.RestackClip(clipId, amount))
     }
 
     /** Applies one prepared set of commands as a single legacy edit operation. */
     fun applyTimelineBatch(batch: JSONArray) {
         if (batch.length() == 0) return
         edit { applyBatch(batch.toString()) }
+    }
+
+    /**
+     * Sends a semantic mutation through the active application coordinator, then refreshes the
+     * compatibility TimelineView from the same borrowed session for panels not yet migrated.
+     * The coordinator's transaction/reconciliation boundary runs before this UI refresh.
+     */
+    private fun dispatchMutation(
+        mutation: EditorMutation,
+        selectCreated: ((TimelineView) -> String?)? = null,
+    ) {
+        val active = session ?: return
+        viewModelScope.launch {
+            val result = runCatching {
+                editorCoordinator.dispatch(EditorIntent.ApplyMutation(mutation))
+                withContext(Threads.commands) { active.view() }
+            }
+            if (session !== active) return@launch
+            result.onSuccess { view ->
+                timeline = view
+                if (selectCreated != null) selected = selectCreated(view)
+                if (selected != null && clip(selected!!) == null) selected = null
+                scheduleSave()
+            }.onFailure(::fail)
+        }
     }
 
     private fun normalizeRotation(value: Double): Double {
@@ -800,46 +838,64 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val item = clip(clipId) ?: return
         if (item.keysUs.isNotEmpty()) {
             val at = ((playhead - item.startUs).toDouble() / item.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
-            command(
-                JSONObject().put("op", "setClipKey").put("clipId", clipId)
-                    .put("property", property).put("at", at).put("value", value),
-                gestureId,
+            dispatchMutation(
+                EditorMutation.SetClipKeyframes(
+                    listOf(ClipKeyframeUpdate(clipId, property, at, value)),
+                    gestureId,
+                ),
             )
         } else {
-            command(JSONObject().put("op", "setClipTransform").put("clipId", clipId).put(property, value), gestureId)
+            dispatchMutation(
+                EditorMutation.UpdateClipProperties(
+                    clipId,
+                    EditorValue.ObjectValue(mapOf(property to EditorValue.NumberValue(value))),
+                    gestureId,
+                ),
+            )
         }
     }
 
     /** Resets all supported 2D transforms, setting the current key when the clip is animated. */
     fun resetClipTransform(clipId: String) {
         val item = clip(clipId) ?: return
+        val properties = listOf("offsetX", "offsetY", "scale", "rotation")
         if (item.keysUs.isNotEmpty()) {
             val at = ((playhead - item.startUs).toDouble() / item.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
-            val batch = JSONArray()
-            listOf("offsetX" to 0.0, "offsetY" to 0.0, "scale" to 1.0, "rotation" to 0.0).forEach { (property, value) ->
-                batch.put(
-                    JSONObject().put("op", "setClipKey").put("clipId", clipId)
-                        .put("property", property).put("at", at).put("value", value),
-                )
-            }
-            command(JSONObject().put("op", "batch").put("commands", batch))
+            dispatchMutation(
+                EditorMutation.SetClipKeyframes(
+                    properties.map { property ->
+                        ClipKeyframeUpdate(clipId, property, at, if (property == "scale") 1.0 else 0.0)
+                    },
+                ),
+            )
         } else {
-            command(
-                JSONObject().put("op", "setClipTransform").put("clipId", clipId)
-                    .put("offsetX", 0.0).put("offsetY", 0.0).put("scale", 1.0).put("rotation", 0.0),
+            dispatchMutation(
+                EditorMutation.UpdateClipProperties(
+                    clipId,
+                    EditorValue.ObjectValue(
+                        mapOf(
+                            "offsetX" to EditorValue.NumberValue(0.0),
+                            "offsetY" to EditorValue.NumberValue(0.0),
+                            "scale" to EditorValue.NumberValue(1.0),
+                            "rotation" to EditorValue.NumberValue(0.0),
+                        ),
+                    ),
+                ),
             )
         }
     }
 
     /** Named timeline action so Compose never supplies a MobileSession receiver lambda. */
     fun toggleClipKeyframe(clipId: String, atMicroseconds: Long) {
-        edit { toggleKeyframe(clipId, atMicroseconds) }
+        dispatchMutation(EditorMutation.ToggleClipKeyframe(clipId, atMicroseconds))
     }
 
-    /** Ends a slider drag: the next move is a new undo step. */
+    /** Ends a slider drag through the same coordinator used for its typed mutation. */
     fun endGesture() {
-        val s = session ?: return
-        viewModelScope.launch(Threads.commands) { runCatching { s.endGesture() } }
+        viewModelScope.launch {
+            runCatching { editorCoordinator.dispatch(EditorIntent.EndGesture) }
+                .onFailure(::fail)
+        }
     }
 
     /** Changes clip properties: [patch] holds the engine's field names (volume, opacity, flipH...). */
@@ -1204,14 +1260,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(800)
-            withContext(Threads.commands) { runCatching { session?.save() } }
+            runCatching { editorCoordinator.dispatch(EditorIntent.Save) }
         }
     }
 
-    /** Writes the project now. */
+    /** Writes the project through the application coordinator. */
     suspend fun saveNow() {
         saveJob?.cancel()
-        withContext(Threads.commands) { runCatching { session?.save() } }
+        runCatching { editorCoordinator.dispatch(EditorIntent.Save) }
     }
 
     /** Saves now and lets the player go; a project left with nothing on it is deleted. */
@@ -1231,6 +1287,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     override fun onCleared() {
         super.onCleared()
+        // The coordinator's borrowed-session release does not destroy this ViewModel-owned session.
+        runCatching { editorCoordinator.release() }
         runCatching { session?.save() }
         runCatching { clearPlayback() }
         session?.destroy()
