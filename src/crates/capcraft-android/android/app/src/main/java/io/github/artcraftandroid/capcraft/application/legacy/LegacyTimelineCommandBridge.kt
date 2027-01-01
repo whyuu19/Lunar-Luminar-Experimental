@@ -677,7 +677,7 @@ internal class LegacyTimelineCommandBridge(
         }
         return ProjectSnapshot(
             id = ProjectId("legacy-editor-workspace"),
-            name = "Legacy editor workspace",
+            name = name.ifBlank { "Legacy editor workspace" },
             format = ProjectFormat(width, height, RationalFrameRate.of(fpsNumerator, fpsDenominator)),
             revision = revision.coerceAtLeast(0L),
             tracks = tracks,
