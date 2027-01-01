@@ -88,8 +88,10 @@ import org.json.JSONObject
  * Transitional application adapter for the previous editor session.
  *
  * This class is the transitional anti-corruption adapter for the previous editor session.
- * It alone owns MobileSession, legacy timeline records, playback, command dispatch, and native
- * resource release. The ViewModel receives only EditorCoordinator and immutable presentation data.
+ * In the normal coordinator route it owns MobileSession, legacy timeline records, playback,
+ * command dispatch, and native resource release. During the staged active-UI migration it may
+ * borrow the exact session already opened by the legacy ViewModel; that mode never opens or destroys
+ * a second session. The ViewModel still receives the EditorCoordinator contract for typed actions.
  */
 class LegacyEditorCoordinator(
     private val projectPath: String,
@@ -225,6 +227,7 @@ class LegacyEditorCoordinator(
             is EditorMutation.ApplyVideoQualitySettings -> mutation.gestureId
             is EditorMutation.SetClipKeyframes -> mutation.gestureId
             is EditorMutation.SetClipSpeed -> mutation.gestureId
+            is EditorMutation.SetClipTransform -> mutation.gestureId
             else -> null
         }?.takeIf(String::isNotBlank)
 
@@ -420,6 +423,15 @@ class LegacyEditorCoordinator(
                     .put("clipId", normalizedMutation.clipId)
                     .put("rotation", normalizedMutation.rotationDegrees),
             )
+            is EditorMutation.SetClipTransform -> {
+                val payload = JSONObject()
+                    .put("op", "setClipTransform")
+                    .put("clipId", normalizedMutation.clipId)
+                normalizedMutation.properties.fields.forEach { (key, value) ->
+                    payload.put(key, value.toJsonValue())
+                }
+                applyLegacyPayload(active, payload, normalizedMutation.gestureId)
+            }
             is EditorMutation.SetTimelineExtra -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "setTimelineExtra")
