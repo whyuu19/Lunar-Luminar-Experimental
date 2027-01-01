@@ -301,6 +301,9 @@ internal class LegacyCompositionMutationExecutor {
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
                                 mutation.clipId?.let { setOf(it) } ?: emptySet(),
                                 if (mutation.clipId != null) "clip background image applied" else "project background image applied",
+                                details = mapOf(
+                                    "sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.sourcePath),
+                                ),
                             ),
                         ),
                     )
