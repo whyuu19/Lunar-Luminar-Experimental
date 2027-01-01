@@ -193,7 +193,7 @@ private val WORD_INS = listOf(
 private val WORD_NAMES = WORD_INS.map { it.name }.toSet()
 
 /** Whether [clipId] is a title or sticker, which loop where a picture has combos. */
-private fun loops(vm: EditorViewModel, clipId: String) = vm.rowOf(clipId)?.kind == io.github.artcraftandroid.capcraft.core.RowKind.TEXT
+private fun loops(vm: EditorViewModel, clipId: String) = vm.rowOf(clipId)?.kind == io.github.artcraftandroid.capcraft.ui.editor.RowKind.TEXT
 
 /** Where the timeline keeps each clip's chosen animations, by clip id. */
 private const val ANIMATIONS = "capcraftAnimations"
@@ -550,7 +550,7 @@ private fun AnimGlyph(
 @Composable
 fun BackgroundPanel(vm: EditorViewModel, tab: Int) {
     var current by remember { mutableStateOf<JSONObject?>(null) }
-    val main = vm.timeline?.rows?.firstOrNull { it.kind == io.github.artcraftandroid.capcraft.core.RowKind.MAIN }
+    val main = vm.timeline?.rows?.firstOrNull { it.kind == io.github.artcraftandroid.capcraft.ui.editor.RowKind.MAIN }
     val target = vm.selectedClip?.takeIf { c -> main?.clips?.any { it.id == c.id } == true }
         ?: main?.clips?.firstOrNull { vm.playhead >= it.startUs && vm.playhead < it.startUs + it.durationUs }
         ?: main?.clips?.lastOrNull()
