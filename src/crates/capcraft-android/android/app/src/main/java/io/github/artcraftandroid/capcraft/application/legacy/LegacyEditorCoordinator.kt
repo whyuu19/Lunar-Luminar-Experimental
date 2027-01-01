@@ -942,7 +942,7 @@ class LegacyEditorCoordinator(
             } catch (failure: Throwable) {
                 // Capture any native partial application as a canonical state transition so the
                 // next Undo can return to the exact state that preceded this failed operation.
-                withContext(kotlinx.coroutines.NonCancellable + Threads.commands) {
+                val failureEvidence = withContext(kotlinx.coroutines.NonCancellable + Threads.commands) {
                     runCatching {
                         val timeline = active.view()
                         val nativeProjectJson = active.projectJson()
@@ -951,15 +951,63 @@ class LegacyEditorCoordinator(
                             presentation = presentation,
                             nativeProjectJson = nativeProjectJson,
                             historyGroupId = null,
-                        )
+                        ) ?: run {
+                            bridge.synchronize(presentation, nativeProjectJson)
+                            bridge.snapshot
+                        }
+                        active.clearNativeHistory()
                         legacyTimeline = timeline
                         mutableState.value = mutableState.value.copy(
                             timeline = presentation,
                             canUndo = bridge.canUndo,
                             canRedo = bridge.canRedo,
                         )
-                        partialSnapshot
-                    }
+                        val delta = beforeSnapshot.toMutationIdentityDelta(partialSnapshot)
+                        val changedIds = (
+                            delta.createdClips + delta.removedClips + delta.modifiedClips
+                        ).map { it.value }.toSet()
+                        val observedEffects = if (changedIds.isEmpty()) {
+                            emptyList()
+                        } else {
+                            listOf(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                                    kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                    status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                                    affectedIds = changedIds,
+                                    details = mapOf(
+                                        "partialState" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                            "Observed native changes were captured in the canonical project snapshot.",
+                                        ),
+                                    ),
+                                ),
+                            )
+                        }
+                        object : io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+                            override val knownSideEffects = observedEffects
+                            override val postStateEvidence =
+                                io.github.artcraftandroid.capcraft.application.editor.MutationStateEvidence.CompleteProject(
+                                    before = beforeSnapshot,
+                                    after = partialSnapshot,
+                                )
+                            override val postIdentityDelta = delta
+                            override val nativeRevisionAfter = timeline.revision.coerceAtLeast(0L)
+                            override val canonicalRevisionAfter = partialSnapshot.revision
+                        }
+                    }.getOrNull()
+                }
+                if (failureEvidence != null && failure is kotlinx.coroutines.CancellationException) {
+                    throw LegacyMutationPostStateCancellation(
+                        operation = operationId,
+                        failureEvidence = failureEvidence,
+                        cause = failure,
+                    )
+                }
+                if (failureEvidence != null && failure is Exception) {
+                    throw LegacyMutationPostStateFailure(
+                        operation = operationId,
+                        failureEvidence = failureEvidence,
+                        cause = failure,
+                    )
                 }
                 throw failure
             }
