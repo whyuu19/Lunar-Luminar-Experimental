@@ -166,6 +166,7 @@ class LegacyEditorCoordinator(
         }
 
     override suspend fun open(request: OpenEditorWorkspace) {
+        released = false
         check(legacyTimeline == null) { "An editor workspace is already open." }
         released = false
         mutationJournal.clear()
