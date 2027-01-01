@@ -177,13 +177,25 @@ internal class LegacyClipStructureMutationExecutor {
                 active.cutRange(mutation.startMicroseconds, mutation.endMicroseconds)
             }
         }
-        is EditorMutation.RestackClip -> withContext(Threads.commands) {
+        is EditorMutation.RestackClip -> executeWithFailureEvidence(
+            active = active,
+            operation = "RestackClip",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
             active.restack(mutation.clipId, mutation.amount)
         }
-        is EditorMutation.SetClipBackground -> withContext(Threads.commands) {
+        is EditorMutation.SetClipBackground -> executeWithFailureEvidence(
+            active = active,
+            operation = "SetClipBackground",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
             active.setClipBackground(mutation.clipId, mutation.backgroundJson)
         }
-        is EditorMutation.SetProjectBackground -> withContext(Threads.commands) {
+        is EditorMutation.SetProjectBackground -> executeWithFailureEvidence(
+            active = active,
+            operation = "SetProjectBackground",
+            affectedClipIds = emptySet(),
+        ) {
             active.setBackground(mutation.backgroundJson)
         }
         is EditorMutation.SetClipLoudnessMatch -> withContext(Threads.commands) {
