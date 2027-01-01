@@ -127,6 +127,10 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
                             held = null
                             vm.endGesture()
                         },
+                        onCancel = {
+                            held = null
+                            vm.endGesture(cancelled = true)
+                        },
                         title = knob.label,
                     )
                 }

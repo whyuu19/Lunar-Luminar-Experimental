@@ -138,9 +138,9 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                             if (next.rotation != (live ?: framedBox).rotation && next.rotation % 90.0 == 0.0) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (!turned) {
                                 vm.beginGesture("preview-transform")
+                                turned = true
                                 if (vm.playing) vm.stop()
                             }
-                            turned = true
                             live = next
                             push(next)
                                 change.consume()
