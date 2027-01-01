@@ -118,9 +118,8 @@ internal class LegacyAsyncMutationLifecycle(
                         MutationSideEffectStatus.APPLIED
                     },
                     affectedIds = (
-                        identities.createdClips + identities.removedClips + identities.modifiedClips +
-                            identities.createdAssets.map { io.github.artcraftandroid.capcraft.domain.model.ClipId(it.value) }
-                    ).map { it.value }.toSet(),
+                        identities.createdClips + identities.removedClips + identities.modifiedClips
+                    ).map { it.value }.toSet() + identities.createdAssets.map { it.value },
                     details = mapOf(
                         "callback" to ProjectValue.StringValue(
                             if (beforeProject == afterProject) {
