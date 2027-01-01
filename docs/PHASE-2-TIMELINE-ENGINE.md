@@ -101,3 +101,12 @@ UI layout and interaction are unchanged. No build, test, Gradle task, APK, bench
 The result-bearing adapter now preserves the exact pre-mutation native snapshot, normalized typed mutation, post-mutation native snapshot, operation kind, and created/removed clip-ID sets. The coordinator clears any previous receipt before starting a new operation, so a failed execution cannot leave stale reconciliation data marked as current.
 
 The identity delta is intentionally **not** presented as split/duplicate parent-child lineage. That mapping requires explicit backend lineage metadata or a separately validated reconciliation algorithm; inferring it from ID set differences would be unsafe. This increment creates the evidence needed for that work without claiming canonical mutation/history ownership. Native undo/redo remains authoritative, the UI is unchanged, and no build/test/CI was run.
+
+
+### Phase 2 progress — loss-aware legacy snapshot conversion
+
+The compatibility snapshot converter now carries forward the legacy clip metadata that was previously omitted: media ID, kind, path, display name, text, media duration, speed, volume, fades, keyframe timestamps, audible/muted state, effect ID, and media dimensions. Track-level `allVideos` and timeline duration are also retained as namespaced canonical properties.
+
+Where a nonblank native media ID maps consistently to one nonblank source path and a supported media kind (`video`, `audio`, or `image`), the converter creates a canonical `MediaAssetSnapshot` and links clips to it. Ambiguous, incomplete, or unsupported media identities are deliberately left unlinked rather than guessed. The original media metadata remains on the clip properties for reconciliation.
+
+This reduces conversion loss but does not yet establish full canonical authority: legacy-specific metadata remains namespaced, media identity still originates from the legacy model, and native mutation/history ownership remains unchanged. UI is unchanged. No build/test/CI was run; executable verification remains reserved for Phase 11.
