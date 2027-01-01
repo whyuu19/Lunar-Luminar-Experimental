@@ -3,8 +3,8 @@ package io.github.artcraftandroid.capcraft.application.editor
 /**
  * Ordered application-side log of mutation transaction revisions and gesture closures.
  *
- * This is transaction observability, not Undo/Redo authority. The legacy backend remains the
- * source of native history until every project/resource mutation has a complete canonical command.
+ * This is transaction observability, not Undo/Redo authority. ProjectWorkspace owns canonical
+ * snapshot-backed Undo/Redo; this journal retains the per-request evidence and gesture boundaries.
  */
 internal class EditorMutationJournal {
     private val lock = Any()
