@@ -216,3 +216,16 @@ The earlier statements that native `MobileSession` history remains the Undo/Redo
 - Full project snapshots are authoritative for restoration; identity deltas remain marked partial where the typed presentation model cannot name all unplaced assets or empty native tracks. This is an evidence limitation, not a loss of native restore state.
 
 This is source-level implementation evidence only. The final active-entrypoint/gesture/feature-port audit remains open. No build, test, Gradle, APK, benchmark, device check, or CI run has been performed; executable verification remains deferred to Phase 11.
+
+
+## Revalidation — gesture queue ordering and atomic non-gesture operations (2027-01-02)
+
+The UI-to-coordinator gesture path now queues BEGIN, mutation updates, and END/CANCEL in callback invocation order. ViewModel dispatch launches start with CoroutineStart.UNDISPATCHED before entering the shared FIFO mutex, preventing a later coroutine launch from acquiring the mutex ahead of an earlier pointer callback that has not yet been scheduled. The coordinator still serializes native execution and terminal gesture closure.
+
+Direct project/resource operations and callback-driven async operations have no pointer gesture. Their transaction history boundary is now ATOMIC, rather than UNMAPPED. Pointer/slider mutations retain their unique generated gesture IDs and coalesce into one canonical history frame while revision-contiguous.
+
+Canonical ProjectWorkspace history remains the user-facing Undo/Redo owner. Full native project JSON is retained in each canonical snapshot for lossless restore; the native session's own history is cleared after reconciliation. The transaction journal is observability only and now retains at most 64 recent records to avoid unbounded accumulation of full snapshot evidence.
+
+The canonical snapshot protects project-document state, but it does not by itself prove cleanup or rollback of every generated/imported file outside that document. Exact file identity, orphan cleanup policy, and rollback semantics for external media/font/look/derived-file side effects remain open and must be addressed before Phase 2 closure.
+
+No build, Gradle, test, APK, benchmark, device check, or CI was run. Executable verification remains deferred to Phase 11.
