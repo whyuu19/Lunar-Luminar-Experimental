@@ -165,6 +165,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         previewCoordinator.saveCover(path, atMicroseconds, width, height)
     }
 
+    /** Saves a user-selected Bitmap through the same preview/cover persistence port. */
+    suspend fun saveCoverBitmap(bitmap: Bitmap) {
+        previewCoordinator.saveCoverBitmap(path, bitmap)
+    }
+
     /** The time under the playhead, in microseconds. */
     var playhead by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
