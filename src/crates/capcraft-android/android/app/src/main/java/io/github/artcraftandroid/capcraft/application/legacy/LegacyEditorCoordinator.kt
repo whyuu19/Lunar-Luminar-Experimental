@@ -956,22 +956,15 @@ class LegacyEditorCoordinator(
     private suspend fun applyHistoryStep(undo: Boolean) {
         val active = legacySession ?: return
         val bridge = canonicalTimelineBridge ?: return
-        val nativeProjectJson = if (undo) {
-            bridge.undoNativeProjectJson()
-        } else {
-            bridge.redoNativeProjectJson()
-        } ?: return
-
-        val timeline = try {
+        val result = historyCoordinator.step(
+            undo = undo,
+            bridge = bridge,
+        ) { nativeProjectJson ->
             withContext(Threads.commands) {
                 active.restoreProjectJson(nativeProjectJson)
             }
-        } catch (failure: Throwable) {
-            // Keep the canonical history cursor aligned if native restoration is rejected.
-            if (undo) bridge.redoNativeProjectJson() else bridge.undoNativeProjectJson()
-            throw failure
-        }
-
+        } ?: return
+        val timeline = result.timeline
         val presentation = timeline.toPresentation()
         bridge.acceptRestoredPresentation(presentation)
         legacyTimeline = timeline
@@ -979,7 +972,7 @@ class LegacyEditorCoordinator(
             timeline = presentation,
             canUndo = bridge.canUndo,
             canRedo = bridge.canRedo,
-            userMessage = if (undo) "Undo" else "Redo",
+            userMessage = result.actionName,
         )
     }
 
