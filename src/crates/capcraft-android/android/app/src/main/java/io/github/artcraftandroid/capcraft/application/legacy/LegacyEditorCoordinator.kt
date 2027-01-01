@@ -1216,6 +1216,7 @@ class LegacyEditorCoordinator(
         if (!asyncMutationRegistry.claimFailure(request.transactionId)) return
         callbackScope.launch {
             if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@launch
+            var terminalPublished = false
             try {
                 mutationDispatchMutex.withLock {
                     if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@withLock
@@ -1224,15 +1225,21 @@ class LegacyEditorCoordinator(
                         message,
                         captureAsyncPartialState(request),
                     )
+                    terminalPublished = true
                 }
             } catch (failure: Throwable) {
-                asyncMutationLifecycle.failClaimed(
-                    request,
-                    "$message (partial snapshot capture failed: ${failure.message ?: failure::class.simpleName})",
-                )
+                if (asyncMutationRegistry.isFinishing(request.transactionId)) {
+                    asyncMutationLifecycle.failClaimed(
+                        request,
+                        "$message (partial snapshot capture failed: ${failure.message ?: failure::class.simpleName})",
+                    )
+                    terminalPublished = true
+                }
             } finally {
                 asyncMutationRegistry.finishTerminal(request.transactionId)
-                withContext(Dispatchers.Main.immediate) { onPublished() }
+                if (terminalPublished) {
+                    withContext(Dispatchers.Main.immediate) { onPublished() }
+                }
             }
         }
     }
@@ -1245,6 +1252,7 @@ class LegacyEditorCoordinator(
         if (!asyncMutationRegistry.claimCancellation(request)) return
         callbackScope.launch {
             if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@launch
+            var terminalPublished = false
             try {
                 mutationDispatchMutex.withLock {
                     if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@withLock
@@ -1253,15 +1261,21 @@ class LegacyEditorCoordinator(
                         reason ?: "Asynchronous processing was cancelled.",
                         captureAsyncPartialState(request),
                     )
+                    terminalPublished = true
                 }
             } catch (failure: Throwable) {
-                asyncMutationLifecycle.cancelClaimed(
-                    request,
-                    "Asynchronous cancellation snapshot capture failed: ${failure.message ?: failure::class.simpleName}",
-                )
+                if (asyncMutationRegistry.isFinishing(request.transactionId)) {
+                    asyncMutationLifecycle.cancelClaimed(
+                        request,
+                        "Asynchronous cancellation snapshot capture failed: ${failure.message ?: failure::class.simpleName}",
+                    )
+                    terminalPublished = true
+                }
             } finally {
                 asyncMutationRegistry.finishTerminal(request.transactionId)
-                withContext(Dispatchers.Main.immediate) { onPublished() }
+                if (terminalPublished) {
+                    withContext(Dispatchers.Main.immediate) { onPublished() }
+                }
             }
         }
     }
