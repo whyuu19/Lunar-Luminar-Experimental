@@ -489,9 +489,12 @@ class LegacyEditorCoordinator(
         // Never let a failed operation leave an older receipt looking like the latest execution.
         lastTimelineExecutionResult = null
         val result = timelineExecutionAdapter.execute(active, before, mutation)
-        // Retain only a fresh, internally consistent receipt. The native timeline itself is
-        // still published even if the receipt fails validation; it simply cannot drive lineage work.
-        lastTimelineExecutionResult = result.takeIf { canonicalTimelineBridge?.accepts(it) == true }
+        // Consume a fresh receipt into the canonical mirror as one atomic timeline command.
+        // If reconciliation cannot preserve identity/metadata, resnapshot from native state rather
+        // than allowing a stale mirror to normalize the next user operation.
+        val reconciled = canonicalTimelineBridge?.reconcile(result) == true
+        if (!reconciled) canonicalTimelineBridge?.synchronize(result.timeline.toPresentation())
+        lastTimelineExecutionResult = result.takeIf { reconciled }
         return result.timeline
     }
 
@@ -527,6 +530,8 @@ class LegacyEditorCoordinator(
             name to updated
         }
         legacyTimeline = result.second
+        // Native history remains authoritative. Re-snapshotting after native Undo/Redo clears the
+        // canonical shadow journal so the two independent history stacks cannot be mistaken as aligned.
         canonicalTimelineBridge?.synchronize(result.second.toPresentation())
         mutableState.value = mutableState.value.copy(
             timeline = result.second.toPresentation(),
