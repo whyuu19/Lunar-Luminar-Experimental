@@ -971,3 +971,8 @@ The native execution receipt now has a typed `ClipLineage` record with a declare
 The remaining multi-source Split lineage gap has been traced to the pinned native contract: `TimelineView.created_id` exposes only one created clip ID for a batch operation, even though several source clips may be split. Lunar deliberately does not guess which source owns that ID. The safe backend change is to return an explicit per-source source-to-tail mapping from the native Split command and expose it through UniFFI; the adapter and bridge can then validate every mapping against the exact identity delta. The implementation contract is documented in [docs/PHASE-2-NATIVE-SPLIT-LINEAGE-PLAN.md](docs/PHASE-2-NATIVE-SPLIT-LINEAGE-PLAN.md).
 
 A separate import hazard was fixed: the upstream snapshot workflow used `rsync --delete` and could erase Lunar's README and roadmap docs during a manual refresh. Its exclusions now preserve Lunar-owned documentation, upstream metadata, repository policy, and license/notice files. No native API patch has been applied yet. UI remains unchanged, and no build/test/CI was run; executable verification remains reserved for Phase 11.
+
+
+## Current Phase 2 integration note
+
+The native multi-clip Split lineage fix is still pending source materialization. The pinned upstream import workflow was hardened to verify the exact upstream commit and required Rust source paths, protect Lunar-owned files during sync, and skip empty import commits. Workflow update: `fc763686f965d5a8d63f94a14a7207884add22c2`. The import run has not yet been confirmed; no native Rust patch is claimed. See [the implementation plan](docs/PHASE-2-NATIVE-SPLIT-LINEAGE-PLAN.md).
