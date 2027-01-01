@@ -2093,7 +2093,7 @@ class LegacyEditorCoordinator(
         withContext(Threads.commands) { runCatching { legacySession?.save() } }
     }
 
-    override suspend fun close() {
+    override suspend fun close() = mutationDispatchMutex.withLock {
         // Stop accepting callback completions before taking the final save snapshot. Any work
         // that may already have committed is captured as a partial canonical state transition.
         asyncMutationRegistry.closeAndDrain().forEach { request ->
