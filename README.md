@@ -952,3 +952,7 @@ The legacy-to-canonical timeline snapshot converter now preserves clip metadata 
 A canonical media asset is created and linked only when a nonblank native media ID maps consistently to a nonblank source path and a supported media kind (`video`, `audio`, or `image`). Ambiguous or incomplete mappings remain unlinked rather than guessed; clip metadata is still retained for later reconciliation.
 
 This reduces conversion loss but does not transfer mutation/history ownership or make canonical state authoritative. UI is unchanged. No build/test/CI was run; executable verification remains reserved for Phase 11.
+
+### Phase 2 progress — native receipt freshness and identity-delta validation
+
+Before a native execution receipt is retained for later reconciliation, the compatibility bridge now verifies three invariants: its before-snapshot clip-ID set matches the current canonical mirror's source presentation; its created/removed ID sets exactly match the before/after native snapshots; and its declared operation matches the typed mutation. A stale or internally inconsistent receipt is discarded, while the refreshed native timeline is still published so this guard cannot suppress the actual backend result. The check validates freshness and set bookkeeping only; it does not infer split/duplicate lineage or transfer mutation/history ownership. UI remains unchanged. No build/test/CI was run; executable verification remains reserved for Phase 11.
