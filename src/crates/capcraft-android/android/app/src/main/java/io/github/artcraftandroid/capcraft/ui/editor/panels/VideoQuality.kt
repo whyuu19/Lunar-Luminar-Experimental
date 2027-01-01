@@ -457,7 +457,7 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             Text(
                 "Cancel",
                 style = Type.Small.copy(color = Palette.Text),
-                modifier = Modifier.clickable { runCatching { io.github.artcraftandroid.capcraft.core.cancelDeflicker() } }.padding(8.dp),
+                modifier = Modifier.clickable { vm.cancelFlickerRemoval() }.padding(8.dp),
             )
         }
         working -> Text("Reading the picture…", style = Type.Small.copy(color = Palette.TextSecondary), modifier = Modifier.padding(horizontal = 20.dp))
