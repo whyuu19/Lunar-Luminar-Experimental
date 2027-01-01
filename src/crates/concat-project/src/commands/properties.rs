@@ -95,6 +95,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -118,6 +119,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: text.runs != before,
+                            ..Outcome::default(),
             })
         }
 
@@ -143,6 +145,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: text.runs != before,
+                            ..Outcome::default(),
             })
         }
 
@@ -172,6 +175,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -184,6 +188,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -201,6 +206,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -218,6 +224,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -254,6 +261,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: clip.keys != before,
+                            ..Outcome::default(),
             })
         }
 
@@ -270,6 +278,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -282,6 +291,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -308,6 +318,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: link.keys != before,
+                            ..Outcome::default(),
             })
         }
 
@@ -328,6 +339,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -347,6 +359,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -377,6 +390,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -409,6 +423,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
         Command::SetClipTransform {
@@ -446,6 +461,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -481,6 +497,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: *clip != before,
+                            ..Outcome::default(),
             })
         }
 
