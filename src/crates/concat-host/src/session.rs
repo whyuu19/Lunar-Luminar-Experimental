@@ -206,6 +206,19 @@ impl Session {
         self.editor.project()
     }
 
+    /// Updates the project name kept beside the editable project document.
+    ///
+    /// The name is persisted by the next save, but changing it here does not create a native
+    /// command-history entry; the application snapshot owns that metadata's Undo/Redo.
+    pub fn set_name(&mut self, name: String) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Project name cannot be blank".to_owned());
+        }
+        self.settings.name = name.to_owned();
+        Ok(())
+    }
+
     /// Installs a complete project state supplied by the application history owner.
     ///
     /// Native undo/redo is reset by Editor::replace_project; the caller's canonical project
