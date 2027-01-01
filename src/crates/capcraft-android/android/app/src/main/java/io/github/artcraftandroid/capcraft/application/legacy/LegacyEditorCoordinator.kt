@@ -1682,10 +1682,11 @@ class LegacyEditorCoordinator(
             }
         }
         cancelledAsyncMutationRequests.clear()
-        // Borrowed sessions remain owned by the active legacy ViewModel. In the normal migrated
-        // route, this coordinator owns and releases the session itself.
+        // Saving after close could recreate a project that close intentionally deleted.
+        // Save only while the workspace is still open, but always release native playback/session resources.
+        val shouldSave = mutableState.value.isOpen
         ownedLegacySession?.let { owned ->
-            runCatching { owned.save() }
+            if (shouldSave) runCatching { owned.save() }
             runCatching { clearPlayback() }
             runCatching { owned.destroy() }
         }
