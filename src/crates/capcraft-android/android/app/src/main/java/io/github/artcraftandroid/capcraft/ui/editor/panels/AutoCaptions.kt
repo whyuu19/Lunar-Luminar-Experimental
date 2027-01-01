@@ -81,7 +81,7 @@ private val CAPTION_LOOKS = listOf(
 
 /** The timeline's captions, as Auto captions and the caption files keep their ids. */
 private fun captionIds(vm: EditorViewModel): List<String> =
-    runCatching { vm.session?.extra("capcraftCaptions")?.takeIf { it.isNotBlank() }?.let(::JSONArray) }.getOrNull()
+    runCatching { vm.readTimelineExtra("capcraftCaptions")?.takeIf { it.isNotBlank() }?.let(::JSONArray) }.getOrNull()
         ?.let { ids -> (0 until ids.length()).map { ids.optString(it) } }
         ?.filter { vm.clipJson(it) != null }
         .orEmpty()
@@ -166,7 +166,7 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
     var refresh by remember { mutableIntStateOf(0) }
     // set by a finished download, so generating follows on its own
     var then by remember { mutableStateOf(false) }
-    val existing = remember(vm.timeline?.revision) { runCatching { vm.session?.captionCount()?.toInt() }.getOrNull() ?: 0 }
+    val existing = remember(vm.timeline?.revision) { runCatching { vm.readCaptionCount() }.getOrNull() ?: 0 }
     var replace by remember { mutableStateOf(true) }
 
     LaunchedEffect(refresh) {
