@@ -770,3 +770,6 @@ Collage now exposes a lightweight `CollagePresentation` query, and layout select
 
 
 The Text panel now loads project font metadata through `EditorCoordinator.readProjectFonts()` and `ProjectFontPresentation`; it no longer accesses the transitional facade for font listing. Android Typeface creation remains in the UI/platform layer, as it should.
+
+
+Picker tile source frames now flow through `PreviewCoordinator.renderMediaFrame`; the legacy preview adapter owns the session call, worker dispatcher, and Bitmap conversion. `Pickers.kt` no longer borrows the session or converts the native frame itself.

@@ -401,3 +401,12 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Added `ProjectFontPresentation(family, path)` and `EditorCoordinator.readProjectFonts()`. The legacy adapter converts its font records into the app-facing read model; TextPanels consumes `EditorViewModel.projectFonts()` and retains the existing Android Typeface loading and font cache behavior. The panel no longer reaches through the compatibility facade for font metadata.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 27. Picker source-frame preview boundary
+
+Added `PreviewCoordinator.renderMediaFrame(atMicroseconds, mediaId, width, height)`. The legacy preview adapter resolves the active session, obtains the requested source frame on the thumbnail dispatcher, and converts it into a Bitmap. `Pickers.kt` now requests this frame through its existing PreviewCoordinator dependency; the composable no longer reads `vm.session`, calls `frameWith`, schedules the legacy operation, or performs native frame conversion.
+
+The existing request key, tile dimensions, LRU cache behavior, stale image retention while a replacement frame is loading, and rendered preview image remain unchanged.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

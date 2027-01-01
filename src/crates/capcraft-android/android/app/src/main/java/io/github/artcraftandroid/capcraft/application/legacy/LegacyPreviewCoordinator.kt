@@ -10,6 +10,7 @@ import io.github.artcraftandroid.capcraft.engine.Media
 import io.github.artcraftandroid.capcraft.engine.PerformanceDiagnostics
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.intoBitmap
+import io.github.artcraftandroid.capcraft.engine.toBitmap
 import kotlinx.coroutines.withContext
 
 /** Temporary adapter containing direct native frame and preview diagnostics integration. */
@@ -17,6 +18,21 @@ class LegacyPreviewCoordinator(
     private val context: Context,
     private val sessionProvider: () -> MobileSession?,
 ) : PreviewCoordinator {
+    override suspend fun renderMediaFrame(
+        atMicroseconds: Long,
+        mediaId: String,
+        width: Int,
+        height: Int,
+    ): Bitmap? {
+        require(atMicroseconds >= 0L && width >= 2 && height >= 2)
+        val activeSession = sessionProvider() ?: return null
+        return withContext(Threads.thumbnails) {
+            runCatching {
+                activeSession.frameWith(atMicroseconds, mediaId, width.toUInt(), height.toUInt())
+            }.getOrNull()?.toBitmap()
+        }
+    }
+
     override suspend fun renderFrame(
         atMicroseconds: Long,
         width: Int,

@@ -13,6 +13,8 @@ enum class PreviewMotion {
  * engine sessions, worker scheduling, frame conversion, diagnostics, and cover persistence.
  */
 interface PreviewCoordinator {
+    suspend fun renderMediaFrame(atMicroseconds: Long, mediaId: String, width: Int, height: Int): Bitmap?
+
     suspend fun renderFrame(
         atMicroseconds: Long,
         width: Int,
