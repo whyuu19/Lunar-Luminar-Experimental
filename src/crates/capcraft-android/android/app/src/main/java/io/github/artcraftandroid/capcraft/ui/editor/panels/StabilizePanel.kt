@@ -27,11 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.SpeechListener
-import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.core.cancelStabilize
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.userMessage
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
@@ -60,37 +56,23 @@ fun StabilizePanel(vm: EditorViewModel) {
         }.getOrNull() ?: 0
     }
 
-    val listener = remember {
-        object : SpeechListener {
+    val callbacks = remember {
+        object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { progress = fraction }
             }
-
-            override fun onDone(result: TimelineView?) {
-                scope.launch(Dispatchers.Main) {
-                    progress = null
-                    result?.let { vm.applyView(it) }
-                }
-            }
-
+            override fun onCompleted() { scope.launch(Dispatchers.Main) { progress = null } }
             override fun onFailed(message: String) {
-                scope.launch(Dispatchers.Main) {
-                    progress = null
-                    vm.message = message
-                }
+                scope.launch(Dispatchers.Main) { progress = null; vm.message = message }
             }
         }
     }
 
     fun choose(next: Int) {
-        val s = vm.session ?: return
         if (progress != null || next == level) return
         if (next > 0) progress = 0f
         vm.stop()
-        scope.launch(Threads.commands) {
-            runCatching { s.stabilize(clip.id, next.toUInt(), listener) }
-                .onFailure { e -> launch(Dispatchers.Main) { progress = null; vm.message = e.userMessage } }
-        }
+        vm.runStabilize(clip.id, next, callbacks)
     }
 
     PanelFrame("Stabilize", vm, height = if (progress != null) 200.dp else 162.dp) {
@@ -119,7 +101,7 @@ fun StabilizePanel(vm: EditorViewModel) {
                 Text(
                     "Cancel",
                     style = Type.Small.copy(color = Palette.Text),
-                    modifier = Modifier.clickable { runCatching { cancelStabilize() } }.padding(8.dp),
+                    modifier = Modifier.clickable { vm.cancelStabilization() }.padding(8.dp),
                 )
             }
         }
