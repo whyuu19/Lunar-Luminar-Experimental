@@ -12,8 +12,16 @@ import io.github.artcraftandroid.capcraft.core.TimelineView
  * class only translates callback shapes and forwards terminal events.
  */
 internal class LegacyAsyncMutationListeners(
-    private val complete: (io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionRequest, TimelineView?) -> Unit,
-    private val fail: (io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionRequest, String) -> Unit,
+    private val complete: (
+        io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionRequest,
+        TimelineView?,
+        () -> Unit,
+    ) -> Unit,
+    private val fail: (
+        io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionRequest,
+        String,
+        () -> Unit,
+    ) -> Unit,
     private val publish: (TimelineView?) -> Unit,
 ) {
     fun speech(
@@ -23,13 +31,20 @@ internal class LegacyAsyncMutationListeners(
         override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
 
         override fun onDone(result: TimelineView?) {
-            if (request != null) complete(request, result) else result?.let(publish)
-            callbacks.onCompleted()
+            if (request != null) {
+                complete(request, result, callbacks::onCompleted)
+            } else {
+                result?.let(publish)
+                callbacks.onCompleted()
+            }
         }
 
         override fun onFailed(message: String) {
-            request?.let { fail(it, message) }
-            callbacks.onFailed(message)
+            if (request != null) {
+                fail(request, message) { callbacks.onFailed(message) }
+            } else {
+                callbacks.onFailed(message)
+            }
         }
     }
 
@@ -41,13 +56,11 @@ internal class LegacyAsyncMutationListeners(
         override fun onProgress(fraction: Float) = callbacks.onProgress(fraction, stage)
 
         override fun onDone(result: TimelineView) {
-            complete(request, result)
-            callbacks.onCompleted()
+            complete(request, result, callbacks::onCompleted)
         }
 
         override fun onFailed(message: String) {
-            fail(request, message)
-            callbacks.onFailed(message)
+            fail(request, message) { callbacks.onFailed(message) }
         }
     }
 }
