@@ -136,13 +136,13 @@ pub struct MediaInfo {
 }
 
 /// The engine session for one open project.
-#[derive(uniffi::Object)]
 #[derive(serde::Serialize, serde::Deserialize)]
 struct NativeProjectSnapshot {
     project: concat_project::model::Project,
     project_name: String,
 }
 
+#[derive(uniffi::Object)]
 pub struct MobileSession {
     state: Mutex<State>,
     gestures: AtomicU64,
