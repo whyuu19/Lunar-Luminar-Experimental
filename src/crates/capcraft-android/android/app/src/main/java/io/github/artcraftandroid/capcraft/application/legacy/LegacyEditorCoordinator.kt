@@ -95,6 +95,10 @@ class LegacyEditorCoordinator(
     /** Long-lived canonical timeline workspace bridge for the active editor session. */
     private var canonicalTimelineBridge: LegacyTimelineCommandBridge? = null
 
+    /** Native timeline execution receipts retained for the next canonical reconciliation step. */
+    private var lastTimelineExecutionResult: LegacyTimelineExecutionAdapter.Result? = null
+    private val timelineExecutionAdapter = LegacyTimelineExecutionAdapter()
+
     /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
     fun createPreviewCoordinator(context: Context): PreviewCoordinator =
         LegacyPreviewCoordinator(context, sessionProvider = { legacySession })
@@ -191,23 +195,14 @@ class LegacyEditorCoordinator(
                 }
                 active.applyBatch(batch.toString())
             }
-            is EditorMutation.SplitClips -> withContext(Threads.commands) {
-                require(normalizedMutation.clipIds.isNotEmpty()) { "Choose at least one clip to split." }
-                active.split(normalizedMutation.clipIds, normalizedMutation.atMicroseconds)
-            }
-            is EditorMutation.DuplicateClip -> withContext(Threads.commands) {
-                active.duplicate(normalizedMutation.clipId)
-            }
-            is EditorMutation.TrimClip -> withContext(Threads.commands) {
-                active.trim(normalizedMutation.clipId, normalizedMutation.leadingEdge, normalizedMutation.deltaMicroseconds)
-            }
+            is EditorMutation.SplitClips -> executeTimelineMutation(active, normalizedMutation)
+            is EditorMutation.DuplicateClip -> executeTimelineMutation(active, normalizedMutation)
+            is EditorMutation.TrimClip -> executeTimelineMutation(active, normalizedMutation)
             is EditorMutation.ReorderMainClip -> withContext(Threads.commands) {
                 require(normalizedMutation.targetIndex >= 0) { "The target main-track position is invalid." }
                 active.reorderMain(normalizedMutation.clipId, normalizedMutation.targetIndex.toUInt())
             }
-            is EditorMutation.MoveClip -> withContext(Threads.commands) {
-                active.moveClip(normalizedMutation.clipId, normalizedMutation.trackId, normalizedMutation.startMicroseconds)
-            }
+            is EditorMutation.MoveClip -> executeTimelineMutation(active, normalizedMutation)
             is EditorMutation.ArrangeClip -> withContext(Threads.commands) {
                 active.arrange(normalizedMutation.clipId, normalizedMutation.targetClipId, normalizedMutation.above)
             }
@@ -316,10 +311,7 @@ class LegacyEditorCoordinator(
                         .put("value", normalizedMutation.timelineExtraValue.toJsonValue()))
                 active.apply(batch.toString(), normalizedMutation.gestureId)
             }
-            is EditorMutation.DeleteClips -> withContext(Threads.commands) {
-                require(normalizedMutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
-                active.delete(normalizedMutation.clipIds)
-            }
+            is EditorMutation.DeleteClips -> executeTimelineMutation(active, normalizedMutation)
             is EditorMutation.RestackClip -> withContext(Threads.commands) {
                 active.restack(normalizedMutation.clipId, normalizedMutation.amount)
             }
@@ -485,6 +477,20 @@ class LegacyEditorCoordinator(
         )
     }
 
+    /**
+     * Runs timeline-native work behind a result-bearing adapter. The receipt preserves actual
+     * native-created/removed clip IDs for reconciliation; the legacy session still owns history.
+     */
+    private suspend fun executeTimelineMutation(
+        active: MobileSession,
+        mutation: EditorMutation,
+    ): TimelineView {
+        val before = legacyTimeline ?: withContext(Threads.commands) { active.view() }
+        val result = timelineExecutionAdapter.execute(active, before, mutation)
+        lastTimelineExecutionResult = result
+        return result.timeline
+    }
+
     private suspend fun applyLegacyPayload(
         active: MobileSession,
         payload: JSONObject,
@@ -549,7 +555,10 @@ class LegacyEditorCoordinator(
 
     fun publishLegacyTimeline(value: TimelineView?) {
         legacyTimeline = value
-        if (value == null) canonicalTimelineBridge = null
+        if (value == null) {
+            canonicalTimelineBridge = null
+            lastTimelineExecutionResult = null
+        }
         else if (canonicalTimelineBridge == null) canonicalTimelineBridge = LegacyTimelineCommandBridge(value.toPresentation())
         else canonicalTimelineBridge?.synchronize(value.toPresentation())
         mutableState.value = mutableState.value.copy(
