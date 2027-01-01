@@ -38,6 +38,7 @@ import io.github.artcraftandroid.capcraft.application.editor.MutationIdentityDel
 import io.github.artcraftandroid.capcraft.application.editor.MutationIdentityEvidenceLevel
 import io.github.artcraftandroid.capcraft.application.editor.MutationClipLineage
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.core.SpeechListener
@@ -117,6 +118,10 @@ class LegacyEditorCoordinator(
     /** Latest typed mutation transaction; evidence completeness is carried by the transaction itself. */
     internal var lastMutationTransaction: EditorMutationTransaction? = null
         private set
+
+    /** Correlates asynchronous native callbacks with their still-open application transactions. */
+    private val activeAsyncMutationRequests =
+        ConcurrentHashMap<String, EditorMutationExecutionRequest>()
 
     /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
     fun createPreviewCoordinator(context: Context): PreviewCoordinator =
@@ -624,6 +629,181 @@ class LegacyEditorCoordinator(
         active.apply(payload.toString(), gestureId)
     }
 
+    /**
+     * Builds a project-scoped transaction request from the active editor session.
+     * Global resource/catalog operations may run without an open editor; those retain their
+     * existing behavior and are intentionally not assigned a fabricated project identity.
+     */
+    private suspend fun newCoordinatorMutationRequest(
+        operationId: String,
+        origin: MutationOrigin,
+        targetIds: Set<String> = emptySet(),
+    ): EditorMutationExecutionRequest? {
+        val active = legacySession ?: return null
+        val before = legacyTimeline ?: withContext(Threads.commands) { active.view() }
+        val bridge = canonicalTimelineBridge
+            ?: LegacyTimelineCommandBridge(before.toPresentation()).also { canonicalTimelineBridge = it }
+        return EditorMutationExecutionRequest(
+            transactionId = UUID.randomUUID().toString(),
+            projectId = bridge.projectId,
+            intent = MutationIntent(operationId = operationId, targetIds = targetIds),
+            origin = origin,
+            historyGroup = MutationHistoryGroup(
+                groupId = null,
+                boundary = MutationHistoryBoundary.UNMAPPED,
+            ),
+            revisionsBefore = MutationRevisionRange(
+                nativeBefore = before.revision.coerceAtLeast(0L),
+                nativeAfter = null,
+                canonicalBefore = bridge.canonicalRevision.coerceAtLeast(0L),
+                canonicalAfter = null,
+            ),
+        )
+    }
+
+    /** Wraps synchronous coordinator operations without inventing a complete project snapshot. */
+    private suspend fun <T> executeCoordinatorMutation(
+        operationId: String,
+        origin: MutationOrigin,
+        targetIds: Set<String> = emptySet(),
+        sideEffectKind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind =
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+        action: suspend () -> T,
+    ): T {
+        val request = newCoordinatorMutationRequest(operationId, origin, targetIds) ?: return action()
+        return mutationExecutionBoundary.execute(
+            request = request,
+            onTransaction = { lastMutationTransaction = it },
+        ) {
+            val value = action()
+            EditorMutationExecutionCompletion(
+                value = value,
+                nativeRevisionAfter = legacyTimeline?.revision?.coerceAtLeast(0L),
+                canonicalRevisionAfter = canonicalTimelineBridge?.canonicalRevision?.coerceAtLeast(0L),
+                evidence = MutationStateEvidence.Unavailable(
+                    "The operation completed, but the legacy coordinator does not expose a complete project snapshot or a trustworthy resource/asset delta for this operation.",
+                ),
+                identities = MutationIdentityDelta(
+                    evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
+                ),
+                sideEffects = listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = sideEffectKind,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                    ),
+                ),
+            )
+        }
+    }
+
+    /** Starts a callback-driven operation and leaves its transaction open until a terminal callback. */
+    private suspend fun beginAsyncMutation(
+        operationId: String,
+        targetIds: Set<String> = emptySet(),
+    ): EditorMutationExecutionRequest {
+        val request = newCoordinatorMutationRequest(
+            operationId = operationId,
+            origin = MutationOrigin.ASYNC_PROCESSING,
+            targetIds = targetIds,
+        ) ?: error("No editor session is open.")
+        activeAsyncMutationRequests[request.transactionId] = request
+        mutationExecutionBoundary.begin(request) { lastMutationTransaction = it }
+        return request
+    }
+
+    private fun completeAsyncMutation(request: EditorMutationExecutionRequest, result: TimelineView?) {
+        if (activeAsyncMutationRequests.remove(request.transactionId) == null) return
+        result?.let(::publishLegacyTimeline)
+        val after = legacyTimeline?.toPresentation()
+        mutationExecutionBoundary.complete(
+            request = request,
+            completion = EditorMutationExecutionCompletion(
+                value = Unit,
+                nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
+                canonicalRevisionAfter = canonicalTimelineBridge?.canonicalRevision?.coerceAtLeast(0L),
+                evidence = after?.let {
+                    MutationStateEvidence.TimelineProjection(
+                        beforeRevision = request.revisionsBefore.nativeBefore,
+                        afterRevision = it.revision,
+                        description = "The asynchronous callback supplied a timeline projection only; project assets, resources, clip-property deltas, and backend side effects are not fully evidenced.",
+                    )
+                } ?: MutationStateEvidence.Unavailable(
+                    "The asynchronous callback reported completion without returning a timeline snapshot.",
+                ),
+                identities = MutationIdentityDelta(
+                    evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
+                ),
+                sideEffects = listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+                        details = mapOf(
+                            "callback" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                "The callback completed, but the native processing side-effect set was not enumerated.",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            onTransaction = { lastMutationTransaction = it },
+        )
+    }
+
+    private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) {
+        if (activeAsyncMutationRequests.remove(request.transactionId) == null) return
+        mutationExecutionBoundary.fail(
+            request = request,
+            reason = message,
+            onTransaction = { lastMutationTransaction = it },
+        )
+    }
+
+    /** A successful native cancel call closes matching pending transactions as cancelled. */
+    private fun cancelAsyncMutations(vararg operationIds: String) {
+        val accepted = operationIds.toSet()
+        activeAsyncMutationRequests.entries.toList().forEach { entry ->
+            if (entry.value.intent.operationId !in accepted) return@forEach
+            if (activeAsyncMutationRequests.remove(entry.key, entry.value)) {
+                mutationExecutionBoundary.cancel(
+                    request = entry.value,
+                    reason = "The corresponding native cancellation operation completed.",
+                    onTransaction = { lastMutationTransaction = it },
+                )
+            }
+        }
+    }
+
+    private fun speechMutationListener(
+        request: EditorMutationExecutionRequest,
+        callbacks: EditorProcessingCallbacks,
+    ): SpeechListener = object : SpeechListener {
+        override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+        override fun onDone(result: TimelineView?) {
+            completeAsyncMutation(request, result)
+            callbacks.onCompleted()
+        }
+        override fun onFailed(message: String) {
+            failAsyncMutation(request, message)
+            callbacks.onFailed(message)
+        }
+    }
+
+    private fun trackingMutationListener(
+        request: EditorMutationExecutionRequest,
+        callbacks: EditorProcessingCallbacks,
+        stage: String,
+    ): TrackListener = object : TrackListener {
+        override fun onProgress(fraction: Float) = callbacks.onProgress(fraction, stage)
+        override fun onDone(result: TimelineView) {
+            completeAsyncMutation(request, result)
+            callbacks.onCompleted()
+        }
+        override fun onFailed(message: String) {
+            failAsyncMutation(request, message)
+            callbacks.onFailed(message)
+        }
+    }
+
     private fun EditorValue.ObjectValue.toJsonObject(): JSONObject =
         JSONObject().also { result ->
             fields.forEach { (key, value) -> result.put(key, value.toJsonValue()) }
@@ -755,39 +935,70 @@ class LegacyEditorCoordinator(
     }
 
     override suspend fun setLinkage(enabled: Boolean) {
-        withContext(Threads.commands) { legacySetLinkage(enabled) }
-    }
-
-    override suspend fun setMuted(muted: Boolean) {
-        withContext(Threads.commands) { legacySetMuted(muted) }
-    }
-
-    override suspend fun importMedia(uri: Uri): String = withContext(Threads.commands) {
-        Media.importUri(applicationContext, projectPath, uri).absolutePath
-    }
-
-    override suspend fun importLookFromUri(uri: Uri): String = withContext(Threads.commands) {
-        val name = Media.displayName(applicationContext.contentResolver, uri)
-        require(name.endsWith(".cube", ignoreCase = true)) { "Choose a .cube file" }
-        val file = java.io.File(
-            java.io.File(applicationContext.cacheDir, "looks").apply { mkdirs() },
-            Media.safeName(name),
-        )
-        applicationContext.contentResolver.openInputStream(uri)?.use { input ->
-            file.outputStream().use { output -> input.copyTo(output) }
-        } ?: error("Could not read the file.")
-        try {
-            legacyImportLook(file.absolutePath)
-        } finally {
-            file.delete()
+        executeCoordinatorMutation("editor.settings.setLinkage", MutationOrigin.USER) {
+            withContext(Threads.commands) { legacySetLinkage(enabled) }
         }
     }
 
+    override suspend fun setMuted(muted: Boolean) {
+        executeCoordinatorMutation("editor.settings.setMuted", MutationOrigin.USER) {
+            withContext(Threads.commands) { legacySetMuted(muted) }
+        }
+    }
+
+    override suspend fun importMedia(uri: Uri): String =
+        executeCoordinatorMutation(
+            operationId = "editor.media.importUri",
+            origin = MutationOrigin.MEDIA_IMPORT,
+            sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.EXTERNAL_FILE_CREATED,
+        ) {
+            withContext(Threads.commands) {
+                Media.importUri(applicationContext, projectPath, uri).absolutePath
+            }
+        }
+
+    override suspend fun importLookFromUri(uri: Uri): String =
+        executeCoordinatorMutation(
+            operationId = "editor.resources.importLookFromUri",
+            origin = MutationOrigin.PROJECT_RESOURCE,
+            sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+        ) {
+            withContext(Threads.commands) {
+                val name = Media.displayName(applicationContext.contentResolver, uri)
+                require(name.endsWith(".cube", ignoreCase = true)) { "Choose a .cube file" }
+                val file = java.io.File(
+                    java.io.File(applicationContext.cacheDir, "looks").apply { mkdirs() },
+                    Media.safeName(name),
+                )
+                applicationContext.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("Could not read the file.")
+                try {
+                    legacyImportLook(file.absolutePath)
+                } finally {
+                    file.delete()
+                }
+            }
+        }
+
     override suspend fun importLook(sourcePath: String): String =
-        withContext(Threads.commands) { legacyImportLook(sourcePath) }
+        executeCoordinatorMutation(
+            operationId = "editor.resources.importLook",
+            origin = MutationOrigin.PROJECT_RESOURCE,
+            sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+        ) {
+            withContext(Threads.commands) { legacyImportLook(sourcePath) }
+        }
 
     override suspend fun removeLook(id: String) {
-        withContext(Threads.commands) { legacyRemoveLook(id) }
+        executeCoordinatorMutation(
+            operationId = "editor.resources.removeLook",
+            origin = MutationOrigin.PROJECT_RESOURCE,
+            targetIds = setOf(id),
+            sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+        ) {
+            withContext(Threads.commands) { legacyRemoveLook(id) }
+        }
     }
 
 
@@ -1092,17 +1303,21 @@ class LegacyEditorCoordinator(
     override suspend fun removeTranscriptPauses(
         minimumSilenceMicroseconds: Long,
         lines: List<TranscriptLineData>,
-    ): List<TranscriptLineData> {
-        val active = legacySession ?: error("No editor session is open.")
-        val result = withContext(Threads.commands) {
-            active.removePauses(
-                minimumSilenceMicroseconds,
-                lines.map { TranscriptLine(it.startUs, it.endUs, it.text) },
-            )
+    ): List<TranscriptLineData> =
+        executeCoordinatorMutation(
+            operationId = "editor.transcript.removePauses",
+            origin = MutationOrigin.USER,
+        ) {
+            val active = legacySession ?: error("No editor session is open.")
+            val result = withContext(Threads.commands) {
+                active.removePauses(
+                    minimumSilenceMicroseconds,
+                    lines.map { TranscriptLine(it.startUs, it.endUs, it.text) },
+                )
+            }
+            publishLegacyTimeline(result.view)
+            result.lines.map { TranscriptLineData(it.startUs, it.endUs, it.text) }
         }
-        publishLegacyTimeline(result.view)
-        return result.lines.map { TranscriptLineData(it.startUs, it.endUs, it.text) }
-    }
 
     override suspend fun readSmartStrokes(clipId: String, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
@@ -1243,22 +1458,27 @@ class LegacyEditorCoordinator(
         withContext(Threads.commands) { legacyCancelTracking() }
     }
 
-    override suspend fun addFontFromPath(sourcePath: String): String {
-        val active = legacySession ?: error("No editor session is open.")
-        val (family, updated) = withContext(Threads.commands) {
-            val importedFamily = active.addFont(sourcePath).firstOrNull()?.family
-                ?: error("The selected file did not contain a usable font.")
-            importedFamily to active.view()
+    override suspend fun addFontFromPath(sourcePath: String): String =
+        executeCoordinatorMutation(
+            operationId = "editor.resources.addFontFromPath",
+            origin = MutationOrigin.PROJECT_RESOURCE,
+            sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+        ) {
+            val active = legacySession ?: error("No editor session is open.")
+            val (family, updated) = withContext(Threads.commands) {
+                val importedFamily = active.addFont(sourcePath).firstOrNull()?.family
+                    ?: error("The selected file did not contain a usable font.")
+                importedFamily to active.view()
+            }
+            legacyTimeline = updated
+            mutableState.value = mutableState.value.copy(
+                timeline = updated.toPresentation(),
+                canUndo = updated.canUndo,
+                canRedo = updated.canRedo,
+                userMessage = null,
+            )
+            family
         }
-        legacyTimeline = updated
-        mutableState.value = mutableState.value.copy(
-            timeline = updated.toPresentation(),
-            canUndo = updated.canUndo,
-            canRedo = updated.canRedo,
-            userMessage = null,
-        )
-        return family
-    }
 
     override suspend fun exportCaptionsSrt(): String {
         val active = legacySession ?: error("No editor session is open.")
