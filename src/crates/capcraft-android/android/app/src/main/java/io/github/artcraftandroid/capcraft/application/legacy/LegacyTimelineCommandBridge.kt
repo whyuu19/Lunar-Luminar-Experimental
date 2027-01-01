@@ -54,6 +54,9 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
      * Revisions are kept monotonic even when the legacy session has an independent counter.
      */
     fun synchronize(presentation: TimelinePresentation) {
+        // A normal typed mutation already reconciled its own receipt. Replacing an identical
+        // projection would only advance a synthetic revision and clear canonical shadow history.
+        if (presentation == sourcePresentation) return
         val nextTimebase = TimelineTimebase(
             RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
         )
