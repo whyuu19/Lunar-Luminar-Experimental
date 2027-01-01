@@ -767,6 +767,7 @@ class LegacyEditorCoordinator(
         sideEffectKind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind =
             io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
         sideEffectDetails: (T) -> Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue> = { emptyMap() },
+        failureSideEffectDetails: (Throwable) -> Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue> = { emptyMap() },
         action: suspend () -> T,
     ): T = mutationDispatchMutex.withLock {
         check(!released) { "The editor coordinator has been released." }
@@ -880,19 +881,32 @@ class LegacyEditorCoordinator(
                         val changedIds = (
                             delta.createdClips + delta.removedClips + delta.modifiedClips
                         ).map { it.value }.toSet()
-                        val observedEffects = if (changedIds.isEmpty()) {
-                            emptyList()
-                        } else {
-                            listOf(
-                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
-                                    kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
-                                    status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
-                                    affectedIds = changedIds,
-                                    details = mapOf(
-                                        "partialState" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
-                                            "Observed native changes were captured in the canonical project snapshot.",
+                        val observedEffects = buildList {
+                            if (changedIds.isNotEmpty()) {
+                                add(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                                        affectedIds = changedIds,
+                                        details = mapOf(
+                                            "partialState" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                                "Observed native changes were captured in the canonical project snapshot.",
+                                            ),
                                         ),
                                     ),
+                                )
+                            }
+                            add(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                                    kind = sideEffectKind,
+                                    status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+                                    affectedIds = targetIds,
+                                    details = mapOf(
+                                        "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(operationId),
+                                        "failure" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                            failure.message ?: failure::class.simpleName.orEmpty(),
+                                        ),
+                                    ) + failureSideEffectDetails(failure),
                                 ),
                             )
                         }
