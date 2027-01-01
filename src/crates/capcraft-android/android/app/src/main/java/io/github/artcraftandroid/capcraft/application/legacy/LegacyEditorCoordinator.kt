@@ -120,6 +120,7 @@ class LegacyEditorCoordinator(
     private val clipStructureMutationExecutor = LegacyClipStructureMutationExecutor()
     private val animationMutationExecutor = LegacyAnimationMutationExecutor()
     private val clipStateMutationExecutor = LegacyClipStateMutationExecutor()
+    private val batchMutationExecutor = LegacyBatchMutationExecutor()
 
     /** Latest typed mutation transaction; evidence completeness is carried by the transaction itself. */
     internal var lastMutationTransaction: EditorMutationTransaction? = null
@@ -344,16 +345,8 @@ class LegacyEditorCoordinator(
                 normalizedMutation.gestureId,
             )
 
-            is EditorMutation.UpdateClipPropertiesBatch -> withContext(Threads.commands) {
-                require(normalizedMutation.updates.isNotEmpty()) { "At least one clip update is required." }
-                val batch = JSONArray()
-                normalizedMutation.updates.forEach { update ->
-                    batch.put(JSONObject().put("op", "updateClip")
-                        .put("clipId", update.clipId)
-                        .put("patch", update.properties.toJsonObject()))
-                }
-                active.applyBatch(batch.toString())
-            }
+            is EditorMutation.UpdateClipPropertiesBatch ->
+                batchMutationExecutor.execute(active, normalizedMutation)
             is EditorMutation.SplitClips -> executeTimelineMutation(active, normalizedMutation)
             is EditorMutation.DuplicateClip -> executeTimelineMutation(active, normalizedMutation)
             is EditorMutation.TrimClip -> executeTimelineMutation(active, normalizedMutation)
