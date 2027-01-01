@@ -120,6 +120,7 @@ class LegacyEditorCoordinator(
     private val compositionMutationExecutor = LegacyCompositionMutationExecutor()
     private val clipStructureMutationExecutor = LegacyClipStructureMutationExecutor()
     private val animationMutationExecutor = LegacyAnimationMutationExecutor()
+    private val clipStateMutationExecutor = LegacyClipStateMutationExecutor()
 
     /** Latest typed mutation transaction; evidence completeness is carried by the transaction itself. */
     internal var lastMutationTransaction: EditorMutationTransaction? = null
@@ -340,13 +341,7 @@ class LegacyEditorCoordinator(
                     .put("patch", normalizedMutation.properties.toJsonObject()),
                 normalizedMutation.gestureId,
             )
-            is EditorMutation.SetTrackMuted -> applyLegacyPayload(
-                active,
-                JSONObject().put("op", "setTrackFlag")
-                    .put("trackId", normalizedMutation.trackId)
-                    .put("flag", "muted")
-                    .put("value", normalizedMutation.muted),
-            )
+
             is EditorMutation.UpdateClipPropertiesBatch -> withContext(Threads.commands) {
                 require(normalizedMutation.updates.isNotEmpty()) { "At least one clip update is required." }
                 val batch = JSONArray()
@@ -407,16 +402,8 @@ class LegacyEditorCoordinator(
                     .put("value", normalizedMutation.timelineExtraValue.toJsonValue()))
                 active.applyBatch(batch.toString())
             }
-            is EditorMutation.ReattachAudio -> applyLegacyPayload(
-                active,
-                JSONObject().put("op", "reattachAudio").put("clipId", normalizedMutation.clipId),
-            )
-            is EditorMutation.SetClipRotation -> applyLegacyPayload(
-                active,
-                JSONObject().put("op", "setClipTransform")
-                    .put("clipId", normalizedMutation.clipId)
-                    .put("rotation", normalizedMutation.rotationDegrees),
-            )
+
+
             is EditorMutation.SetClipTransform -> {
                 val payload = JSONObject()
                     .put("op", "setClipTransform")
@@ -456,6 +443,7 @@ class LegacyEditorCoordinator(
 
 
             else -> animationMutationExecutor.execute(active, normalizedMutation)
+                ?: clipStateMutationExecutor.execute(active, normalizedMutation)
                 ?: clipStructureMutationExecutor.execute(active, normalizedMutation)
                 ?: compositionMutationExecutor.execute(
                     active = active,
