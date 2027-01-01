@@ -32,17 +32,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.SpeechListener
-import io.github.artcraftandroid.capcraft.core.SpeechModel
-import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.core.TranscriptLine
-import io.github.artcraftandroid.capcraft.core.TranscriptListener
-import io.github.artcraftandroid.capcraft.core.cancelSpeech
-import io.github.artcraftandroid.capcraft.core.captionModels
-import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
-import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelPresentation
+import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
 import io.github.artcraftandroid.capcraft.engine.clock
-import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -60,7 +55,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun TranscriptPanel(vm: EditorViewModel) {
     val scope = rememberCoroutineScope()
-    var model by remember { mutableStateOf<SpeechModel?>(null) }
+    var model by remember { mutableStateOf<SpeechModelPresentation?>(null)}
     var job by remember { mutableStateOf<Pair<String, Float>?>(null) }
     var refresh by remember { mutableStateOf(0) }
     // set by a finished download, so transcribing follows on its own
@@ -68,12 +63,12 @@ fun TranscriptPanel(vm: EditorViewModel) {
     val lines = vm.transcript
 
     LaunchedEffect(refresh) {
-        model = withContext(Threads.thumbnails) {
-            runCatching { captionModels().filter { it.id == "tiny" || it.id == "base" } }.getOrDefault(emptyList())
-                .let { list -> list.firstOrNull { it.downloaded } ?: list.firstOrNull() }
+        vm.loadSpeechModels(SpeechModelCatalog.CAPTIONS) { available ->
+            val choices = available.filter { it.id == "tiny" || it.id == "base" }
+            model = choices.firstOrNull { it.downloaded } ?: choices.firstOrNull()
         }
     }
-    DisposableEffect(Unit) { onDispose { if (job != null) runCatching { cancelSpeech() } } }
+    DisposableEffect(Unit) { onDispose { if (job != null) vm.cancelSpeechProcessing() } }
 
     fun stageName(stage: String) = when (stage) {
         "download" -> "Downloading"
@@ -84,19 +79,17 @@ fun TranscriptPanel(vm: EditorViewModel) {
     }
 
     val listener = remember {
-        object : TranscriptListener {
+        object : EditorTranscriptCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { job = stageName(stage) to fraction }
             }
-
-            override fun onDone(lines: List<TranscriptLine>) {
+            override fun onCompleted(lines: List<TranscriptLineData>) {
                 scope.launch(Dispatchers.Main) {
                     job = null
                     vm.transcript = lines
                     if (lines.isEmpty()) vm.message = "No speech was found"
                 }
             }
-
             override fun onFailed(message: String) {
                 scope.launch(Dispatchers.Main) {
                     job = null
@@ -106,19 +99,17 @@ fun TranscriptPanel(vm: EditorViewModel) {
         }
     }
     val download = remember {
-        object : SpeechListener {
+        object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) { job = stageName(stage) to fraction }
             }
-
-            override fun onDone(result: TimelineView?) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) {
                     job = null
                     then = true
                     refresh++
                 }
             }
-
             override fun onFailed(message: String) {
                 scope.launch(Dispatchers.Main) {
                     job = null
@@ -132,15 +123,11 @@ fun TranscriptPanel(vm: EditorViewModel) {
         val m = model ?: return
         if (!m.downloaded) {
             job = "Downloading" to 0f
-            runCatching { downloadSpeechModel(m.id, m.family, download) }.onFailure { job = null; vm.message = it.userMessage }
+            vm.downloadSpeechModel(m.id, m.family, download)
             return
         }
-        val s = vm.session ?: return
         job = "Reading the sound" to 0f
-        scope.launch(Threads.commands) {
-            runCatching { s.transcript(m.id, listener) }
-                .onFailure { e -> launch(Dispatchers.Main) { job = null; vm.message = e.userMessage } }
-        }
+        vm.runTranscription(m.id, listener)
     }
     LaunchedEffect(model) {
         if (then && model?.downloaded == true) {
@@ -153,10 +140,10 @@ fun TranscriptPanel(vm: EditorViewModel) {
         val all = vm.transcript ?: return
         val line = all.getOrNull(index) ?: return
         val gone = line.endUs - line.startUs
-        vm.edit { cutRange(line.startUs, line.endUs) }
+        vm.cutTranscriptRange(line.startUs, line.endUs)
         // the lines after it come forward by what was taken out
         vm.transcript = all.filterIndexed { i, _ -> i != index }.map { l ->
-            if (l.startUs >= line.endUs) TranscriptLine(l.startUs - gone, l.endUs - gone, l.text) else l
+            if (l.startUs >= line.endUs) TranscriptLineData(l.startUs - gone, l.endUs - gone, l.text) else l
         }
     }
 
@@ -173,11 +160,7 @@ fun TranscriptPanel(vm: EditorViewModel) {
                     "Remove pauses",
                     style = Type.Small.copy(color = Palette.Accent),
                     modifier = Modifier.clickable {
-                        vm.edit {
-                            val done = removePauses(400_000, lines)
-                            scope.launch(Dispatchers.Main) { vm.transcript = done.lines }
-                            done.view
-                        }
+                        vm.removeTranscriptPauses(400_000, lines)
                     }.padding(8.dp),
                 )
             }
@@ -196,7 +179,7 @@ fun TranscriptPanel(vm: EditorViewModel) {
                 Text(
                     "Stop",
                     style = Type.BodyStrong.copy(color = Palette.DockText),
-                    modifier = Modifier.clickable { runCatching { cancelSpeech() }; job = null }.padding(8.dp),
+                    modifier = Modifier.clickable { vm.cancelSpeechProcessing(); job = null }.padding(8.dp),
                 )
             }
             lines == null -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
