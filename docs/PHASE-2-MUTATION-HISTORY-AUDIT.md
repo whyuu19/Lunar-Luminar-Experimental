@@ -229,3 +229,14 @@ Canonical ProjectWorkspace history remains the user-facing Undo/Redo owner. Full
 The canonical snapshot protects project-document state, but it does not by itself prove cleanup or rollback of every generated/imported file outside that document. Exact file identity, orphan cleanup policy, and rollback semantics for external media/font/look/derived-file side effects remain open and must be addressed before Phase 2 closure.
 
 No build, Gradle, test, APK, benchmark, device check, or CI was run. Executable verification remains deferred to Phase 11.
+
+
+## Follow-up — timeline failure adapter and resource receipts (2027-01-02)
+
+Timeline execution now owns its own failure observation. LegacyTimelineMutationCoordinator captures the before/after native timeline on failure or cancellation and emits known partial track/clip effects through MutationFailureEvidence. LegacyEditorCoordinator only delegates execution, stores an accepted receipt, and continues with the single full-project canonical transaction boundary.
+
+Project-level resource operations now attach their returned identity details to the transaction side-effect record: importMedia records the resulting project-local file path; look imports record the native resource ID; font imports record the resolved family and source path. These details make the external-resource effects observable even where no timeline clip identity is created.
+
+Effect package, font, still-frame analysis, and effect-preview reads were also moved behind application/ViewModel ports. UI code now consumes application presentation types rather than core package types for these surfaces. This reduces the remaining gap between the canonical project transaction and non-timeline resource operations, but it does not yet implement garbage collection or rollback of external files. Imported/generated files must remain available for redo and project reuse; their eventual retention/cleanup policy remains an explicit Phase 2 review item.
+
+No executable checks were run; the Phase 11-only verification gate remains unchanged.
