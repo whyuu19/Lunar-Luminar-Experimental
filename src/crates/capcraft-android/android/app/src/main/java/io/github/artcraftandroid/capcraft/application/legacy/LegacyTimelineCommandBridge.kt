@@ -123,6 +123,10 @@ internal class LegacyTimelineCommandBridge(
         nativeProjectJson: String,
         historyGroupId: String?,
     ): ProjectSnapshot? {
+        val currentNativeProjectJson =
+            (snapshot.properties["legacy.nativeProjectJson"] as? ProjectValue.StringValue)?.value
+        if (currentNativeProjectJson == nativeProjectJson) return snapshot
+
         val nextTimebase = TimelineTimebase(
             RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
         )
