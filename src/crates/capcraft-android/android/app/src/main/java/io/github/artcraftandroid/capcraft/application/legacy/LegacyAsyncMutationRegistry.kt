@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.capcraft.application.legacy
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionRequest
+import io.github.artcraftandroid.capcraft.application.editor.MutationOrigin
 
 /**
  * Owns correlation state for callback-driven editor mutations.
@@ -72,6 +73,14 @@ internal class LegacyAsyncMutationRegistry {
     /** Undo/Redo must not race native work or a terminal callback that is still reconciling state. */
     @Synchronized
     fun hasPending(): Boolean = active.isNotEmpty() || terminalClaimCounts.isNotEmpty()
+
+    /**
+     * Project-scoped processing must be exclusive because callbacks expose full snapshots, not
+     * per-operation native deltas. System resource downloads do not mutate the active project.
+     */
+    @Synchronized
+    fun hasProjectPending(): Boolean =
+        (active.values + finishing.values).any { it.origin != MutationOrigin.SYSTEM }
 
     @Synchronized
     fun isFinishing(transactionId: String): Boolean =
