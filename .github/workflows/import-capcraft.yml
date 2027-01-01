@@ -57,6 +57,14 @@ jobs:
             --exclude='LICENSE' \
             --exclude='NOTICE' \
             --exclude='THIRD_PARTY_NOTICES.md' \
+            --exclude='src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/application/***' \
+            --exclude='src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/domain/***' \
+            --exclude='src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/infrastructure/***' \
+            --exclude='src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/LunarLuminarApplication.kt' \
+            --exclude='src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/NativeContext.kt' \
+            --exclude='src/crates/concat-project/src/commands/***' \
+            --exclude='src/crates/concat-project/src/lib.rs' \
+            --exclude='src/crates/capcraft-android/src/session.rs' \
             "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
 
           cat > UPSTREAM.md <<'EOF'
