@@ -623,7 +623,6 @@ class LegacyEditorCoordinator(
             LegacyEditorMutationDispatcher(
                 batch = batchMutationExecutor,
                 animation = animationMutationExecutor,
-                settings = settingsMutationExecutor,
                 clipState = clipStateMutationExecutor,
                 clipStructure = clipStructureMutationExecutor,
                 composition = compositionMutationExecutor,
