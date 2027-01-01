@@ -940,27 +940,78 @@ class LegacyEditorCoordinator(
         onTransaction = ::recordMutationTransaction,
     )
 
-    private fun captureAsyncPartialState() {
-        val active = legacySession ?: return
-        runCatching { publishLegacyTimeline(active.view()) }
+    private fun captureAsyncPartialState(
+        request: EditorMutationExecutionRequest,
+    ): io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence? {
+        val active = legacySession ?: return null
+        val bridge = canonicalTimelineBridge ?: return null
+        val timeline = runCatching { active.view() }.getOrNull() ?: return null
+        val nativeProjectJson = runCatching { active.projectJson() }.getOrNull() ?: return null
+        val presentation = timeline.toPresentation()
+        val beforeSnapshot = bridge.snapshot
+        val afterSnapshot = bridge.recordNativeMutation(
+            presentation = presentation,
+            nativeProjectJson = nativeProjectJson,
+            historyGroupId = null,
+        ) ?: run {
+            bridge.synchronize(presentation, nativeProjectJson)
+            bridge.snapshot
+        }
+        legacyTimeline = timeline
+        mutableState.value = mutableState.value.copy(
+            timeline = presentation,
+            canUndo = bridge.canUndo,
+            canRedo = bridge.canRedo,
+        )
+        val evidenceBefore = request.beforeProjectSnapshot?.takeIf {
+            beforeSnapshot.revision == request.revisionsBefore.canonicalBefore
+        } ?: beforeSnapshot
+        val identityDelta = evidenceBefore.toMutationIdentityDelta(afterSnapshot)
+        val changedIds = (
+            identityDelta.createdClips + identityDelta.removedClips + identityDelta.modifiedClips
+        ).map { it.value }.toSet()
+        val observedEffects = if (changedIds.isEmpty()) {
+            emptyList()
+        } else {
+            listOf(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                    kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                    status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                    affectedIds = changedIds,
+                    details = mapOf(
+                        "partialState" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                            "The latest native project state was captured before closing the failed/cancelled asynchronous operation.",
+                        ),
+                    ),
+                ),
+            )
+        }
+        return object : io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+            override val knownSideEffects = observedEffects
+            override val postStateEvidence =
+                io.github.artcraftandroid.capcraft.application.editor.MutationStateEvidence.CompleteProject(
+                    before = evidenceBefore,
+                    after = afterSnapshot,
+                )
+            override val postIdentityDelta = identityDelta
+            override val nativeRevisionAfter = timeline.revision.coerceAtLeast(0L)
+            override val canonicalRevisionAfter = afterSnapshot.revision
+        }
     }
 
     private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) {
         // Native processing may have changed clips/assets before reporting failure. Preserve the
         // observed partial state as a canonical snapshot before closing the transaction.
-        captureAsyncPartialState()
-        asyncMutationLifecycle.fail(request, message)
+        asyncMutationLifecycle.fail(request, message, captureAsyncPartialState(request))
     }
 
     private fun cancelAsyncMutation(request: EditorMutationExecutionRequest, reason: String?) {
-        captureAsyncPartialState()
-        asyncMutationLifecycle.cancel(request, reason)
+        asyncMutationLifecycle.cancel(request, reason, captureAsyncPartialState(request))
     }
 
     /** A successful native cancel call closes matching pending transactions as cancelled. */
     private fun cancelAsyncMutations(vararg operationIds: String) {
-        captureAsyncPartialState()
-        asyncMutationLifecycle.cancelMatching(operationIds.toSet())
+        asyncMutationLifecycle.cancelMatching(operationIds.toSet(), ::captureAsyncPartialState)
     }
 
     private val asyncMutationListeners = LegacyAsyncMutationListeners(
@@ -1770,6 +1821,7 @@ class LegacyEditorCoordinator(
                 request = request,
                 reason = "The editor coordinator was released before a terminal native callback; final side effects are unknown.",
                 onTransaction = ::recordMutationTransaction,
+                failureEvidence = captureAsyncPartialState(request),
             )
         }
         // Saving after close could recreate a project that close intentionally deleted.
