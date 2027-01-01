@@ -133,3 +133,8 @@ The canonical workspace can hold shadow entries for accepted five-operation rece
 
 This audit used repository source inspection only. No build, Gradle task, test, APK, benchmark, device check, or CI run was performed. It does not certify compilation or runtime behavior.
 
+
+
+## Complete mutation catalogue — source audit step completed
+
+The full typed mutation and out-of-dispatch project mutation inventory is now recorded in [docs/PHASE-2-MUTATION-CATALOG.md](PHASE-2-MUTATION-CATALOG.md). The catalogue identifies receipt coverage, direct native routes, payload/batch paths, composite flows, asynchronous processing callbacks, resource mutations, gesture boundaries, and unresolved questions. This completes the inventory step only; transaction-envelope implementation and history migration remain pending. No UI or executable code changed. No build/test/CI/device/APK verification was run; all executable verification remains deferred to Phase 11.
