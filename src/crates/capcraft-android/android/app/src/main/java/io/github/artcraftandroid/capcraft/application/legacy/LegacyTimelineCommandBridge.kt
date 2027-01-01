@@ -116,7 +116,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             is EditorMutation.ReorderMainClip ->
                 result.operation == LegacyTimelineExecutionAdapter.Operation.REORDER_MAIN &&
                     result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty() &&
-                    mutation.clipId in beforeIds && mutation.clipId in afterIds
+                    result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds
             else -> false
         }
     }
