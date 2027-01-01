@@ -140,3 +140,12 @@ The earlier note that multi-source Split remained unresolved is superseded. The 
 The upstream import's `rsync --delete` initially removed 24 Lunar-owned Kotlin architecture files. They have been restored from the pre-import source commit. The import workflow now protects Lunar-owned `application`, `domain`, and `infrastructure` overlays, the Lunar application context files, and the native files carrying the lineage patch.
 
 The accepted execution receipt is still only retained as transitional reconciliation evidence; canonical ProjectWorkspace mutation/history ownership has not yet replaced native session ownership. UI is unchanged. No build, tests, APK run, benchmarks, or CI have been run; executable verification remains reserved for Phase 11.
+
+
+### Latest Phase 2 step — canonical receipt reconciliation
+
+Accepted native receipts for Split, Duplicate, Trim, Move, and Delete are now reconciled into the canonical timeline workspace through one revision-checked `ReplaceTimelineState` command. Existing clip and track metadata is retained by stable IDs; newly created clips inherit metadata only from explicit native source-to-result lineage. The coordinator falls back to a fresh native snapshot if reconciliation is rejected, preventing subsequent preflight normalization from using a stale mirror.
+
+This creates one canonical **shadow** history entry per accepted receipt, not authoritative editor history. Native `MobileSession` continues to own physical timeline mutations and Undo/Redo. A native history step resynchronizes the mirror and clears the shadow journal, because all legacy mutation paths and gesture/batch boundaries have not yet migrated.
+
+The bridge now checks the complete before-presentation for receipt freshness. UI is unchanged. No build, test, APK, benchmark, or CI has been run; executable verification remains reserved for Phase 11.
