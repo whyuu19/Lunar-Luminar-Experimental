@@ -202,3 +202,17 @@ Builds, tests, APK generation, and CI remain deferred until Phase 11.
 The audited slider and pointer call sites now close the same gesture ID they opened. This includes text/effect/filter/quality controls, transforms, masks, color adjustment, retouch, chroma, shape, speed, volume, opacity/fades, preview transforms, and canvas cutout/graph interactions. Cancellation paths clear transient previews and send `CANCEL`; no-op graph taps do not close unrelated groups. Overlapping groups are tracked independently, and closing an older group no longer moves the global latest-transaction pointer backward.
 
 This remains transaction metadata, not a complete durable canonical history journal. Native Undo/Redo is still authoritative. Full reversible-command/receipt coverage and durable history grouping remain open. Phase 2 stays **IN PROGRESS**; builds/tests/CI remain deferred until Phase 11.
+
+
+## Revalidation — canonical snapshot-backed Undo/Redo (2027-01-02)
+
+The earlier statements that native `MobileSession` history remains the Undo/Redo authority are historical and are superseded by the current implementation:
+
+- Every accepted synchronous typed mutation and direct project/resource mutation captures full native project state before and after execution, then records it as a canonical `ReplaceProjectSnapshot` command.
+- `MobileSession.project_snapshot()` atomically captures the `TimelineView` and serialized complete native document under one lock. The serialized record includes project-name metadata; it is retained in the canonical snapshot as an opaque native payload so undo/redo does not reconstruct a partial project from UI presentation fields.
+- Canonical Undo/Redo reads the stored native payload, restores it into the single active native session, clears native history, updates the immutable presentation, and emits a transaction receipt through the same execution boundary.
+- Unique gesture IDs, serialized UI dispatch, and history-group coalescing preserve slider/pointer edits as grouped canonical history entries when their updates are contiguous.
+- Async processing creates an in-progress transaction, serializes terminal publication with normal editor mutation dispatch, captures full project state on completion/failure/cancellation/release, and retains cancellation/late-callback uncertainty rather than claiming rollback. Undo/Redo is guarded while processing or terminal reconciliation is pending.
+- Full project snapshots are authoritative for restoration; identity deltas remain marked partial where the typed presentation model cannot name all unplaced assets or empty native tracks. This is an evidence limitation, not a loss of native restore state.
+
+This is source-level implementation evidence only. The final active-entrypoint/gesture/feature-port audit remains open. No build, test, Gradle, APK, benchmark, device check, or CI run has been performed; executable verification remains deferred to Phase 11.
