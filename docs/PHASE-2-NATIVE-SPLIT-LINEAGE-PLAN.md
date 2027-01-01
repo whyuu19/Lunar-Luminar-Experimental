@@ -108,7 +108,7 @@ The command also requires an unchanged track identity set and unchanged track co
 - `LegacyTimelineCommandBridge.reconcile` first revalidates receipt freshness and lineage, then requires the same project format and track identity set. It rebuilds timeline geometry from the native after-snapshot while preserving existing canonical track/clip metadata by stable IDs.
 - A newly created clip can inherit canonical metadata only through an explicit native lineage source. Split tails and duplicate clips therefore retain the source clip's asset, transform, enabled state, and canonical properties without guessing from ordering or ID deltas.
 - The bridge rejects unknown track/clip identities, incompatible asset references, invalid lineage, and project-format drift. The coordinator then falls back to a full native snapshot synchronization so subsequent normalization never operates on a stale mirror.
-- A successful receipt is committed as one canonical shadow-history entry. Native `MobileSession` still owns physical edits and Undo/Redo. When native Undo/Redo occurs, the mirror is resnapshotted and its shadow journal is cleared; the canonical history is **not** yet authoritative or user-facing.
+- A successful receipt is committed as one canonical shadow-history entry. Native `MobileSession` still owns physical edits and Undo/Redo. When native Undo/Redo or a non-reconciled legacy mutation occurs, the mirror is resnapshotted and its shadow journal is cleared; the canonical history is **not** yet authoritative or user-facing.
 - Receipt acceptance now compares the complete before-presentation, not only its rows, to prevent stale dimensions, frame rate, duration, or history flags from being treated as fresh.
 
 ## Remaining history migration boundary
