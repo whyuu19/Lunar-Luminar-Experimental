@@ -992,3 +992,10 @@ A source audit of the Kotlin mutation dispatcher and native session transaction 
 ### Phase 2 — complete mutation catalogue
 
 The first migration work item is now complete at source-audit level: [docs/PHASE-2-MUTATION-CATALOG.md](docs/PHASE-2-MUTATION-CATALOG.md) inventories the full `EditorMutation` hierarchy and the additional project-affecting `EditorCoordinator` methods outside that dispatcher. It distinguishes five receipt-backed operations from direct native, payload, batch, composite, and asynchronous processing routes. The catalogue also records unresolved gesture mapping, native side-effect reporting, asset/resource ownership, and the `SetMainClipsFill` identical-value behavior that must remain separately scoped. No executable code or UI changed. No build/test/CI/device/APK verification was run; Phase 11 gate remains in force.
+
+
+### Phase 2 — application transaction envelope contract
+
+Added `application/editor/EditorMutationTransaction.kt` as a definition-only application contract. It models transaction identity and intent, mutation origin, explicit gesture/history grouping, native and canonical revision ranges, complete-project vs timeline-only vs unavailable evidence, clip/track/asset identity deltas, explicit lineage, side-effect outcomes, and applied/rejected/partial/cancelled/rolled-back outcomes. It has no MobileSession, TimelineView, Android framework, or native-handle dependency.
+
+No mutation route emits or consumes this envelope yet. Existing five-operation receipts remain narrower and transitional; Undo/Redo remains native-owned. Eight targeted source-marker checks passed for the contract shape, but no compilation or runtime verification was performed. All builds/tests/CI/APK/device checks remain deferred until Phase 11.
