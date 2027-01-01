@@ -40,7 +40,6 @@ import io.github.artcraftandroid.capcraft.application.editor.MutationClipLineage
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import io.github.artcraftandroid.capcraft.core.MobileSession
-import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.core.SpeechListener
 import io.github.artcraftandroid.capcraft.core.TrackListener
 import io.github.artcraftandroid.capcraft.core.TranscriptLine
@@ -73,10 +72,7 @@ import io.github.artcraftandroid.capcraft.core.seek
 import io.github.artcraftandroid.capcraft.engine.Media
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
-import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.NonCancellable
