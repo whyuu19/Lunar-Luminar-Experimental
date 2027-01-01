@@ -211,6 +211,12 @@ sealed interface EditorMutation {
     ) : EditorMutation
     data class ReattachAudio(val clipId: String) : EditorMutation
     data class SetClipRotation(val clipId: String, val rotationDegrees: Double) : EditorMutation
+    /** Applies one or more transform properties using the engine's transform-specific operation. */
+    data class SetClipTransform(
+        val clipId: String,
+        val properties: EditorValue.ObjectValue,
+        val gestureId: String? = null,
+    ) : EditorMutation
     data class SetTimelineExtra(val key: String, val value: EditorValue?) : EditorMutation
 
     data class AddMediaToMain(val sourcePaths: List<String>, val positionUs: Long) : EditorMutation
