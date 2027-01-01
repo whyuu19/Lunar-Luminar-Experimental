@@ -1,6 +1,6 @@
 # Native multi-clip split lineage — integration plan
 
-**Status:** Native lineage contract implemented in Rust; Kotlin consumer integration and Phase 11 verification remain pending  
+**Status:** Native lineage, Kotlin consumption, and atomic canonical mirror reconciliation implemented at source level; native history ownership migration and Phase 11 verification remain pending  
 **Related phase:** Phase 2 — Timeline Engine  
 **Pinned upstream:** `bearcraft-studios/capcraft-android` at `31b4109dbee216612c5416eb400532e4d01a8a16`
 
@@ -98,3 +98,21 @@ The successful upstream materialization exposed an exclusion gap: `rsync --delet
 - Migrate physical mutation and undo/redo ownership to canonical domain commands without diverging native media state or clip IDs.
 - Preserve the existing editor UI; no visual changes are part of this integration.
 - No build, test, APK run, benchmark, or CI verification was run. Executable verification remains reserved for Phase 11.
+
+
+## Canonical receipt reconciliation — source-level implementation
+
+The accepted native timeline receipt is now consumed by the canonical workspace instead of being stored only as an unused marker:
+
+- Added `ProjectCommand.ReplaceTimelineState`, which replaces the complete ordered track snapshot and project properties as one revision-checked domain command and one history entry.
+- `LegacyTimelineCommandBridge.reconcile` first revalidates receipt freshness and lineage, then requires the same project format and track identity set. It rebuilds timeline geometry from the native after-snapshot while preserving existing canonical track/clip metadata by stable IDs.
+- A newly created clip can inherit canonical metadata only through an explicit native lineage source. Split tails and duplicate clips therefore retain the source clip's asset, transform, enabled state, and canonical properties without guessing from ordering or ID deltas.
+- The bridge rejects unknown track/clip identities, incompatible asset references, invalid lineage, and project-format drift. The coordinator then falls back to a full native snapshot synchronization so subsequent normalization never operates on a stale mirror.
+- A successful receipt is committed as one canonical shadow-history entry. Native `MobileSession` still owns physical edits and Undo/Redo. When native Undo/Redo occurs, the mirror is resnapshotted and its shadow journal is cleared; the canonical history is **not** yet authoritative or user-facing.
+- Receipt acceptance now compares the complete before-presentation, not only its rows, to prevent stale dimensions, frame rate, duration, or history flags from being treated as fresh.
+
+## Remaining history migration boundary
+
+Before canonical Undo/Redo can become authoritative, all native mutations that affect timeline state—not only Split/Duplicate/Trim/Move/Delete—must be represented by canonical commands or explicitly routed through a side-effect adapter. Gesture grouping, multi-command batches, native main-lane packing/linkage, and failure/rollback semantics must have matching canonical history boundaries. Until those contracts are implemented and verified, native history remains the sole authority.
+
+No build, test, APK run, benchmark, or CI was run. Executable verification remains reserved for Phase 11.
