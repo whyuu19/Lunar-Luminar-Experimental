@@ -94,3 +94,10 @@ The five core timeline mutations (split, duplicate, trim, move, and delete) now 
 The coordinator retains the latest receipt for the next reconciliation step and continues to publish the exact native timeline. The adapter is deliberately not presented as a canonical backend: `MobileSession` still performs physical/native mutation and owns undo/redo. Canonical history is therefore not advanced or substituted here. This is an incremental execution-boundary extraction that makes native outcomes explicit and gives the later canonical migration a reliable identity handoff.
 
 UI layout and interaction are unchanged. No build, test, Gradle task, APK, benchmark, or CI workflow was run; executable verification remains reserved for Phase 11.
+
+
+### Phase 2 progress — complete native execution receipts
+
+The result-bearing adapter now preserves the exact pre-mutation native snapshot, normalized typed mutation, post-mutation native snapshot, operation kind, and created/removed clip-ID sets. The coordinator clears any previous receipt before starting a new operation, so a failed execution cannot leave stale reconciliation data marked as current.
+
+The identity delta is intentionally **not** presented as split/duplicate parent-child lineage. That mapping requires explicit backend lineage metadata or a separately validated reconciliation algorithm; inferring it from ID set differences would be unsafe. This increment creates the evidence needed for that work without claiming canonical mutation/history ownership. Native undo/redo remains authoritative, the UI is unchanged, and no build/test/CI was run.
