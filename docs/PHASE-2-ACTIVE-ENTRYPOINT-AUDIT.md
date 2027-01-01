@@ -306,3 +306,8 @@ A final scan covered all 49 Kotlin files in the editor UI tree and found no dire
 Resource failure receipts now preserve source URI/path metadata for coordinator-level media, look, and font operations. Compound media receipts include source paths, and audio extraction records newly observed derived media IDs. Generated drawing, sticker, sound-effect, cover, and imported-media writes use temporary-file/rename patterns; failed voiceover recordings and look-import temporaries are cleaned up. Save and cover failures propagate to visible editor feedback.
 
 The source-level implementation closeout above remains authoritative. No executable verification was run.
+
+
+### Final payload evidence supplement
+
+Clip/project background receipts now retain their background JSON on both success and failure; timeline-extra receipts retain key and value; settings receipts retain timeline-extra values. The application failure-message mapper preserves MobileException-specific behavior without reintroducing an engine dependency into the UI.
