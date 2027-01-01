@@ -9,11 +9,13 @@ import io.github.artcraftandroid.capcraft.core.setLinkage as legacySetLinkage
 import io.github.artcraftandroid.capcraft.core.setMuted as legacySetMuted
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceState
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.core.SpeechListener
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.clearPlayback
 import io.github.artcraftandroid.capcraft.core.deleteProject
@@ -429,6 +431,29 @@ class LegacyEditorCoordinator(
 
     override suspend fun removeLook(id: String) {
         withContext(Threads.commands) { legacyRemoveLook(id) }
+    }
+
+
+    override suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.smoothSlowMotion(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) { result?.let(::publishLegacyTimeline); callbacks.onCompleted() }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.removeFlicker(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) { result?.let(::publishLegacyTimeline); callbacks.onCompleted() }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
     }
 
     override suspend fun addFontFromPath(sourcePath: String): String {

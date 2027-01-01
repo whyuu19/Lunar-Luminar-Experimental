@@ -14,17 +14,17 @@ import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.RowKind
 import io.github.artcraftandroid.capcraft.core.RowView
 import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.core.still
 import io.github.artcraftandroid.capcraft.engine.Media
 import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.engine.userMessage
-import io.github.artcraftandroid.capcraft.ui.editor.panels.autoAdjustments
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineRowPresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
+import io.github.artcraftandroid.capcraft.LunarLuminarApplication
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
@@ -148,6 +148,43 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Owns session lifecycle and playback; remaining edit calls borrow through this adapter. */
     private val editorCoordinator = LegacyEditorCoordinator(path)
+
+    private val thumbnailCoordinator: ThumbnailCoordinator
+        get() = (getApplication<Application>() as LunarLuminarApplication).thumbnailCoordinator
+
+    fun readTimelineExtra(key: String): String? = editorCoordinator.readTimelineExtra(key)
+
+    suspend fun photoAdjustments(sourcePath: String, atMicroseconds: Long): JSONObject? {
+        val values = runCatching { thumbnailCoordinator.autoAdjustments(sourcePath, atMicroseconds, 160) }.getOrNull() ?: return null
+        return JSONObject().also { result -> values.forEach { (key, value) -> result.put(key, value) } }
+    }
+
+    private fun bridgeProcessingCallbacks(callbacks: EditorProcessingCallbacks): EditorProcessingCallbacks =
+        object : EditorProcessingCallbacks {
+            override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+            override fun onCompleted() {
+                viewModelScope.launch {
+                    editorCoordinator.legacyTimeline?.let { timeline = it }
+                    scheduleSave()
+                    callbacks.onCompleted()
+                }
+            }
+            override fun onFailed(message: String) = callbacks.onFailed(message)
+        }
+
+    fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.smoothSlowMotion(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not smooth the motion") }
+        }
+    }
+
+    fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.removeFlicker(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not remove flickers") }
+        }
+    }
 
     private val timelineState = mutableStateOf<TimelineView?>(null)
     private val timelinePresentationState = mutableStateOf<TimelinePresentation?>(null)
@@ -390,9 +427,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val c = mainClipAtPlayhead() ?: return
         selected = c.id
         viewModelScope.launch {
-            val found = withContext(Threads.thumbnails) {
-                runCatching { still(c.path, c.sourceStartUs, 160u).toBitmap()?.let(::autoAdjustments) }.getOrNull()
-            }
+            val found = photoAdjustments(c.path, c.sourceStartUs)
             if (found == null) {
                 message = "Could not read the photo"
                 return@launch

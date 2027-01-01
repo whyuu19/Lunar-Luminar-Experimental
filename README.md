@@ -731,3 +731,10 @@ The editor ViewModel no longer reaches the legacy session for preview overlay hi
 ### Phase 0 progress — ViewModel session boundary reduction
 
 The ViewModel no longer imports or borrows `MobileSession`. The single remaining generic panel command path is explicitly marked transitional and routed through `EditorCoordinator.applyTransitionalPanelCommand`; backend execution and timeline projection remain inside `LegacyEditorCoordinator`. Session-presence checks now use the coordinator's active-session property rather than presentation `isOpen`, preserving the previous lifecycle guard semantics after a logical close but before final release.
+
+
+### Phase 0 progress — media analysis and long-running feature isolation
+
+The photo auto-adjust histogram algorithm now lives in the application media layer and is invoked through ThumbnailCoordinator; both Smart Lighting and Video Quality Auto Adjust/Enhance use the shared media boundary. EditorViewModel no longer imports the old still-frame decoder, bitmap conversion helper, or a UI-panel algorithm.
+
+The Video Quality panel no longer accesses vm.session for metadata, slow-motion interpolation, or flicker removal. Metadata reads use the editor coordinator; processing starts through semantic editor feature methods with UI-neutral progress/completion/failure callbacks. The legacy coordinator adapts the existing native SpeechListener and updates its timeline presentation before notifying the ViewModel. Panel controls and progress behavior remain in place.

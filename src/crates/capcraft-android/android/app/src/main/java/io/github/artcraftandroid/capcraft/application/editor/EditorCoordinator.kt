@@ -28,6 +28,8 @@ interface EditorCoordinator {
     fun readTimelineExtra(key: String): String?
     suspend fun setLinkage(enabled: Boolean)
     suspend fun setMuted(muted: Boolean)
+    suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
+    suspend fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun importLook(sourcePath: String): String
     suspend fun removeLook(id: String)
     suspend fun addFontFromPath(sourcePath: String): String
@@ -70,6 +72,13 @@ sealed interface EditorValue {
 }
 
 /** Typed editor mutations accepted by the application coordinator. */
+/** UI-neutral callbacks for asynchronous editor processing operations. */
+interface EditorProcessingCallbacks {
+    fun onProgress(fraction: Float, stage: String)
+    fun onCompleted()
+    fun onFailed(message: String)
+}
+
 sealed interface EditorMutation {
     data class UpdateClipProperties(
         val clipId: String,

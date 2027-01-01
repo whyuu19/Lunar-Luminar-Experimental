@@ -323,3 +323,14 @@ The generic edit lambda was only used by the remaining raw panel-command bridge.
 The coordinator exposes `hasActiveSession` separately from the presentation state's logical `isOpen` flag. This preserves the old guard behavior across `close()` and final `release()`, where a session may remain allocated briefly after the workspace is no longer presented. No panel layout or callback contract was changed.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 21. Media analysis and long-running feature isolation
+
+Added ThumbnailCoordinator.autoAdjustments(path, atMicroseconds, width) and moved the bitmap histogram calculation into application/media/PhotoAutoAdjustments.kt. The legacy thumbnail adapter owns still-frame decoding and invokes the shared algorithm. Smart Lighting and Video Quality now request adjustment values through the media derivative boundary instead of importing the old decoder/Bitmap conversion or a helper from a UI panel.
+
+Added UI-neutral EditorProcessingCallbacks for asynchronous editor operations. EditorCoordinator exposes semantic slow-motion interpolation and flicker-removal entry points. LegacyEditorCoordinator wraps the old SpeechListener, publishes the completed timeline before signaling completion, and contains native/session calls. VideoQuality.kt no longer accesses vm.session; it reads metadata through EditorViewModel.readTimelineExtra and starts both operations through coordinator-backed ViewModel methods.
+
+The existing panel entry points, progress labels, success/failure feedback, frame timestamp calculation, histogram thresholds, and generated parameter values are retained. This remains a transitional implementation backed by the legacy media/editor adapters.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
