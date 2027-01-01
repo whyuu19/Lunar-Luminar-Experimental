@@ -276,6 +276,7 @@ class LegacyEditorCoordinator(
      * snapshots are committed to ProjectWorkspace, which owns the only user-facing Undo/Redo stack.
      */
     private suspend fun applyMutation(mutation: EditorMutation) {
+        check(!released) { "The editor coordinator has been released." }
         val active = legacySession ?: error("No editor session is open.")
         // The active UI still has a few direct legacy edit paths. Refresh from that same session
         // before every typed coordinator mutation so receipts never reconcile against stale UI data.
@@ -832,6 +833,7 @@ class LegacyEditorCoordinator(
         origin: MutationOrigin,
         targetIds: Set<String> = emptySet(),
     ): EditorMutationExecutionRequest? {
+        check(!released) { "The editor coordinator has been released." }
         val active = legacySession ?: return null
         val (before, nativeProjectJson) = withContext(Threads.commands) {
             active.projectSnapshot().let { it.timeline to it.projectJson }
