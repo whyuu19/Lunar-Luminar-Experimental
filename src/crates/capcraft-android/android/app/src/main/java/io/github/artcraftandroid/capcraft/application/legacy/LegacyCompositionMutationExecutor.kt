@@ -220,17 +220,43 @@ internal class LegacyCompositionMutationExecutor {
                 }
             }
             is EditorMutation.ReplaceClipMedia -> withContext(Threads.commands) {
+                val beforeMediaId = active.view().rows.asSequence()
+                    .flatMap { it.clips.asSequence() }
+                    .firstOrNull { it.id == mutation.clipId }
+                    ?.mediaId
                 try {
-                    active.replaceMedia(mutation.clipId, mutation.sourcePath).also {
-                        recordSideEffects(
-                            listOf(
-                                uncertainCompoundEffect(
+                    active.replaceMedia(mutation.clipId, mutation.sourcePath).also { view ->
+                        val afterMediaId = view.rows.asSequence()
+                            .flatMap { it.clips.asSequence() }
+                            .firstOrNull { it.id == mutation.clipId }
+                            ?.mediaId
+                        val effects = buildList {
+                            add(
+                                compoundEffect(
                                     io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
                                     setOf(mutation.clipId),
-                                    "native replacement completed but its asset identity and rollback state are unavailable",
+                                    "replacement media applied to the target clip",
                                 ),
-                            ),
-                        )
+                            )
+                            if (!afterMediaId.isNullOrBlank() && afterMediaId != beforeMediaId) {
+                                add(
+                                    compoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                                        setOf(afterMediaId),
+                                        "new replacement media asset identity observed on the clip",
+                                    ),
+                                )
+                            } else {
+                                add(
+                                    uncertainCompoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                                        setOf(mutation.clipId),
+                                        "replacement completed but the imported media identity could not be distinguished",
+                                    ),
+                                )
+                            }
+                        }
+                        recordSideEffects(effects)
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw LegacyCompoundMutationCancellation(
