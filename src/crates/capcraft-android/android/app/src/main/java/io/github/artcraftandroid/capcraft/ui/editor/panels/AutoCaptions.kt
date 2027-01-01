@@ -99,7 +99,7 @@ private fun dressCaptions(vm: EditorViewModel, look: CaptionLook): Boolean {
         text.put("fontWeight", look.weight)
         batch.put(JSONObject().put("op", "updateClip").put("clipId", id).put("patch", JSONObject().put("text", text)))
     }
-    if (batch.length() > 0) vm.edit { applyBatch(batch.toString()) }
+    if (batch.length() > 0) vm.applyTimelineBatch(batch)
     return batch.length() > 0
 }
 
