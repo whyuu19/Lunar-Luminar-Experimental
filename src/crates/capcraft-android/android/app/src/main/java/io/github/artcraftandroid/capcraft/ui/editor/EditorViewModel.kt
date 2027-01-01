@@ -20,6 +20,7 @@ import io.github.artcraftandroid.capcraft.application.editor.SpeechModelPresenta
 import io.github.artcraftandroid.capcraft.application.editor.VoicePresentation
 import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
+import io.github.artcraftandroid.capcraft.application.editor.editorUserMessage
 import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.application.editor.ClipPropertiesUpdate
@@ -124,9 +125,6 @@ private const val LINKAGE_EXTRA = "capcraftLinkage"
 
 /** The file in a project's folder that marks it a photo project. */
 const val PHOTO_MARK = "photo.txt"
-
-private val Throwable.editorMessage: String
-    get() = message?.takeIf { it.isNotBlank() && !it.contains("Exception") } ?: "Something went wrong."
 
 class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app) {
     var timeline: TimelineView? by mutableStateOf(null)
@@ -236,7 +234,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         operation: suspend () -> Unit,
     ) {
         viewModelScope.launch {
-            runCatching { operation() }.onFailure { callbacks.onFailed(it.editorMessage) }
+            runCatching { operation() }.onFailure { callbacks.onFailed(it.editorUserMessage) }
         }
     }
 
@@ -244,7 +242,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         viewModelScope.launch {
             runCatching { editorCoordinator.speechModels(kind) }
                 .onSuccess(onLoaded)
-                .onFailure { onFailed(it.editorMessage) }
+                .onFailure { onFailed(it.editorUserMessage) }
         }
     }
 
@@ -252,7 +250,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         viewModelScope.launch {
             runCatching { editorCoordinator.availableVoices() }
                 .onSuccess(onLoaded)
-                .onFailure { onFailed(it.editorMessage) }
+                .onFailure { onFailed(it.editorUserMessage) }
         }
     }
 
@@ -317,7 +315,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun runTranscription(modelId: String, callbacks: EditorTranscriptCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.transcribe(modelId, callbacks) }
-                .onFailure { callbacks.onFailed(it.editorMessage) }
+                .onFailure { callbacks.onFailed(it.editorUserMessage) }
         }
     }
 
@@ -601,7 +599,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             }.onSuccess {
                 if (selected != null && clip(selected!!) == null) selected = null
                 scheduleSave()
-                editorCoordinator.state.value.editorMessage?.let { message = it }
+                editorCoordinator.state.value.editorUserMessage?.let { message = it }
             }.onFailure(::fail)
         }
     }
@@ -1636,7 +1634,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Shows a failure and logs it. */
     private fun fail(error: Throwable) {
         android.util.Log.w("CapCraft", "edit failed", error)
-        message = error.editorMessage
+        message = error.editorUserMessage
     }
 
     private fun scheduleSave() {
@@ -1668,7 +1666,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 playhead = state.playheadUs
                 playing = state.isPlaying
                 state.selectedClipId?.let { selected = it }
-                state.editorMessage?.let { message = it }
+                state.editorUserMessage?.let { message = it }
             }
         }
     }
