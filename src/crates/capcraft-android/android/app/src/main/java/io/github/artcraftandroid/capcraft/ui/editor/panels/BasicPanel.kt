@@ -26,7 +26,6 @@ import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -51,33 +50,13 @@ fun BasicPanel(vm: EditorViewModel) {
     val scale = box?.scale ?: json.optDouble("scale", 1.0)
     val rotation = json.optDouble("rotation", 0.0).takeIf { clip.keysUs.isEmpty() } ?: (box?.rotation ?: 0.0)
 
-    /** Sets the clip's [property] to [value]: on its key under the playhead when it has keys. */
+    /** The UI sends the transform intent; the ViewModel owns keyframe-vs-static edit semantics. */
     fun set(property: String, value: Double, gesture: String?) {
-        if (clip.keysUs.isNotEmpty()) {
-            val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-            vm.command(
-                JSONObject().put("op", "setClipKey").put("clipId", clip.id).put("property", property).put("at", at).put("value", value),
-                gesture,
-            )
-        } else {
-            vm.command(JSONObject().put("op", "setClipTransform").put("clipId", clip.id).put(property, value), gesture)
-        }
+        vm.setTransformProperty(clip.id, property, value, gesture)
     }
 
     fun reset() {
-        if (clip.keysUs.isNotEmpty()) {
-            val batch = JSONArray()
-            listOf("offsetX" to 0.0, "offsetY" to 0.0, "scale" to 1.0, "rotation" to 0.0).forEach { (p, v) ->
-                val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-                batch.put(JSONObject().put("op", "setClipKey").put("clipId", clip.id).put("property", p).put("at", at).put("value", v))
-            }
-            vm.command(JSONObject().put("op", "batch").put("commands", batch))
-        } else {
-            vm.command(
-                JSONObject().put("op", "setClipTransform").put("clipId", clip.id)
-                    .put("offsetX", 0.0).put("offsetY", 0.0).put("scale", 1.0).put("rotation", 0.0),
-            )
-        }
+        vm.resetClipTransform(clip.id)
     }
 
     PanelFrame("Basic", vm, height = 210.dp, left = {
