@@ -57,6 +57,9 @@ internal class LegacyTimelineCommandBridge(
     internal val projectId: ProjectId
         get() = workspace.snapshot.id
 
+    internal val snapshot: ProjectSnapshot
+        get() = workspace.snapshot
+
     internal val canonicalRevision: Long
         get() = workspace.snapshot.revision
 
