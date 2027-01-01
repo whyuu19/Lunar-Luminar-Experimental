@@ -130,10 +130,6 @@ internal class LegacyClipStructureMutationExecutor {
         recordSideEffects: (List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>) -> Unit = {},
     ): TimelineView? {
         val result = when (mutation) {
-        is EditorMutation.ReorderMainClip -> withContext(Threads.commands) {
-            require(mutation.targetIndex >= 0) { "The target main-track position is invalid." }
-            active.reorderMain(mutation.clipId, mutation.targetIndex.toUInt())
-        }
         is EditorMutation.ArrangeClip -> executeWithFailureEvidence(
             active = active,
             operation = "ArrangeClip",
