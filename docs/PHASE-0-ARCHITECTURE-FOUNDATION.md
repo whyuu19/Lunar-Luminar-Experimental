@@ -378,3 +378,10 @@ The Basic, Mask, Custom Cutout, and Chroma surfaces now request overlay geometry
 The presentation model preserves the geometry fields consumed by the panels (`clipId`, centre, width/height, scale, rotation, and offsets). Existing panel controls, transform calculations, touch handling, and preview composition remain unchanged. The remaining cutout/background commands are still transitional and remain behind the facade.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+### Background read query migration
+
+Added `EditorCoordinator.readBackground(clipId)` for reading the selected clip's background or the project-level background. The legacy adapter serializes the existing session query on the command dispatcher. `BackgroundPanel` now uses this ViewModel/coordinator query instead of retaining the transitional operations facade as a Compose effect key. Writes remain on the existing edit-command path for now.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

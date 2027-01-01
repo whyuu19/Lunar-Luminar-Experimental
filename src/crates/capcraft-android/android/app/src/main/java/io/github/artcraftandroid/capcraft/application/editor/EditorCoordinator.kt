@@ -27,6 +27,7 @@ interface EditorCoordinator {
     suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation>
     fun readTimelineExtra(key: String): String?
     fun readCaptionCount(): Int
+    suspend fun readBackground(clipId: String?): String?
     suspend fun setLinkage(enabled: Boolean)
     suspend fun setMuted(muted: Boolean)
     suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)

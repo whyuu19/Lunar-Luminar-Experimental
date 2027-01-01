@@ -761,3 +761,6 @@ The remaining feature-state metadata reads in Other Panels and Stabilize now use
 ### Phase 0 progress — overlay geometry presentation migration
 
 Basic, Mask, Custom Cutout, and Chroma/Remove Background surfaces now obtain overlay geometry through `EditorViewModel.previewOverlayBoxes()`, which delegates to the preview coordinator and returns immutable `PreviewOverlayBoxPresentation` values. These panels no longer need the legacy `ClipBox` type or direct session `clipBoxes()` calls for hit-testing and transform geometry. Feature-specific background/cutout operations remain temporarily behind `LegacyEditorOperations`.
+
+
+BackgroundPanel now reads either a selected clip background or the project background through a coordinator query, removing another UI access to the compatibility facade. Existing background controls and edit commands are unchanged.

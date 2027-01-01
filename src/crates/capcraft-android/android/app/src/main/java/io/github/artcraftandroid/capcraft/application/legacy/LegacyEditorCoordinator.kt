@@ -440,6 +440,13 @@ class LegacyEditorCoordinator(
     override fun readCaptionCount(): Int =
         runCatching { legacySession?.captionCount()?.toInt() }.getOrDefault(0)
 
+    override suspend fun readBackground(clipId: String?): String? {
+        val active = legacySession ?: return null
+        return withContext(Threads.commands) {
+            runCatching { if (clipId != null) active.clipBackground(clipId) else active.background() }.getOrNull()
+        }
+    }
+
     override suspend fun setLinkage(enabled: Boolean) {
         withContext(Threads.commands) { legacySetLinkage(enabled) }
     }
