@@ -756,3 +756,8 @@ Panel metadata read migration continues: Auto Captions, Body Effects, Isolate Vo
 
 
 The remaining feature-state metadata reads in Other Panels and Stabilize now use `readTimelineExtra`, and Speech reads the current caption count through the dedicated coordinator query. Legacy facade use is now limited to actual legacy operations and a small number of legacy data queries such as collage/font information.
+
+
+### Phase 0 progress — overlay geometry presentation migration
+
+Basic, Mask, Custom Cutout, and Chroma/Remove Background surfaces now obtain overlay geometry through `EditorViewModel.previewOverlayBoxes()`, which delegates to the preview coordinator and returns immutable `PreviewOverlayBoxPresentation` values. These panels no longer need the legacy `ClipBox` type or direct session `clipBoxes()` calls for hit-testing and transform geometry. Feature-specific background/cutout operations remain temporarily behind `LegacyEditorOperations`.

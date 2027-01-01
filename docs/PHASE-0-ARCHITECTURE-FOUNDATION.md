@@ -369,3 +369,12 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Other Panels now reads animation metadata through `readTimelineExtra`; Stabilize reads its level metadata through the same coordinator-backed query. Speech now uses `captionCount()` for the existing caption count. These changes remove the relevant metadata-only usages of the transitional operation facade while leaving the panel editing and processing entry points unchanged.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 24. Overlay geometry presentation migration
+
+The Basic, Mask, Custom Cutout, and Chroma surfaces now request overlay geometry through `EditorViewModel.previewOverlayBoxes()`. The ViewModel delegates to `EditorCoordinator.previewOverlayBoxes`, and the legacy adapter maps engine `ClipBox` values into immutable `PreviewOverlayBoxPresentation` models. The four UI panels no longer import `ClipBox`, borrow the legacy operations facade to call `clipBoxes`, or schedule that query on the UI side.
+
+The presentation model preserves the geometry fields consumed by the panels (`clipId`, centre, width/height, scale, rotation, and offsets). Existing panel controls, transform calculations, touch handling, and preview composition remain unchanged. The remaining cutout/background commands are still transitional and remain behind the facade.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
