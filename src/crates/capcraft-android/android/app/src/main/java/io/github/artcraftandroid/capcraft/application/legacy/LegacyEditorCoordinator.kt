@@ -278,6 +278,8 @@ class LegacyEditorCoordinator(
             canonicalTimelineBridge = it
         }
         val beforeCanonicalSnapshot = bridge.snapshot
+        // The application ProjectWorkspace is now the only user-facing history owner.
+        withContext(Threads.commands) { active.clearNativeHistory() }
         legacyTimeline = before
         mutableState.value = mutableState.value.copy(
             isOpen = true,
@@ -360,6 +362,7 @@ class LegacyEditorCoordinator(
                 nativeProjectJson = afterNativeProjectJson,
                 historyGroupId = historyGroup.groupId,
             ) ?: error("The complete native project snapshot could not be committed to canonical history.")
+            withContext(Threads.commands) { active.clearNativeHistory() }
             mutableState.value = mutableState.value.copy(
                 canUndo = bridge.canUndo,
                 canRedo = bridge.canRedo,
@@ -809,6 +812,7 @@ class LegacyEditorCoordinator(
         } ?: LegacyTimelineCommandBridge(before.toPresentation(), nativeProjectJson).also {
             canonicalTimelineBridge = it
         }
+        withContext(Threads.commands) { active.clearNativeHistory() }
         return EditorMutationExecutionRequest(
             transactionId = UUID.randomUUID().toString(),
             projectId = bridge.projectId,
@@ -857,6 +861,7 @@ class LegacyEditorCoordinator(
                     nativeProjectJson = nativeProjectJson,
                     historyGroupId = null,
                 ) ?: error("The complete native project snapshot could not be committed to canonical history.")
+                withContext(Threads.commands) { active.clearNativeHistory() }
                 mutableState.value = mutableState.value.copy(
                     timeline = presentation,
                     canUndo = bridge.canUndo,
@@ -957,6 +962,7 @@ class LegacyEditorCoordinator(
             bridge.synchronize(presentation, nativeProjectJson)
             bridge.snapshot
         }
+        active.clearNativeHistory()
         legacyTimeline = timeline
         mutableState.value = mutableState.value.copy(
             timeline = presentation,
@@ -1095,6 +1101,7 @@ class LegacyEditorCoordinator(
                         historyGroupId = null,
                     )
                 }
+                active.clearNativeHistory()
             }
         }
         val bridge = canonicalTimelineBridge
