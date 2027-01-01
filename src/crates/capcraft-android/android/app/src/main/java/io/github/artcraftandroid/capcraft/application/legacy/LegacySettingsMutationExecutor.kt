@@ -33,6 +33,7 @@ internal class LegacySettingsMutationExecutor {
         active: MobileSession,
         key: String,
         value: Any,
+        recordSideEffects: (List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>) -> Unit = {},
     ): TimelineView = executeWithFailureEvidence(
         operation = "SetTimelineExtra",
         affectedClipIds = emptySet(),
@@ -53,6 +54,7 @@ internal class LegacySettingsMutationExecutor {
         timelineExtraKey: String,
         timelineExtraValue: Any,
         gestureId: String?,
+        recordSideEffects: (List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>) -> Unit = {},
     ): TimelineView = executeWithFailureEvidence(
         operation = "ApplyVideoQualitySettings",
         affectedClipIds = setOf(clipId),
@@ -65,7 +67,27 @@ internal class LegacySettingsMutationExecutor {
             .put(JSONObject().put("op", "setTimelineExtra")
                 .put("key", timelineExtraKey)
                 .put("value", timelineExtraValue))
-        active.apply(batch.toString(), gestureId)
+        active.apply(batch.toString(), gestureId).also {
+            recordSideEffects(
+                listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        affectedIds = setOf(clipId),
+                        details = mapOf(
+                            "setting" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("video quality effects"),
+                        ),
+                    ),
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        details = mapOf(
+                            "timelineExtraKey" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(timelineExtraKey),
+                        ),
+                    ),
+                ),
+            )
+        }
     }
 }
 
