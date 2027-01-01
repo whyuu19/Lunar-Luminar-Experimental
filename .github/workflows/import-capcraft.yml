@@ -34,6 +34,14 @@ jobs:
           git -C "$SOURCE_DIR" remote add origin https://github.com/bearcraft-studios/capcraft-android.git
           git -C "$SOURCE_DIR" fetch --depth=1 origin "$SOURCE_COMMIT"
           git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
+          ACTUAL_SOURCE_COMMIT="$(git -C "$SOURCE_DIR" rev-parse HEAD)"
+          if [[ "$ACTUAL_SOURCE_COMMIT" != "$SOURCE_COMMIT" ]]; then
+            echo "Pinned upstream commit mismatch: expected $SOURCE_COMMIT, got $ACTUAL_SOURCE_COMMIT" >&2
+            exit 1
+          fi
+          test -f "$SOURCE_DIR/src/crates/concat-project/src/commands/clips.rs"
+          test -f "$SOURCE_DIR/src/crates/concat-project/src/commands/mod.rs"
+          test -f "$SOURCE_DIR/src/crates/capcraft-android/src/session.rs"
 
           # Keep Lunar-owned project documentation, repository policy files,
           # and workflow definitions. The upstream source is imported into the
@@ -69,5 +77,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+          if git diff --cached --quiet; then
+            echo "Pinned upstream snapshot is already current; no import commit is needed."
+            exit 0
+          fi
           git commit -m "Import CapCraft Android upstream snapshot (31b4109)"
           git push origin HEAD:main
