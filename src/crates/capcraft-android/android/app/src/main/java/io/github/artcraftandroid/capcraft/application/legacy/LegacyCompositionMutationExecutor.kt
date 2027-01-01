@@ -139,12 +139,6 @@ internal class LegacyCompositionMutationExecutor {
             is EditorMutation.AddLayer -> withContext(Threads.commands) {
                 active.addLayer(mutation.effectId, mutation.name, mutation.positionUs, mutation.durationUs)
             }
-            is EditorMutation.MoveClipToOverlay -> withContext(Threads.commands) {
-                active.toOverlay(mutation.clipId)
-            }
-            is EditorMutation.MoveClipToMain -> withContext(Threads.commands) {
-                active.toMain(mutation.clipId)
-            }
             is EditorMutation.ExtractAudio -> withContext(Threads.commands) {
                 active.extractAudio(mutation.clipId)
             }
