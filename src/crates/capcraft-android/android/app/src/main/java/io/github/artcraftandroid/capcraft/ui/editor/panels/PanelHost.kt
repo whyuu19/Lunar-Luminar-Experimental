@@ -326,9 +326,25 @@ fun CapSlider(
     val centred = range.start < 0f && range.endInclusive > 0f
     val zero = if (centred) -range.start / span else 0f
     val touch = remember { MutableInteractionSource() }
+    var gestureActive by remember(touch) { mutableStateOf(false) }
+    fun startGesture() {
+        if (!gestureActive) {
+            gestureActive = true
+            onStart()
+        }
+    }
+    fun finishGesture() {
+        if (gestureActive) {
+            gestureActive = false
+            onDone()
+        }
+    }
     LaunchedEffect(touch) {
         touch.interactions.collect { interaction ->
-            if (interaction is PressInteraction.Press) onStart()
+            when (interaction) {
+                is PressInteraction.Press -> startGesture()
+                is PressInteraction.Release, is PressInteraction.Cancel -> finishGesture()
+            }
         }
     }
     val pressed by touch.collectIsPressedAsState()
@@ -361,7 +377,7 @@ fun CapSlider(
             Slider(
                 value = value,
                 onValueChange = onChange,
-                onValueChangeFinished = onDone,
+                onValueChangeFinished = ::finishGesture,
                 valueRange = range,
                 interactionSource = touch,
                 modifier = Modifier.fillMaxWidth().height(32.dp),
