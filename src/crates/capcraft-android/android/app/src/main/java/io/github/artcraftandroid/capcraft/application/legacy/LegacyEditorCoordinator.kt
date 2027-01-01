@@ -273,12 +273,18 @@ class LegacyEditorCoordinator(
             active.projectSnapshot().let { it.timeline to it.projectJson }
         }
         val beforePresentation = before.toPresentation()
-        val bridge = canonicalTimelineBridge?.also {
-            it.synchronize(beforePresentation, beforeNativeProjectJson)
-        } ?: LegacyTimelineCommandBridge(beforePresentation, beforeNativeProjectJson).also {
-            canonicalTimelineBridge = it
-        }
-        val beforeCanonicalSnapshot = bridge.snapshot
+        val bridge = canonicalTimelineBridge ?: LegacyTimelineCommandBridge(
+            beforePresentation,
+            beforeNativeProjectJson,
+        ).also { canonicalTimelineBridge = it }
+        // Preserve any native work that reached the active session before its terminal callback
+        // (for example, an async operation that is still in flight) as a separate canonical
+        // history entry instead of clearing all prior Undo history during a refresh.
+        val beforeCanonicalSnapshot = bridge.recordNativeMutation(
+            presentation = beforePresentation,
+            nativeProjectJson = beforeNativeProjectJson,
+            historyGroupId = null,
+        ) ?: error("The active native project could not be reconciled with canonical history.")
         // The application ProjectWorkspace is now the only user-facing history owner.
         withContext(Threads.commands) { active.clearNativeHistory() }
         legacyTimeline = before
@@ -853,11 +859,18 @@ class LegacyEditorCoordinator(
         val (before, nativeProjectJson) = withContext(Threads.commands) {
             active.projectSnapshot().let { it.timeline to it.projectJson }
         }
-        val bridge = canonicalTimelineBridge?.also {
-            it.synchronize(before.toPresentation(), nativeProjectJson)
-        } ?: LegacyTimelineCommandBridge(before.toPresentation(), nativeProjectJson).also {
-            canonicalTimelineBridge = it
-        }
+        val presentation = before.toPresentation()
+        val bridge = canonicalTimelineBridge ?: LegacyTimelineCommandBridge(
+            presentation,
+            nativeProjectJson,
+        ).also { canonicalTimelineBridge = it }
+        // A native-side change may have completed before an async callback was delivered. Keep it
+        // in canonical Undo history rather than treating the refresh as a destructive rebaseline.
+        bridge.recordNativeMutation(
+            presentation = presentation,
+            nativeProjectJson = nativeProjectJson,
+            historyGroupId = null,
+        ) ?: error("The active native project could not be reconciled with canonical history.")
         withContext(Threads.commands) { active.clearNativeHistory() }
         return EditorMutationExecutionRequest(
             transactionId = UUID.randomUUID().toString(),
