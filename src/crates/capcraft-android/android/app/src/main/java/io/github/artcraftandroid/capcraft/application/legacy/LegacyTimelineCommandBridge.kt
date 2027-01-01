@@ -34,9 +34,9 @@ import io.github.artcraftandroid.capcraft.domain.timeline.TimelineTrimEdge
 /**
  * Compatibility bridge from the existing editor presentation into the canonical frame model.
  *
- * It normalizes UI microsecond intents through TimelineEditor before the transitional legacy
- * adapter persists them. The legacy session still performs media/native work and remains the
- * compatibility persistence/history owner until its backend is replaced by the canonical store.
+ * It normalizes UI microsecond intents through TimelineEditor before the native execution adapter
+ * performs media work. The canonical ProjectWorkspace stores each complete native project snapshot
+ * and is the Undo/Redo authority; native session history is reset on canonical restoration.
  */
 internal class LegacyTimelineCommandBridge(
     presentation: TimelinePresentation,
@@ -77,8 +77,8 @@ internal class LegacyTimelineCommandBridge(
         (workspace.snapshot.properties[NATIVE_PROJECT_JSON_PROPERTY] as? ProjectValue.StringValue)?.value
 
     /**
-     * Reconciles the long-lived canonical workspace with a refreshed legacy read model.
-     * Revisions are kept monotonic even when the legacy session has an independent counter.
+     * Re-baselines the canonical workspace after a legacy-side change that bypassed a mutation
+     * transaction. This deliberately clears history rather than retaining entries against stale state.
      */
     fun synchronize(presentation: TimelinePresentation, nativeProjectJson: String) {
         // A normal typed mutation already reconciled its own receipt. Replacing an identical
@@ -225,110 +225,6 @@ internal class LegacyTimelineCommandBridge(
                     validatesOverlayTransfer(result)
             else -> false
         }
-    }
-
-    /**
-     * Applies a validated native receipt to the canonical timeline mirror as one atomic command.
-     *
-     * Existing canonical clip/track metadata is retained by stable IDs. A newly created clip may
-     * inherit metadata only from an explicit native lineage source. This updates the mirror and
-     * records one shadow history entry; native MobileSession remains the actual edit/undo owner.
-     */
-    fun reconcile(result: LegacyTimelineExecutionAdapter.Result): Boolean {
-        if (!accepts(result)) return false
-
-        val presentation = result.timeline.toPresentation()
-        val nextTimebase = TimelineTimebase(
-            RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
-        )
-        val current = workspace.snapshot
-        val incoming = presentation.toProjectSnapshot(nextTimebase)
-        if (incoming.format != current.format) return false
-
-        val incomingTrackIdsInOrder = incoming.tracks.map { it.id }
-        val incomingTrackOrders = incoming.tracks.map { it.order }
-        if (incomingTrackIdsInOrder.toSet().size != incomingTrackIdsInOrder.size) return false
-        if (incomingTrackOrders.toSet().size != incomingTrackOrders.size) return false
-        if (incoming.tracks.any { it.order < 0 }) return false
-
-        val currentTracks = current.tracks.associateBy { it.id }
-        val incomingTrackIds = incomingTrackIdsInOrder.toSet()
-        val addedTrackIds = incomingTrackIds - currentTracks.keys
-        val removedTrackIds = currentTracks.keys - incomingTrackIds
-        if (removedTrackIds.isNotEmpty()) return false
-        if (addedTrackIds.isNotEmpty()) {
-            val mutation = result.mutation as? EditorMutation.MoveClipToOverlay ?: return false
-            if (addedTrackIds.size != 1) return false
-            val addedTrack = incoming.tracks.singleOrNull { it.id in addedTrackIds } ?: return false
-            if (addedTrack.kind != TrackKind.OVERLAY) return false
-            if (addedTrack.clips.size != 1 || addedTrack.clips.single().id != ClipId(mutation.clipId)) {
-                return false
-            }
-        }
-        val currentClips = current.tracks.flatMap { it.clips }.associateBy { it.id }
-        val lineageSourcesByCreatedId = buildMap<ClipId, ClipId> {
-            result.lineage.forEach { lineage ->
-                val sourceId = ClipId(lineage.sourceClipId)
-                lineage.resultClipIds.asSequence()
-                    .map(::ClipId)
-                    .filter { it != sourceId }
-                    .forEach { createdId -> put(createdId, sourceId) }
-            }
-        }
-
-        val reconciledTracks = ArrayList<io.github.artcraftandroid.capcraft.domain.model.TimelineTrackSnapshot>(
-            incoming.tracks.size,
-        )
-        for (incomingTrack in incoming.tracks) {
-            val currentTrack = currentTracks[incomingTrack.id]
-            if (currentTrack == null && incomingTrack.id !in addedTrackIds) return false
-            if (currentTrack != null && incomingTrack.kind != currentTrack.kind) return false
-            val reconciledClips = ArrayList<io.github.artcraftandroid.capcraft.domain.model.TimelineClipSnapshot>(
-                incomingTrack.clips.size,
-            )
-            for (incomingClip in incomingTrack.clips) {
-                val source = currentClips[incomingClip.id]
-                    ?: lineageSourcesByCreatedId[incomingClip.id]?.let(currentClips::get)
-                    ?: return false
-                if (incomingClip.assetId != null && incomingClip.assetId != source.assetId) return false
-                reconciledClips += source.copy(
-                    id = incomingClip.id,
-                    timelineStart = incomingClip.timelineStart,
-                    duration = incomingClip.duration,
-                    sourceStart = incomingClip.sourceStart,
-                )
-            }
-            reconciledTracks += (currentTrack ?: incomingTrack).copy(
-                order = incomingTrack.order,
-                clips = reconciledClips,
-            )
-        }
-
-        val nextProperties = current.properties + (
-            "legacy.durationUs" to ProjectValue.NumberValue(presentation.durationUs.toDouble())
-        )
-        if (reconciledTracks == current.tracks && nextProperties == current.properties) {
-            timebase = nextTimebase
-            sourcePresentation = presentation
-            return true
-        }
-
-        val outcome = workspace.dispatch(
-            ProjectCommand.ReplaceTimelineState(
-                tracks = reconciledTracks,
-                properties = nextProperties,
-                allowSingleOverlayTrackCreation = addedTrackIds.isNotEmpty() &&
-                    result.mutation is EditorMutation.MoveClipToOverlay,
-                metadata = io.github.artcraftandroid.capcraft.domain.model.ProjectCommandMetadata(
-                    expectedRevision = current.revision,
-                ),
-            ),
-        )
-        if (outcome !is ProjectCommandOutcome.Applied) return false
-
-        timebase = nextTimebase
-        sourcePresentation = presentation
-        return true
     }
 
     /**
