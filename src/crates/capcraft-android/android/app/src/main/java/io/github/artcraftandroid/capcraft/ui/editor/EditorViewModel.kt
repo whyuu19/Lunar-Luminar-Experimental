@@ -298,6 +298,22 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.AddCutoutStroke(clipId, stroke.toString()))
     }
 
+    fun applyVideoQualitySettings(
+        clipId: String,
+        videoEffects: JSONArray,
+        timelineExtraKey: String,
+        timelineExtraValue: JSONObject?,
+        gestureId: String? = null,
+    ) {
+        dispatchMutation(EditorMutation.ApplyVideoQualitySettings(
+            clipId = clipId,
+            videoEffects = videoEffects.toEditorArrayValue(),
+            timelineExtraKey = timelineExtraKey,
+            timelineExtraValue = timelineExtraValue.toEditorValue(),
+            gestureId = gestureId,
+        ))
+    }
+
     fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.enhance(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }

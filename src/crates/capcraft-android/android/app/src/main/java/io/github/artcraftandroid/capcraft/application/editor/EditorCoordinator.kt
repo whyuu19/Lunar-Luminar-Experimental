@@ -133,6 +133,13 @@ sealed interface EditorMutation {
     data class EnterCaptions(val text: String, val atMicroseconds: Long) : EditorMutation
     data class CutTimelineRange(val startMicroseconds: Long, val endMicroseconds: Long) : EditorMutation
     data class AddCutoutStroke(val clipId: String, val strokeJson: String) : EditorMutation
+    data class ApplyVideoQualitySettings(
+        val clipId: String,
+        val videoEffects: EditorValue.ArrayValue,
+        val timelineExtraKey: String,
+        val timelineExtraValue: EditorValue,
+        val gestureId: String? = null,
+    ) : EditorMutation
     data class UpdateClipPropertiesBatch(val updates: List<ClipPropertiesUpdate>) : EditorMutation
     data class SetClipKeyframes(val updates: List<ClipKeyframeUpdate>) : EditorMutation
     data class SetClipSpeed(val clipId: String, val speed: Double, val gestureId: String? = null) : EditorMutation

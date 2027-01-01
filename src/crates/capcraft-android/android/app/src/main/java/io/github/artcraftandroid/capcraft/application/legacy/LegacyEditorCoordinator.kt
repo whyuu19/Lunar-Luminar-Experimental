@@ -264,6 +264,16 @@ class LegacyEditorCoordinator(
                     .put("clipId", mutation.clipId)
                     .put("stroke", JSONObject(mutation.strokeJson)),
             )
+            is EditorMutation.ApplyVideoQualitySettings -> withContext(Threads.commands) {
+                val batch = JSONArray()
+                    .put(JSONObject().put("op", "updateClip")
+                        .put("clipId", mutation.clipId)
+                        .put("patch", JSONObject().put("videoEffects", mutation.videoEffects.toJsonArray())))
+                    .put(JSONObject().put("op", "setTimelineExtra")
+                        .put("key", mutation.timelineExtraKey)
+                        .put("value", mutation.timelineExtraValue.toJsonValue()))
+                active.apply(batch.toString(), mutation.gestureId)
+            }
             is EditorMutation.DeleteClips -> withContext(Threads.commands) {
                 require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
                 active.delete(mutation.clipIds)
