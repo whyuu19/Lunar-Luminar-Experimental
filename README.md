@@ -745,3 +745,8 @@ The Video Quality panel no longer accesses vm.session for metadata, slow-motion 
 A source-wide UI audit found that several preserved editor panels still depend on the previous editor operation vocabulary while the typed migration is in progress. Instead of re-exposing `MobileSession`, a restricted `LegacyEditorOperations` facade now forwards the remaining compatibility queries and panel operations inside the legacy adapter. `EditorViewModel.session` is temporarily a nullable facade, not a native session object; the existing `edit {}` bridge now receives the same facade and executes on the coordinator's command dispatcher. This keeps unported UI call sites operational while preserving the ownership boundary and gives each panel a migration path to typed commands.
 
 The temporary `LegacyEditorOperations` facade has stable object identity for Compose effect keys and is only made available while the coordinator owns an active legacy session.
+
+
+### Phase 0 progress — caption count query isolation
+
+Caption count is now exposed as a read-only `EditorCoordinator` query and consumed by the ViewModel. Legacy panel code no longer needs the operation facade just to count existing captions.

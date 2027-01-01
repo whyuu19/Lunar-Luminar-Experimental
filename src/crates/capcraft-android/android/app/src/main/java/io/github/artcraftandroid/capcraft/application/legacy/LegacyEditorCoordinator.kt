@@ -437,6 +437,9 @@ class LegacyEditorCoordinator(
     override fun readTimelineExtra(key: String): String? =
         runCatching { legacySession?.extra(key) }.getOrNull()
 
+    override fun readCaptionCount(): Int =
+        runCatching { legacySession?.captionCount()?.toInt() }.getOrDefault(0)
+
     override suspend fun setLinkage(enabled: Boolean) {
         withContext(Threads.commands) { legacySetLinkage(enabled) }
     }

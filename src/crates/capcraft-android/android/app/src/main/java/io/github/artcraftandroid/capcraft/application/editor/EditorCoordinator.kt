@@ -26,6 +26,7 @@ interface EditorCoordinator {
     suspend fun applyTransitionalPanelCommand(payload: String, gestureId: String? = null)
     suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation>
     fun readTimelineExtra(key: String): String?
+    fun readCaptionCount(): Int
     suspend fun setLinkage(enabled: Boolean)
     suspend fun setMuted(muted: Boolean)
     suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)

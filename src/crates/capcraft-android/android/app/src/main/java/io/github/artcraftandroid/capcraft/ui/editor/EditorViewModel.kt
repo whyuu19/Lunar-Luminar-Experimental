@@ -159,6 +159,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     fun readTimelineExtra(key: String): String? = editorCoordinator.readTimelineExtra(key)
 
+    fun captionCount(): Int = editorCoordinator.readCaptionCount()
+
     suspend fun photoAdjustments(sourcePath: String, atMicroseconds: Long): JSONObject? {
         val values = runCatching { thumbnailCoordinator.autoAdjustments(sourcePath, atMicroseconds, 160) }.getOrNull() ?: return null
         return JSONObject().also { result -> values.forEach { (key, value) -> result.put(key, value) } }

@@ -348,3 +348,10 @@ The same source audit restored the `roundToInt` import required by Video Quality
 ### Stable facade identity
 
 The coordinator retains one `LegacyEditorOperations` instance for its lifetime and exposes it only while a native session is active. This keeps Compose effect keys and remembered panel state stable across recomposition; the facade itself resolves the currently active session through its private provider and is never the native session object.
+
+
+## 23. Caption count query isolation
+
+Added `EditorCoordinator.readCaptionCount()` and the corresponding legacy adapter implementation. `EditorViewModel.captionCount()` exposes the query to panels without borrowing the legacy operation facade. The UI's existing count usage and selection behavior remain unchanged.
+
+Source-level review only; no build, tests, device validation, benchmark, or CI was run.
