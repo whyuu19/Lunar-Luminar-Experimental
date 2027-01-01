@@ -219,6 +219,12 @@ impl Session {
         Ok(())
     }
 
+    /// Clears native undo/redo after a complete project snapshot has been accepted by
+    /// the application history owner.
+    pub fn clear_history(&mut self) {
+        self.editor.clear_history();
+    }
+
     /// Installs a complete project state supplied by the application history owner.
     ///
     /// Native undo/redo is reset by Editor::replace_project; the caller's canonical project
