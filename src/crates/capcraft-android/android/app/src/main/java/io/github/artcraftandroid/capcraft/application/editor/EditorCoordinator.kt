@@ -200,7 +200,7 @@ sealed interface EditorMutation {
     data class SetLastingText(val clipId: String) : EditorMutation
     data class AutoSplitText(val clipId: String) : EditorMutation
     data class SetClipSpeed(val clipId: String, val speed: Double, val gestureId: String? = null) : EditorMutation
-    data class SetClipSpeedCurve(val clipId: String, val curve: EditorValue) : EditorMutation
+    data class SetClipSpeedCurve(val clipId: String, val curve: EditorValue, val gestureId: String? = null) : EditorMutation
     data class ApplyClipAnimation(
         val clipId: String,
         val clearKeyProperties: List<String>,
