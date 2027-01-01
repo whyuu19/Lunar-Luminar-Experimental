@@ -142,3 +142,10 @@ During transition, native execution may remain behind the boundary. The boundary
 ## 7. Verification boundary
 
 This catalogue was produced by source inspection only. No build, Gradle task, test, APK, benchmark, device check, or CI was run. No UI or executable code was changed. All executable verification remains deferred to Phase 11.
+
+
+## 8. Transaction envelope contract
+
+The application-owned transaction vocabulary is now defined in `application/editor/EditorMutationTransaction.kt`. It captures a stable transaction/intent descriptor, mutation origin, explicit gesture/history boundary, independent native and canonical revision ranges, evidence coverage, clip/track/asset identity deltas, explicit clip lineage, side-effect status, and applied/rejected/partial/cancelled/rolled-back outcomes. The contract has three explicit evidence levels: complete project snapshots, timeline-projection-only evidence, and unavailable evidence. It deliberately has no MobileSession, TimelineView, Android framework, or native-handle dependency.
+
+This is a **contract-only increment**. No dispatcher, executor, coordinator, or history path produces/consumes this envelope yet. Existing five-operation receipts remain unchanged and do not magically gain project-level coverage. No canonical Undo/Redo migration is authorized. A source-marker audit passed 8/8 targeted checks for the envelope fields and boundaries; this is not compilation or runtime verification. All executable verification remains deferred to Phase 11.
