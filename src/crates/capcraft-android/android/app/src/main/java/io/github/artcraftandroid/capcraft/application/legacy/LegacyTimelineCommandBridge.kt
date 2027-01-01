@@ -1,0 +1,371 @@
+package io.github.artcraftandroid.capcraft.application.legacy
+
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
+import io.github.artcraftandroid.capcraft.domain.model.ClipId
+import io.github.artcraftandroid.capcraft.domain.model.ProjectFormat
+import io.github.artcraftandroid.capcraft.domain.model.ProjectId
+import io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot
+import io.github.artcraftandroid.capcraft.domain.model.ProjectValue
+import io.github.artcraftandroid.capcraft.domain.model.AssetId
+import io.github.artcraftandroid.capcraft.domain.model.MediaAssetSnapshot
+import io.github.artcraftandroid.capcraft.domain.model.MediaKind
+import io.github.artcraftandroid.capcraft.domain.model.ProjectWorkspace
+import io.github.artcraftandroid.capcraft.domain.model.TimelineClipSnapshot
+import io.github.artcraftandroid.capcraft.domain.model.TimelineTrackSnapshot
+import io.github.artcraftandroid.capcraft.domain.model.TrackId
+import io.github.artcraftandroid.capcraft.domain.model.TrackKind
+import io.github.artcraftandroid.capcraft.domain.time.FrameDuration
+import io.github.artcraftandroid.capcraft.domain.time.FramePosition
+import io.github.artcraftandroid.capcraft.domain.time.RationalFrameRate
+import io.github.artcraftandroid.capcraft.domain.time.TimelineTimebase
+import io.github.artcraftandroid.capcraft.domain.timeline.TimelineEditOutcome
+import io.github.artcraftandroid.capcraft.domain.timeline.TimelineEditor
+import io.github.artcraftandroid.capcraft.domain.timeline.TimelineOverlapPolicy
+import io.github.artcraftandroid.capcraft.domain.timeline.TimelineQueries
+import io.github.artcraftandroid.capcraft.domain.timeline.TimelineTrimEdge
+
+/**
+ * Compatibility bridge from the existing editor presentation into the canonical frame model.
+ *
+ * It normalizes UI microsecond intents through TimelineEditor before the transitional legacy
+ * adapter persists them. The legacy session still performs media/native work and remains the
+ * compatibility persistence/history owner until its backend is replaced by the canonical store.
+ */
+internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
+    private var timebase = TimelineTimebase(
+        RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
+    )
+    private var sourcePresentation = presentation
+    private val workspace = ProjectWorkspace(presentation.toProjectSnapshot(timebase))
+
+    /**
+     * Reconciles the long-lived canonical workspace with a refreshed legacy read model.
+     * Revisions are kept monotonic even when the legacy session has an independent counter.
+     */
+    fun synchronize(presentation: TimelinePresentation) {
+        val nextTimebase = TimelineTimebase(
+            RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
+        )
+        val nextRevision = maxOf(
+            presentation.revision.coerceAtLeast(0L),
+            Math.addExact(workspace.snapshot.revision, 1L),
+        )
+        val nextSnapshot = presentation.toProjectSnapshot(nextTimebase).copy(
+            id = workspace.snapshot.id,
+            revision = nextRevision,
+            createdAtEpochMillis = workspace.snapshot.createdAtEpochMillis,
+            updatedAtEpochMillis = maxOf(workspace.snapshot.updatedAtEpochMillis, 0L),
+        )
+        workspace.replaceSnapshot(nextSnapshot)
+        timebase = nextTimebase
+        sourcePresentation = presentation
+    }
+
+    /**
+     * Accepts a native execution receipt only when its before-snapshot is exactly the current
+     * mirror identity set and its reported ID delta matches the actual before/after snapshots.
+     * This validates receipt freshness and bookkeeping; it deliberately does not infer lineage.
+     */
+    fun accepts(result: LegacyTimelineExecutionAdapter.Result): Boolean {
+        val currentIds = sourcePresentation.rows.asSequence()
+            .flatMap { it.clips.asSequence() }
+            .map { it.id }
+            .toSet()
+        val beforeIds = result.beforeTimeline.rows.asSequence()
+            .flatMap { it.clips.asSequence() }
+            .map { it.id }
+            .toSet()
+        val afterIds = result.timeline.rows.asSequence()
+            .flatMap { it.clips.asSequence() }
+            .map { it.id }
+            .toSet()
+        // Compare the complete immutable presentation, not only IDs: the same clips may have
+        // moved or changed properties since a receipt was captured.
+        if (result.beforeTimeline.toPresentation().rows != sourcePresentation.rows) return false
+        if (beforeIds != currentIds) return false
+        if (result.createdClipIds != afterIds - beforeIds) return false
+        if (result.removedClipIds != beforeIds - afterIds) return false
+        if (!validatesExplicitLineage(result, beforeIds, afterIds)) return false
+        return when (result.mutation) {
+            is EditorMutation.SplitClips ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT
+            is EditorMutation.DuplicateClip ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.DUPLICATE &&
+                    result.createdClipIds.size == 1 && result.removedClipIds.isEmpty()
+            is EditorMutation.TrimClip ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.TRIM &&
+                    result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty()
+            is EditorMutation.MoveClip ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE &&
+                    result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty()
+            is EditorMutation.DeleteClips ->
+                result.operation == LegacyTimelineExecutionAdapter.Operation.DELETE &&
+                    result.createdClipIds.isEmpty() &&
+                    result.removedClipIds.all { it in result.mutation.clipIds }
+            else -> false
+        }
+    }
+
+    /**
+     * Validates only lineage explicitly supplied by the native backend. An empty list is valid
+     * but means no parent/result mapping is available yet; ID deltas are never promoted to lineage.
+     */
+    private fun validatesExplicitLineage(
+        result: LegacyTimelineExecutionAdapter.Result,
+        beforeIds: Set<String>,
+        afterIds: Set<String>,
+    ): Boolean {
+        val seenSources = mutableSetOf<String>()
+        return result.lineage.all { lineage ->
+            if (lineage.sourceClipId !in beforeIds || lineage.resultClipIds.isEmpty()) return@all false
+            if (!seenSources.add(lineage.sourceClipId)) return@all false
+            if (!lineage.resultClipIds.all { it in afterIds }) return@all false
+            if (lineage.resultClipIds.any { it !in result.createdClipIds && it != lineage.sourceClipId }) return@all false
+            if (result.backendCreatedClipId == null ||
+                result.backendCreatedClipId !in lineage.resultClipIds ||
+                result.backendCreatedClipId !in result.createdClipIds
+            ) return@all false
+            when (lineage.kind) {
+                LegacyTimelineExecutionAdapter.LineageKind.SPLIT ->
+                    result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT &&
+                        result.mutation is EditorMutation.SplitClips &&
+                        lineage.sourceClipId in result.mutation.clipIds &&
+                        lineage.resultClipIds.size == 2 &&
+                        result.removedClipIds.isEmpty() &&
+                        result.backendCreatedClipId != null &&
+                        result.createdClipIds == setOf(result.backendCreatedClipId) &&
+                        lineage.resultClipIds == setOf(lineage.sourceClipId, result.backendCreatedClipId)
+                LegacyTimelineExecutionAdapter.LineageKind.DUPLICATE ->
+                    result.operation == LegacyTimelineExecutionAdapter.Operation.DUPLICATE &&
+                        result.mutation is EditorMutation.DuplicateClip &&
+                        lineage.sourceClipId == result.mutation.clipId &&
+                        result.createdClipIds.size == 1 &&
+                        lineage.resultClipIds == result.createdClipIds &&
+                        lineage.sourceClipId in afterIds
+            }
+        }
+    }
+
+    /**
+     * Builds a disposable command workspace for intent preflight. The retained workspace is a
+     * session mirror until native mutation ownership migrates; preflight must not advance that
+     * mirror before the legacy backend has accepted the corresponding operation.
+     */
+    private fun previewEditor(): TimelineEditor = TimelineEditor(ProjectWorkspace(workspace.snapshot))
+
+    fun normalize(mutation: EditorMutation): EditorMutation = when (mutation) {
+        is EditorMutation.MoveClip -> normalizeMove(mutation)
+        is EditorMutation.TrimClip -> normalizeTrim(mutation)
+        is EditorMutation.SplitClips -> normalizeSplit(mutation)
+        is EditorMutation.DuplicateClip -> normalizeDuplicate(mutation)
+        is EditorMutation.DeleteClips -> normalizeDelete(mutation)
+        else -> mutation
+    }
+
+    private fun normalizeMove(mutation: EditorMutation.MoveClip): EditorMutation {
+        val located = TimelineQueries.findClip(workspace.snapshot, ClipId(mutation.clipId))
+            ?: return mutation
+        val destinationTrackId = TrackId(mutation.trackId)
+        val start = timebase.microsecondsToFrame(mutation.startMicroseconds.coerceAtLeast(0L))
+        val result = if (located.track.id == destinationTrackId) {
+            previewEditor().moveClip(
+                trackId = located.track.id,
+                clipId = located.clip.id,
+                newStart = start,
+                overlapPolicy = TimelineOverlapPolicy.ALLOW,
+            ).requireApplied()
+        } else {
+            previewEditor().moveClipToTrack(
+                sourceTrackId = located.track.id,
+                destinationTrackId = destinationTrackId,
+                clipId = located.clip.id,
+                newStart = start,
+            ).requireApplied()
+        }
+        val normalized = result.snapshot.tracks.first { it.id == destinationTrackId }
+            .clips.first { it.id == located.clip.id }
+        return mutation.copy(startMicroseconds = timebase.frameToMicroseconds(normalized.timelineStart))
+    }
+
+    private fun normalizeTrim(mutation: EditorMutation.TrimClip): EditorMutation {
+        val located = TimelineQueries.findClip(workspace.snapshot, ClipId(mutation.clipId))
+            ?: return mutation
+        val original = presentationClip(mutation.clipId) ?: return mutation
+        val proposedBoundaryUs = if (mutation.leadingEdge) {
+            Math.addExact(original.startUs, mutation.deltaMicroseconds)
+        } else {
+            Math.addExact(Math.addExact(original.startUs, original.durationUs), mutation.deltaMicroseconds)
+        }
+        if (proposedBoundaryUs < 0L) return mutation
+        val boundary = timebase.microsecondsToFrame(proposedBoundaryUs)
+        val result = previewEditor().trimClip(
+            trackId = located.track.id,
+            clipId = located.clip.id,
+            edge = if (mutation.leadingEdge) TimelineTrimEdge.START else TimelineTrimEdge.END,
+            newBoundary = boundary,
+            overlapPolicy = TimelineOverlapPolicy.ALLOW,
+        ).requireApplied()
+        val normalized = result.snapshot.tracks.first { it.id == located.track.id }
+            .clips.first { it.id == located.clip.id }
+        val normalizedStart = timebase.frameToMicroseconds(normalized.timelineStart)
+        val normalizedEnd = timebase.frameToMicroseconds(
+            FramePosition(Math.addExact(normalized.timelineStart.value, normalized.duration.value)),
+        )
+        val normalizedDelta = if (mutation.leadingEdge) {
+            normalizedStart - original.startUs
+        } else {
+            normalizedEnd - (original.startUs + original.durationUs)
+        }
+        return mutation.copy(deltaMicroseconds = normalizedDelta)
+    }
+
+    private fun normalizeSplit(mutation: EditorMutation.SplitClips): EditorMutation {
+        if (mutation.clipIds.isEmpty()) return mutation
+        val splitFrame = timebase.microsecondsToFrame(mutation.atMicroseconds.coerceAtLeast(0L))
+        mutation.clipIds.forEach { rawId ->
+            val located = TimelineQueries.findClip(workspace.snapshot, ClipId(rawId)) ?: return@forEach
+            val range = io.github.artcraftandroid.capcraft.domain.timeline.TimelineFrameRange.from(located.clip)
+            if (splitFrame.value > range.startInclusive.value && splitFrame.value < range.endExclusive.value) {
+                previewEditor().splitClip(located.track.id, located.clip.id, splitFrame).requireApplied()
+            }
+        }
+        return mutation.copy(atMicroseconds = timebase.frameToMicroseconds(splitFrame))
+    }
+
+    private fun normalizeDuplicate(mutation: EditorMutation.DuplicateClip): EditorMutation {
+        val located = TimelineQueries.findClip(workspace.snapshot, ClipId(mutation.clipId)) ?: return mutation
+        previewEditor().duplicateClip(
+            trackId = located.track.id,
+            clipId = located.clip.id,
+            offsetFrames = located.clip.duration.value,
+            overlapPolicy = TimelineOverlapPolicy.ALLOW,
+        ).requireApplied()
+        return mutation
+    }
+
+    private fun normalizeDelete(mutation: EditorMutation.DeleteClips): EditorMutation {
+        mutation.clipIds.forEach { rawId ->
+            val located = TimelineQueries.findClip(workspace.snapshot, ClipId(rawId)) ?: return@forEach
+            previewEditor().deleteClip(located.track.id, located.clip.id).requireApplied()
+        }
+        return mutation
+    }
+
+    private fun TimelineEditOutcome.requireApplied(): TimelineEditOutcome.Applied = when (this) {
+        is TimelineEditOutcome.Applied -> this
+        is TimelineEditOutcome.Rejected -> error(message)
+    }
+
+    private fun presentationClip(id: String) =
+        sourcePresentation.rows.asSequence().flatMap { it.clips.asSequence() }.firstOrNull { it.id == id }
+
+    private fun TimelinePresentation.toProjectSnapshot(timebase: TimelineTimebase): ProjectSnapshot {
+        val orderedRows = rows.withIndex().sortedWith(
+            compareBy<IndexedValue<io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation>>(
+                { if (it.value.kind == TimelineLaneKind.MAIN) 0 else 1 },
+                { it.index },
+            ),
+        )
+        // Reuse native media IDs as canonical asset IDs only when the source metadata is
+        // complete and internally consistent. Ambiguous assets remain unlinked rather than guessed.
+        val mediaGroups = rows.flatMap { it.clips }.filter {
+            it.mediaId.isNotBlank() && it.path.isNotBlank()
+        }.groupBy { it.mediaId }
+        val assetsById = mediaGroups.mapNotNull { (mediaId, clips) ->
+            val first = clips.first()
+            val kind = when (first.kind.lowercase()) {
+                "video" -> MediaKind.VIDEO
+                "audio" -> MediaKind.AUDIO
+                "image" -> MediaKind.IMAGE
+                else -> null
+            }
+            val consistent = clips.all {
+                it.path == first.path && it.kind.equals(first.kind, ignoreCase = true)
+            }
+            if (!consistent || kind == null) return@mapNotNull null
+            AssetId(mediaId) to MediaAssetSnapshot(
+                id = AssetId(mediaId),
+                kind = kind,
+                sourceLocation = first.path,
+                displayName = first.name.ifBlank { first.path.substringAfterLast('/').ifBlank { mediaId } },
+                durationMicroseconds = first.mediaDurationUs.takeIf { it >= 0L },
+                width = first.mediaWidth.takeIf { it > 0 },
+                height = first.mediaHeight.takeIf { it > 0 },
+                properties = mapOf(
+                    "legacy.mediaId" to ProjectValue.StringValue(mediaId),
+                    "legacy.kind" to ProjectValue.StringValue(first.kind),
+                ),
+            )
+        }.toMap()
+
+        val tracks = orderedRows.mapIndexed { order, indexed ->
+            val row = indexed.value
+            val trackId = TrackId(row.trackId.ifBlank { "legacy-track-$order" })
+            val clips = row.clips.map { clip ->
+                val start = timebase.microsecondsToFrame(clip.startUs.coerceAtLeast(0L))
+                val endUs = Math.addExact(clip.startUs, clip.durationUs).coerceAtLeast(clip.startUs + 1L)
+                val end = timebase.microsecondsToFrame(endUs)
+                val duration = (end.value - start.value).coerceAtLeast(1L)
+                val properties = buildMap<String, ProjectValue> {
+                    put("legacy.mediaId", ProjectValue.StringValue(clip.mediaId))
+                    put("legacy.kind", ProjectValue.StringValue(clip.kind))
+                    put("legacy.path", ProjectValue.StringValue(clip.path))
+                    put("legacy.name", ProjectValue.StringValue(clip.name))
+                    put("legacy.text", ProjectValue.StringValue(clip.text))
+                    put("legacy.mediaDurationUs", ProjectValue.NumberValue(clip.mediaDurationUs.toDouble()))
+                    if (clip.speed.isFinite()) put("legacy.speed", ProjectValue.NumberValue(clip.speed))
+                    if (clip.volume.isFinite()) put("legacy.volume", ProjectValue.NumberValue(clip.volume))
+                    put("legacy.fadeInUs", ProjectValue.NumberValue(clip.fadeInUs.toDouble()))
+                    put("legacy.fadeOutUs", ProjectValue.NumberValue(clip.fadeOutUs.toDouble()))
+                    put("legacy.keysUs", ProjectValue.ArrayValue(clip.keysUs.map {
+                        ProjectValue.NumberValue(it.toDouble())
+                    }))
+                    put("legacy.audible", ProjectValue.BooleanValue(clip.audible))
+                    put("legacy.muted", ProjectValue.BooleanValue(clip.muted))
+                    put("legacy.effectId", ProjectValue.StringValue(clip.effectId))
+                    put("legacy.mediaWidth", ProjectValue.NumberValue(clip.mediaWidth.toDouble()))
+                    put("legacy.mediaHeight", ProjectValue.NumberValue(clip.mediaHeight.toDouble()))
+                }
+                TimelineClipSnapshot(
+                    id = ClipId(clip.id),
+                    assetId = clip.mediaId.takeIf { it.isNotBlank() }?.let { assetsById[AssetId(it)]?.id },
+                    timelineStart = start,
+                    duration = FrameDuration(duration),
+                    sourceStart = timebase.microsecondsToFrame(clip.sourceStartUs.coerceAtLeast(0L)),
+                    properties = properties,
+                )
+            }
+            TimelineTrackSnapshot(
+                id = trackId,
+                name = row.kind.name.lowercase().replaceFirstChar(Char::uppercase),
+                kind = when (row.kind) {
+                    TimelineLaneKind.MAIN -> TrackKind.MAIN_VIDEO
+                    TimelineLaneKind.OVERLAY -> TrackKind.OVERLAY
+                    TimelineLaneKind.AUDIO -> TrackKind.AUDIO
+                    TimelineLaneKind.TEXT -> TrackKind.TEXT
+                    TimelineLaneKind.EFFECT, TimelineLaneKind.FILTER -> TrackKind.EFFECT
+                },
+                order = order,
+                isMuted = row.muted,
+                isHidden = !row.visible,
+                clips = clips,
+                properties = mapOf("legacy.allVideos" to ProjectValue.BooleanValue(row.allVideos)),
+            )
+        }
+        return ProjectSnapshot(
+            id = ProjectId("legacy-editor-workspace"),
+            name = "Legacy editor workspace",
+            format = ProjectFormat(width, height, RationalFrameRate.of(fpsNumerator, fpsDenominator)),
+            revision = revision.coerceAtLeast(0L),
+            tracks = tracks,
+            assets = assetsById.values.toList(),
+            createdAtEpochMillis = 0L,
+            updatedAtEpochMillis = 0L,
+            properties = mapOf(
+                "legacy.durationUs" to ProjectValue.NumberValue(durationUs.toDouble()),
+            ),
+        )
+    }
+}
