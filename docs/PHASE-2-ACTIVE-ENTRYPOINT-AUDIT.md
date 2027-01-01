@@ -207,3 +207,9 @@ The coordinator is slimmer than the original single-switch implementation, but i
 **Still open:** finish auditing every active entrypoint and payload shape, remove remaining native-session execution details from the coordinator where a clear port boundary exists, complete canonical mutation/receipt coverage, and preserve explicit user-visible errors for unsupported payloads.
 
 Builds, tests, APK generation, and CI remain deferred until Phase 11.
+
+## Follow-up — mutation routing boundaries (2027-01-02)
+
+The coordinator's mutation side-effect classifier has been extracted to `LegacyMutationEvidenceClassifier.kt`. The legacy dispatch boundary now preserves specialized executor failure evidence and supplies a typed-mutation fallback for branches that have not yet been given a dedicated evidence adapter.
+
+Specialized executors still receive the native session through transitional application wiring. The coordinator remains responsible for native-session ownership, lifecycle, orchestration, and legacy payload routing; complete port-only isolation is not yet achieved. Phase 2 remains **IN PROGRESS**.

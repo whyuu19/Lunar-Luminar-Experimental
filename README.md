@@ -1113,3 +1113,9 @@ See:
 - [Active entrypoint audit](docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md)
 
 Builds, tests, APK generation, and CI are intentionally deferred until Phase 11.
+
+### Additional Phase 2 work — 2027-01-02
+
+Recent implementation also centralizes fallback failure evidence for every typed legacy dispatch, extracts mutation evidence classification from the coordinator, and preserves matching gesture IDs through slider/pointer completion and cancellation. Native follow-up errors in main-lane packing and linked clip movement now propagate; duplicate clip property/media-copy failures are no longer silently ignored.
+
+The phase is still **IN PROGRESS**: native history remains Undo/Redo authority, and complete canonical reversible-command coverage, complete asset/resource receipts, and full rollback evidence remain outstanding. No builds, tests, APK generation, or CI were run; they remain deferred until Phase 11.

@@ -196,3 +196,9 @@ The native undo/redo implementation remains authoritative. The canonical transac
 **Still open:** complete the control-to-mutation gesture coverage audit, persist/reconcile group closure as durable transaction history, map every supported mutation to canonical reversible commands and receipts, and only then evaluate replacing native history.
 
 Builds, tests, APK generation, and CI remain deferred until Phase 11.
+
+## Follow-up — scoped gesture IDs (2027-01-02)
+
+The audited slider and pointer call sites now close the same gesture ID they opened. This includes text/effect/filter/quality controls, transforms, masks, color adjustment, retouch, chroma, shape, speed, volume, opacity/fades, preview transforms, and canvas cutout/graph interactions. Cancellation paths clear transient previews and send `CANCEL`; no-op graph taps do not close unrelated groups. Overlapping groups are tracked independently, and closing an older group no longer moves the global latest-transaction pointer backward.
+
+This remains transaction metadata, not a complete durable canonical history journal. Native Undo/Redo is still authoritative. Full reversible-command/receipt coverage and durable history grouping remain open. Phase 2 stays **IN PROGRESS**; builds/tests/CI remain deferred until Phase 11.

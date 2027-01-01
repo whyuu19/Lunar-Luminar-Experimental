@@ -192,3 +192,13 @@ Phase 2 remains **IN PROGRESS**. The following implementation work is now presen
 **Still open:** these receipts are not a complete native resource/asset delta. Several derived-media and project-resource effects remain `UNKNOWN`; there is no complete rollback proof for every compound operation. Continue auditing the remaining native session helpers and every mutation family before declaring the transaction-evidence criterion complete.
 
 Builds, tests, APK generation, and CI remain deferred until Phase 11.
+
+## Follow-up — dispatch fallback and native error propagation (2027-01-02)
+
+- The pure typed-mutation side-effect classifier now lives in `LegacyMutationEvidenceClassifier.kt`, outside the native-session coordinator.
+- The coordinator wraps every legacy typed dispatch and preserves an executor-provided `MutationFailureEvidence`; legacy branches without specialized evidence fall back to the mutation's target/resource classification rather than losing all context.
+- Exact clip and track identity deltas are captured from native before/after timeline snapshots where those snapshots are available. These remain partial identity evidence, not complete resource or rollback receipts.
+- Native main-lane packing and linked-clip follow-up failures propagate to the caller. Duplicate clip look/property/media-copy steps also propagate serialization, media probe, missing target, and trim failures.
+- Composition, clip-structure, animation, batch-property, clip-state, settings, and timeline mutation boundaries now preserve known or uncertain side effects for the audited failure paths.
+
+**Remaining:** complete proof for every native resource/asset side effect, canonical reversible mapping for every mutation, durable history group closure, and full active-entrypoint extraction. Phase 2 remains **IN PROGRESS**. Builds/tests/CI remain deferred until Phase 11.
