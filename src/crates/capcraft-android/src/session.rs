@@ -539,7 +539,7 @@ impl MobileSession {
         let state = self.lock();
         let native = NativeProjectSnapshot {
             project: state.session.project().clone(),
-            project_name: state.session.settings().name,
+            project_name: state.session.settings().name.clone(),
         };
         let project_json = serde_json::to_string(&native)
             .map_err(|error| MobileError::Failed(format!("could not snapshot project: {error}")))?;
