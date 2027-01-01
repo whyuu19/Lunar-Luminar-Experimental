@@ -194,6 +194,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         reusableBitmap = reusableBitmap,
     )
 
+    suspend fun renderMediaPreviewFrame(
+        atMicroseconds: Long,
+        mediaId: String,
+        width: Int,
+        height: Int,
+    ): Bitmap? = previewCoordinator.renderMediaFrame(atMicroseconds, mediaId, width, height)
+
+
     suspend fun saveCoverFrame(atMicroseconds: Long, width: Int, height: Int) {
         previewCoordinator.saveCover(path, atMicroseconds, width, height)
     }
