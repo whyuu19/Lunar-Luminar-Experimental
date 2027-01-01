@@ -32,10 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.still
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.MaterialIcons
@@ -48,7 +45,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -295,8 +291,10 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
             } else {
                 0L
             }
-            val base = withContext(Threads.thumbnails) {
-                runCatching { still(c.path, at, 160u).toBitmap()?.let(::autoAdjustments) }.getOrNull()
+            val base = runCatching {
+                vm.readAutoAdjustments(c.path, at, 160)
+            }.getOrNull()?.let { values ->
+                JSONObject().apply { values.forEach { (key, value) -> put(key, value) } }
             }
             working = false
             if (base == null) {
