@@ -138,3 +138,10 @@ This audit used repository source inspection only. No build, Gradle task, test, 
 ## Complete mutation catalogue — source audit step completed
 
 The full typed mutation and out-of-dispatch project mutation inventory is now recorded in [docs/PHASE-2-MUTATION-CATALOG.md](PHASE-2-MUTATION-CATALOG.md). The catalogue identifies receipt coverage, direct native routes, payload/batch paths, composite flows, asynchronous processing callbacks, resource mutations, gesture boundaries, and unresolved questions. This completes the inventory step only; transaction-envelope implementation and history migration remain pending. No UI or executable code changed. No build/test/CI/device/APK verification was run; all executable verification remains deferred to Phase 11.
+
+
+## Transaction envelope design increment
+
+Added the application-owned `EditorMutationTransaction` contract. It distinguishes full-project snapshots from timeline-only and unavailable evidence; tracks clip/track/asset identity deltas separately from explicit lineage; carries native/canonical revision ranges; models gesture grouping; records side-effect outcomes; and distinguishes applied, rejected, partial, cancelled, and rolled-back outcomes. The contract is independent of MobileSession and TimelineView.
+
+This is intentionally definition-only: no mutation path emits or consumes it yet. The current five-operation receipt remains a narrower transitional type. Do not migrate Undo/Redo or claim full project transaction coverage until producers can populate the complete envelope and all mutation routes use one boundary. Source-marker audit: 8/8 targeted checks passed; no compilation or runtime verification was performed.
