@@ -297,8 +297,53 @@ class LegacyEditorCoordinator(
                     },
                 ),
                 identities = acceptedReceipt?.toMutationIdentityDelta() ?: MutationIdentityDelta(),
+                sideEffects = mutation.legacyUnverifiedSideEffects(),
             )
         }
+    }
+
+    /**
+     * The transitional backend exposes no complete asset/resource receipt. Record known side-effect
+     * categories as UNKNOWN rather than implying that a timeline-only receipt proves their state.
+     */
+    private fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
+        val kind = when (this) {
+            is EditorMutation.AddMediaToMain,
+            is EditorMutation.AddOverlayFromPath,
+            is EditorMutation.AddAudioFromPath,
+            is EditorMutation.AddStickerFromPath,
+            is EditorMutation.CreateCollageFromPaths,
+            is EditorMutation.CreateAutoCutFromPaths -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED
+
+            is EditorMutation.ReverseClip,
+            is EditorMutation.ExtractAudio,
+            is EditorMutation.FreezeClip -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED
+
+            is EditorMutation.SetBackgroundImage,
+            is EditorMutation.SetCanvasSize,
+            is EditorMutation.SetCollageLayout -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED
+
+            else -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER
+        }
+        val detail = when (kind) {
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED ->
+                "The legacy mutation may import one or more assets, but exact created asset IDs and rollback state are not exposed."
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED ->
+                "The legacy mutation may create derived media, but exact asset identities and rollback state are not exposed."
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED ->
+                "The legacy mutation may change project resources or canvas metadata, but a complete resource snapshot is not exposed."
+            else ->
+                "The timeline projection does not prove whether native secondary effects occurred."
+        }
+        return listOf(
+            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                kind = kind,
+                status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+                details = mapOf(
+                    "legacyEvidence" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(detail),
+                ),
+            ),
+        )
     }
 
     private fun LegacyTimelineExecutionAdapter.Result.toMutationIdentityDelta(): MutationIdentityDelta {
