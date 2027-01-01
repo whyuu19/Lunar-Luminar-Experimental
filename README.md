@@ -809,3 +809,8 @@ The remaining direct panel operations were migrated: voiceover captions, transcr
 The unused `LegacyEditorOperations` facade was deleted, along with the ViewModel's `session`, `edit`, and `command` compatibility APIs and the raw coordinator command bridge. The collage layout algorithm moved from the UI panel file into `application/legacy/LegacyCollageLayout.kt`. Timeline and overlay presentation data types moved into `application/editor/presentation`; clock/duration formatting remains in UI.
 
 A source-level scan found no `vm.session`, `vm.edit { }`, or `vm.command(...)` call sites in the 39 editor panel source files. This does not close Phase 0: the editor still exposes legacy timeline read models through the ViewModel, and diagnostics/preview/export lifecycle boundaries need final review.
+
+
+### Phase 0 progress — diagnostics application boundary
+
+Performance Diagnostics now reads an application-owned `PerformanceDiagnosticsPort` and immutable presentation model. Core decoder fallback counters and engine performance snapshot/report APIs are contained in `LegacyPerformanceDiagnosticsAdapter`; the Compose screen only renders metrics, requests refresh, and copies the preformatted report. The screen no longer imports core/engine diagnostics types directly.

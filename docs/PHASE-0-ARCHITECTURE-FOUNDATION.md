@@ -472,7 +472,7 @@ A source-level scan of all 39 editor panel files found no remaining `vm.session`
 **Phase 0 remains In Progress.** The remaining work is no longer generic panel write coupling; it is read-model and platform-boundary completion:
 
 1. Replace the remaining UI-facing legacy `TimelineView`, `ClipView`, and `RowKind` dependencies with application presentation models. The ViewModel still exposes legacy timeline/session-derived read data, and Dock still consumes `ClipView` / `RowKind`.
-2. Move Performance Diagnostics behind an application diagnostics port and immutable presentation model; its screen currently imports core and engine diagnostics directly.
+2. Complete the editor/preview/export lifecycle review and ensure diagnostics collection remains application-owned; the Performance Diagnostics screen now uses an application port and presentation model, while its legacy implementation is isolated in the adapter.
 3. Complete the main preview and export adapter review, including request cancellation, Activity recreation, editor close, export job ownership, and resource release.
 4. Perform a complete source-level dependency review and update the Phase 0 completion checklist only after those boundaries are clean.
 
@@ -489,5 +489,12 @@ Deleted `LegacyEditorOperations.kt` after migrating all editor panel actions to 
 Additional typed interaction mutations now cover split, duplicate, trim, reorder-main, move-clip, keyframe toggle, and preview-overlay transform gestures. The transform keyframe batch preserves the existing `preview-transform` gesture grouping. Video Quality uses one composite typed mutation; voiceover captions, transcribe, pause removal, smart-stroke read, cutout-stroke insertion, and related async operations are coordinator-owned.
 
 The collage layout math and legacy session command adapter moved into `application/legacy/LegacyCollageLayout.kt`, removing the legacy coordinator's import from `ui.editor.panels`.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 38. Performance diagnostics application boundary
+
+Added `PerformanceDiagnosticsPort` and `PerformanceDiagnosticsPresentation` under the application diagnostics package. `LegacyPerformanceDiagnosticsAdapter` is the only UI-adjacent boundary that accesses the previous core decoder fallback counter and engine diagnostics snapshot/report implementation. `LunarLuminarApplication` provides the application-scoped port; `PerformanceDiagnosticsScreen` renders immutable section values, refreshes through the port, and copies the preformatted report. Its direct imports from core and engine packages have been removed.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
