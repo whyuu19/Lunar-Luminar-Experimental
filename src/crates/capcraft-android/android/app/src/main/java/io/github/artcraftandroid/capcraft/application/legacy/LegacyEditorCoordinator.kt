@@ -489,7 +489,9 @@ class LegacyEditorCoordinator(
         // Never let a failed operation leave an older receipt looking like the latest execution.
         lastTimelineExecutionResult = null
         val result = timelineExecutionAdapter.execute(active, before, mutation)
-        lastTimelineExecutionResult = result
+        // Retain only a fresh, internally consistent receipt. The native timeline itself is
+        // still published even if the receipt fails validation; it simply cannot drive lineage work.
+        lastTimelineExecutionResult = result.takeIf { canonicalTimelineBridge?.accepts(it) == true }
         return result.timeline
     }
 
