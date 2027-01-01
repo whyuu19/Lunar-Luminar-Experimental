@@ -1016,10 +1016,12 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelSmoothSlowMotion() {
         withContext(Threads.commands) { legacyCancelSmoothSlowMotion() }
+        cancelAsyncMutations("editor.async.smoothSlowMotion")
     }
 
     override suspend fun cancelDeflicker() {
         withContext(Threads.commands) { legacyCancelDeflicker() }
+        cancelAsyncMutations("editor.async.removeFlicker")
     }
 
     override suspend fun fontFaces(): List<FontFacePresentation> = withContext(Threads.thumbnails) {
@@ -1122,6 +1124,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelStabilize() {
         withContext(Threads.commands) { legacyCancelStabilize() }
+        cancelAsyncMutations("editor.async.stabilize")
     }
 
     override suspend fun detectBeats(clipId: String, dense: Boolean): List<Double> {
@@ -1178,6 +1181,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelBackground() {
         withContext(Threads.commands) { legacySession?.cancelBackground() }
+        cancelAsyncMutations("editor.async.removeBackground")
     }
 
     override suspend fun autoCaptions(
@@ -1265,6 +1269,13 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelSpeech() {
         withContext(Threads.commands) { legacyCancelSpeech() }
+        cancelAsyncMutations(
+            "editor.async.autoCaptions",
+            "editor.async.autoLyrics",
+            "editor.async.speakText",
+            "editor.async.textToSpeech",
+            "editor.async.enterCaptionsSpoken",
+        )
     }
 
     override suspend fun speechModels(kind: SpeechModelCatalog): List<SpeechModelPresentation> =
@@ -1421,6 +1432,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelIsolateVoice() {
         withContext(Threads.commands) { legacyCancelIsolateVoice() }
+        cancelAsyncMutations("editor.async.isolateVoice")
     }
 
     override suspend fun motionBlur(
@@ -1451,6 +1463,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelMotionBlur() {
         withContext(Threads.commands) { legacyCancelMotionBlur() }
+        cancelAsyncMutations("editor.async.motionBlur")
     }
 
     override suspend fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
@@ -1471,6 +1484,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelEnhance() {
         withContext(Threads.commands) { legacyCancelEnhance() }
+        cancelAsyncMutations("editor.async.enhance")
     }
 
     override suspend fun track(
@@ -1518,6 +1532,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelTracking() {
         withContext(Threads.commands) { legacyCancelTracking() }
+        cancelAsyncMutations("editor.async.track", "editor.async.cameraTrack")
     }
 
     override suspend fun addFontFromPath(sourcePath: String): String =
