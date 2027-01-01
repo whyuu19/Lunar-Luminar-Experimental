@@ -435,3 +435,9 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Added named ViewModel methods for deleting selected clips, restacking a layer, setting a clip or project background, and toggling clip loudness matching. BatchEditPanel, LayerPanel, OtherPanels, and PanelHost now invoke those semantic methods rather than constructing vm.edit { ... } blocks themselves. The restricted LegacyEditorOperations facade remains inside the ViewModel as transitional compatibility scaffolding, and LegacyEditorCoordinator continues to serialize the underlying legacy calls and publish updated timeline state. This step narrows UI coupling without changing panel composition or claiming Phase 0 closure.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+## 31. Typed common panel mutations
+
+Added EditorMutation variants for DeleteClips, RestackClip, SetClipBackground, SetProjectBackground, and SetClipLoudnessMatch. EditorViewModel now dispatches these typed mutations through EditorCoordinator, including the existing post-delete selection cleanup. LegacyEditorCoordinator owns the temporary calls to MobileSession and serializes them on Threads.commands. The four panel surfaces continue to use the same named ViewModel methods, with their UI composition and behavior retained. These migrated actions no longer pass through applyTransitionalPanelEdit.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

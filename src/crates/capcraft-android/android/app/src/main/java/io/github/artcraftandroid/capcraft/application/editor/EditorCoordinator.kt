@@ -99,6 +99,11 @@ sealed interface EditorMutation {
     ) : EditorMutation
 
     data class SetTrackMuted(val trackId: String, val muted: Boolean) : EditorMutation
+    data class DeleteClips(val clipIds: List<String>) : EditorMutation
+    data class RestackClip(val clipId: String, val amount: Int) : EditorMutation
+    data class SetClipBackground(val clipId: String, val backgroundJson: String) : EditorMutation
+    data class SetProjectBackground(val backgroundJson: String) : EditorMutation
+    data class SetClipLoudnessMatch(val clipId: String, val enabled: Boolean) : EditorMutation
     data class ReattachAudio(val clipId: String) : EditorMutation
     data class SetClipRotation(val clipId: String, val rotationDegrees: Double) : EditorMutation
     data class SetTimelineExtra(val key: String, val value: EditorValue?) : EditorMutation

@@ -819,25 +819,28 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         )
     }
 
-    /** Semantic panel actions; the transitional operation facade stays inside this ViewModel. */
+    /** Common panel actions now dispatch typed application mutations rather than legacy edit lambdas. */
     fun deleteClips(clipIds: List<String>) {
-        if (clipIds.isNotEmpty()) edit { delete(clipIds) }
+        if (clipIds.isEmpty()) return
+        dispatchMutation(EditorMutation.DeleteClips(clipIds)) {
+            if (selected != null && clip(selected!!) == null) selected = null
+        }
     }
 
     fun restackClip(clipId: String, amount: Int) {
-        edit { restack(clipId, amount) }
+        dispatchMutation(EditorMutation.RestackClip(clipId, amount))
     }
 
     fun setClipBackground(clipId: String, backgroundJson: String) {
-        edit { setClipBackground(clipId, backgroundJson) }
+        dispatchMutation(EditorMutation.SetClipBackground(clipId, backgroundJson))
     }
 
     fun setProjectBackground(backgroundJson: String) {
-        edit { setBackground(backgroundJson) }
+        dispatchMutation(EditorMutation.SetProjectBackground(backgroundJson))
     }
 
     fun setClipLoudnessMatch(clipId: String, enabled: Boolean) {
-        edit { matchLoudness(clipId, enabled) }
+        dispatchMutation(EditorMutation.SetClipLoudnessMatch(clipId, enabled))
     }
 
     private suspend fun applyMutationNow(mutation: EditorMutation): TimelineView? {

@@ -12,6 +12,7 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceState
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.core.MobileSession
@@ -176,6 +177,22 @@ class LegacyEditorCoordinator(
                     .put("key", mutation.key)
                     .put("value", mutation.value?.toJsonValue() ?: JSONObject.NULL),
             )
+            is EditorMutation.DeleteClips -> withContext(Threads.commands) {
+                require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
+                active.delete(mutation.clipIds)
+            }
+            is EditorMutation.RestackClip -> withContext(Threads.commands) {
+                active.restack(mutation.clipId, mutation.amount)
+            }
+            is EditorMutation.SetClipBackground -> withContext(Threads.commands) {
+                active.setClipBackground(mutation.clipId, mutation.backgroundJson)
+            }
+            is EditorMutation.SetProjectBackground -> withContext(Threads.commands) {
+                active.setBackground(mutation.backgroundJson)
+            }
+            is EditorMutation.SetClipLoudnessMatch -> withContext(Threads.commands) {
+                active.matchLoudness(mutation.clipId, mutation.enabled)
+            }
             is EditorMutation.AddMediaToMain -> withContext(Threads.commands) {
                 val assetIds = mutation.sourcePaths.map { active.import(it).id }
                 active.addToMain(assetIds, mutation.positionUs)

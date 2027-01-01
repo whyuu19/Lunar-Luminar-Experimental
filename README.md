@@ -784,3 +784,7 @@ Tracking and Camera Tracking are now coordinator-backed asynchronous editor oper
 ### Phase 0 progress — common panel action entry points
 
 Delete, layer restacking, clip/project background changes, and loudness matching now enter the ViewModel through named semantic methods. The panel composables no longer pass generic legacy-operation lambdas for these actions. The methods still execute through the restricted transitional operation facade and LegacyEditorCoordinator; this is an incremental UI-boundary cleanup, not a claim that these operations have moved to the replacement engine. Existing panel layout and behavior are intentionally preserved.
+
+### Phase 0 progress — typed common panel mutations
+
+Delete clips, restack layers, set clip/project backgrounds, and toggle loudness matching now use explicit EditorMutation variants. The ViewModel dispatches these through EditorCoordinator; LegacyEditorCoordinator performs the temporary legacy API translation on the serialized command dispatcher. The panel-facing named methods and existing selection cleanup/save flow remain intact. These five operations no longer use the generic edit-lambda compatibility bridge.
