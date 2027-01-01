@@ -73,6 +73,10 @@ internal class LegacyAsyncMutationRegistry {
     @Synchronized
     fun hasPending(): Boolean = active.isNotEmpty() || terminalClaimCounts.isNotEmpty()
 
+    @Synchronized
+    fun isFinishing(transactionId: String): Boolean =
+        (terminalClaimCounts[transactionId] ?: 0) > 0
+
     /** Returns true only when this call claimed an active request. */
     @Synchronized
     fun claimFailure(transactionId: String): Boolean {
@@ -117,8 +121,10 @@ internal class LegacyAsyncMutationRegistry {
     @Synchronized
     fun closeAndDrain(): List<EditorMutationExecutionRequest> {
         closed = true
-        val pending = active.values.toList()
+        val pending = (active.values + finishing.values).distinctBy { it.transactionId }
         active.clear()
+        finishing.clear()
+        terminalClaimCounts.clear()
         cancelled.clear()
         return pending
     }
