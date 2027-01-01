@@ -987,3 +987,8 @@ Latest receipt-reconciliation audit: 35/35 targeted source-level checks passed. 
 ### Phase 2 — native mutation and history ownership audit
 
 A source audit of the Kotlin mutation dispatcher and native session transaction helpers is documented in [docs/PHASE-2-MUTATION-HISTORY-AUDIT.md](docs/PHASE-2-MUTATION-HISTORY-AUDIT.md). It confirms that only Split, Duplicate, Trim, Move, and Delete currently use the result-bearing timeline adapter. The remaining mutation families still call MobileSession directly and resynchronize the canonical mirror, clearing shadow history. Native compound gestures, main-lane packing, linked-clip follow-up, asset/project changes, and partial-failure behavior remain migration blockers. **Native MobileSession remains the sole user-facing Undo/Redo authority; no history ownership transfer is authorized yet.** UI remains unchanged. No build, test, Gradle, APK, benchmark, device check, or CI was run; executable verification remains deferred to Phase 11.
+
+
+### Phase 2 — complete mutation catalogue
+
+The first migration work item is now complete at source-audit level: [docs/PHASE-2-MUTATION-CATALOG.md](docs/PHASE-2-MUTATION-CATALOG.md) inventories the full `EditorMutation` hierarchy and the additional project-affecting `EditorCoordinator` methods outside that dispatcher. It distinguishes five receipt-backed operations from direct native, payload, batch, composite, and asynchronous processing routes. The catalogue also records unresolved gesture mapping, native side-effect reporting, asset/resource ownership, and the `SetMainClipsFill` identical-value behavior that must remain separately scoped. No executable code or UI changed. No build/test/CI/device/APK verification was run; Phase 11 gate remains in force.
