@@ -1,6 +1,8 @@
 package io.github.artcraftandroid.capcraft.engine.api
 
 import io.github.artcraftandroid.capcraft.domain.model.ProjectId
+import io.github.artcraftandroid.capcraft.domain.model.ProjectCommand
+import io.github.artcraftandroid.capcraft.domain.model.ProjectFormat
 import io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot
 import kotlinx.coroutines.flow.Flow
 
@@ -35,7 +37,14 @@ data class CreateProjectRequest(
     val projectId: ProjectId,
     val name: String,
     val location: ProjectLocation,
-)
+    val format: ProjectFormat,
+    val createdAtEpochMillis: Long,
+) {
+    init {
+        require(name.isNotBlank())
+        require(createdAtEpochMillis >= 0L)
+    }
+}
 
 /**
  * Marker for typed commands defined by feature modules.
@@ -46,6 +55,12 @@ data class CreateProjectRequest(
 interface EditorCommand {
     val id: CommandId
     val expectedRevision: Long?
+}
+
+/** Engine API adapter for immutable Project Core commands; the domain stays engine-agnostic. */
+data class ProjectEditorCommand(val projectCommand: ProjectCommand) : EditorCommand {
+    override val id: CommandId = CommandId(projectCommand.metadata.commandId)
+    override val expectedRevision: Long? = projectCommand.metadata.expectedRevision
 }
 
 sealed interface CommandOutcome {
