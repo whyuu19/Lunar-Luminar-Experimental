@@ -364,24 +364,20 @@ class LegacyEditorCoordinator(
                 ?: error("Clip speed mutation was not handled.")
 
 
-            is EditorMutation.SetTimelineExtra -> applyLegacyPayload(
-                active,
-                JSONObject().put("op", "setTimelineExtra")
-                    .put("key", normalizedMutation.key)
-                    .put("value", normalizedMutation.value?.toJsonValue() ?: JSONObject.NULL),
+            is EditorMutation.SetTimelineExtra -> settingsMutationExecutor.execute(
+                active = active,
+                key = normalizedMutation.key,
+                value = normalizedMutation.value?.toJsonValue() ?: JSONObject.NULL,
             )
 
-
-            is EditorMutation.ApplyVideoQualitySettings -> withContext(Threads.commands) {
-                val batch = JSONArray()
-                    .put(JSONObject().put("op", "updateClip")
-                        .put("clipId", normalizedMutation.clipId)
-                        .put("patch", JSONObject().put("videoEffects", normalizedMutation.videoEffects.toJsonArray())))
-                    .put(JSONObject().put("op", "setTimelineExtra")
-                        .put("key", normalizedMutation.timelineExtraKey)
-                        .put("value", normalizedMutation.timelineExtraValue.toJsonValue()))
-                active.apply(batch.toString(), normalizedMutation.gestureId)
-            }
+            is EditorMutation.ApplyVideoQualitySettings -> settingsMutationExecutor.executeVideoQualitySettings(
+                active = active,
+                clipId = normalizedMutation.clipId,
+                videoEffects = normalizedMutation.videoEffects.toJsonArray(),
+                timelineExtraKey = normalizedMutation.timelineExtraKey,
+                timelineExtraValue = normalizedMutation.timelineExtraValue.toJsonValue(),
+                gestureId = normalizedMutation.gestureId,
+            )
             is EditorMutation.DeleteClips -> executeTimelineMutation(active, normalizedMutation)
 
 
