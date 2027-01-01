@@ -512,3 +512,10 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 `Dock` and `ToolSearch` now read the selected clip and lane through `selectedClipPresentation` and `selectedTimelineLane`, and query the playhead's main clip via `mainClipPresentationAtPlayhead()`. Their helper signatures use `TimelineClipPresentation` and `TimelineLaneKind`; the UI no longer imports `ClipView` or `RowKind`. ID-based ViewModel operations preserve existing action behavior while containing legacy lookups behind the ViewModel boundary. The timeline presentation mapper now includes the additional audio/effect flags consumed by Dock.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 41. Arrange Layers typed mutation
+
+Added `EditorMutation.ArrangeClip` and its serialized legacy adapter mapping. ArrangeLayersPanel now invokes `EditorViewModel.arrangeClip`, preserving the previous ordering direction and selected-clip result without depending on the removed generic edit lambda.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

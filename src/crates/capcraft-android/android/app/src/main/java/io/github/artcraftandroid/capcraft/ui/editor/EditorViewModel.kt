@@ -983,6 +983,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.ToggleClipKeyframe(clipId, atMicroseconds))
     }
 
+    fun arrangeClip(clipId: String, targetClipId: String, above: Boolean) {
+        dispatchMutation(EditorMutation.ArrangeClip(clipId, targetClipId, above)) { selected = clipId }
+    }
+
     fun setLastingText(clipId: String) {
         dispatchMutation(EditorMutation.SetLastingText(clipId)) { selected = clipId }
     }

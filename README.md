@@ -822,3 +822,6 @@ The Dock's remaining Lasting Text and Auto Split actions now use explicit `SetLa
 ### Phase 0 progress — Dock read-side presentation migration
 
 Dock and Tool Search now consume application-owned `TimelineClipPresentation` and `TimelineLaneKind` instead of importing `ClipView` and `RowKind`. Clip actions are invoked through ID-based ViewModel methods; the legacy lookup is contained inside the ViewModel. The existing Dock composition, tool ordering, and selected-clip behavior are preserved. The broader ViewModel and other panels still expose legacy read-side data and remain Phase 0 work.
+
+
+Arrange Layers now dispatches `ArrangeClip` through the typed mutation boundary; the stale `vm.edit { arrange(...) }` call was removed.

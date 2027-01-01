@@ -178,6 +178,9 @@ class LegacyEditorCoordinator(
             is EditorMutation.MoveClip -> withContext(Threads.commands) {
                 active.moveClip(mutation.clipId, mutation.trackId, mutation.startMicroseconds)
             }
+            is EditorMutation.ArrangeClip -> withContext(Threads.commands) {
+                active.arrange(mutation.clipId, mutation.targetClipId, mutation.above)
+            }
             is EditorMutation.ToggleClipKeyframe -> withContext(Threads.commands) {
                 active.toggleKeyframe(mutation.clipId, mutation.atMicroseconds)
             }
