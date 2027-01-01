@@ -1,0 +1,67 @@
+package io.github.artcraftandroid.capcraft.application.legacy
+
+import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
+import io.github.artcraftandroid.capcraft.core.MobileSession
+import io.github.artcraftandroid.capcraft.core.Threads
+import io.github.artcraftandroid.capcraft.core.TimelineView
+import kotlinx.coroutines.withContext
+
+/**
+ * Executes timeline mutations against the current native session and returns the exact refreshed
+ * native timeline plus the identity delta. This is an application boundary, not a canonical
+ * history owner: native execution remains authoritative until command and history migration lands.
+ */
+internal class LegacyTimelineExecutionAdapter {
+    enum class Operation { SPLIT, DUPLICATE, TRIM, MOVE, DELETE }
+
+    data class Result(
+        val operation: Operation,
+        val timeline: TimelineView,
+        val createdClipIds: Set<String>,
+        val removedClipIds: Set<String>,
+    )
+
+    suspend fun execute(
+        session: MobileSession,
+        before: TimelineView,
+        mutation: EditorMutation,
+    ): Result = withContext(Threads.commands) {
+        val beforeIds = before.rows.asSequence().flatMap { it.clips.asSequence() }
+            .map { it.id }.toSet()
+
+        val (operation, updated) = when (mutation) {
+            is EditorMutation.SplitClips -> {
+                require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to split." }
+                Operation.SPLIT to session.split(mutation.clipIds, mutation.atMicroseconds)
+            }
+            is EditorMutation.DuplicateClip ->
+                Operation.DUPLICATE to session.duplicate(mutation.clipId)
+            is EditorMutation.TrimClip ->
+                Operation.TRIM to session.trim(
+                    mutation.clipId,
+                    mutation.leadingEdge,
+                    mutation.deltaMicroseconds,
+                )
+            is EditorMutation.MoveClip ->
+                Operation.MOVE to session.moveClip(
+                    mutation.clipId,
+                    mutation.trackId,
+                    mutation.startMicroseconds,
+                )
+            is EditorMutation.DeleteClips -> {
+                require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
+                Operation.DELETE to session.delete(mutation.clipIds)
+            }
+            else -> error("Unsupported timeline mutation: ${mutation::class.simpleName}")
+        }
+
+        val afterIds = updated.rows.asSequence().flatMap { it.clips.asSequence() }
+            .map { it.id }.toSet()
+        Result(
+            operation = operation,
+            timeline = updated,
+            createdClipIds = afterIds - beforeIds,
+            removedClipIds = beforeIds - afterIds,
+        )
+    }
+}
