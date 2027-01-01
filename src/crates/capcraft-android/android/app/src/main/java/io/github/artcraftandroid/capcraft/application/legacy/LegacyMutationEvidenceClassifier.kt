@@ -2,6 +2,25 @@ package io.github.artcraftandroid.capcraft.application.legacy
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 
+private fun EditorMutation.legacySourcePaths(): List<String> = when (this) {
+    is EditorMutation.AddMediaToMain -> sourcePaths
+    is EditorMutation.AddOverlayFromPath -> listOf(sourcePath)
+    is EditorMutation.AddAudioFromPath -> listOf(sourcePath)
+    is EditorMutation.AddStickerFromPath -> listOf(sourcePath)
+    is EditorMutation.ReplaceClipMedia -> listOf(sourcePath)
+    is EditorMutation.CreateCollageFromPaths -> sourcePaths
+    is EditorMutation.CreateAutoCutFromPaths -> sourcePaths
+    else -> emptyList()
+}.filter(String::isNotBlank)
+
+private fun EditorMutation.legacySourcePathDetails(): Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue> {
+    val paths = legacySourcePaths()
+    if (paths.isEmpty()) return emptyMap()
+    return mapOf(
+        "sourcePaths" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(paths.joinToString("\n")),
+    )
+}
+
 internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
     val clipTargets = when (this) {
         is EditorMutation.UpdateClipProperties -> setOf(clipId)
@@ -86,7 +105,7 @@ internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcra
             affectedIds = clipTargets,
             details = mapOf(
                 "legacyEvidence" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(detail),
-            ),
+            ) + legacySourcePathDetails(),
         ),
     )
 }
@@ -214,7 +233,7 @@ internal fun EditorMutation.legacyAppliedSideEffects(
             affectedIds = affectedIds,
             details = mapOf(
                 "canonicalSnapshot" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(description),
-            ),
+            ) + legacySourcePathDetails(),
         ),
     )
 }
