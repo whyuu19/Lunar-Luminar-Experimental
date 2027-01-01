@@ -35,9 +35,20 @@ jobs:
           git -C "$SOURCE_DIR" fetch --depth=1 origin "$SOURCE_COMMIT"
           git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
 
+          # Keep Lunar-owned project documentation, repository policy files,
+          # and workflow definitions. The upstream source is imported into the
+          # working tree, but must not erase Lunar's roadmap or architecture record.
           rsync -a --delete \
             --exclude='.git/' \
             --exclude='.github/workflows/' \
+            --exclude='README.md' \
+            --exclude='docs/***' \
+            --exclude='UPSTREAM.md' \
+            --exclude='.gitattributes' \
+            --exclude='.gitignore' \
+            --exclude='LICENSE' \
+            --exclude='NOTICE' \
+            --exclude='THIRD_PARTY_NOTICES.md' \
             "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
 
           cat > UPSTREAM.md <<'EOF'
