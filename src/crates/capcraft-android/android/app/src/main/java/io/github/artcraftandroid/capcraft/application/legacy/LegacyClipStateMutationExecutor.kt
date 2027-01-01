@@ -13,34 +13,114 @@ import kotlinx.coroutines.withContext
  * publish editor state.
  */
 internal class LegacyClipStateMutationExecutor {
+    private suspend fun executeWithFailureEvidence(
+        operation: String,
+        affectedIds: Set<String>,
+        kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+        block: suspend () -> TimelineView,
+    ): TimelineView = withContext(Threads.commands) {
+        try {
+            block()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw LegacyClipStateMutationCancellation(operation, affectedIds, kind, cancelled)
+        } catch (failure: Exception) {
+            throw LegacyClipStateMutationFailure(operation, affectedIds, kind, failure)
+        }
+    }
+
     suspend fun execute(
         active: MobileSession,
         mutation: EditorMutation,
     ): TimelineView? = when (mutation) {
-        is EditorMutation.SetTrackMuted -> withContext(Threads.commands) { active.apply(
-            org.json.JSONObject().put("op", "setTrackFlag")
-                .put("trackId", mutation.trackId)
-                .put("flag", "muted")
-                .put("value", mutation.muted)
-                .toString(),
-        ) }
-        is EditorMutation.ReattachAudio -> withContext(Threads.commands) { active.apply(
-            org.json.JSONObject().put("op", "reattachAudio")
-                .put("clipId", mutation.clipId)
-                .toString(),
-        ) }
-        is EditorMutation.SetClipRotation -> withContext(Threads.commands) { active.apply(
-            org.json.JSONObject().put("op", "setClipTransform")
-                .put("clipId", mutation.clipId)
-                .put("rotation", mutation.rotationDegrees)
-                .toString(),
-        ) }
-        is EditorMutation.AddCutoutStroke -> withContext(Threads.commands) { active.apply(
-            org.json.JSONObject().put("op", "addCutoutStroke")
-                .put("clipId", mutation.clipId)
-                .put("stroke", org.json.JSONObject(mutation.strokeJson))
-                .toString(),
-        ) }
+        is EditorMutation.SetTrackMuted -> executeWithFailureEvidence(
+            operation = "SetTrackMuted",
+            affectedIds = setOf(mutation.trackId),
+            kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+        ) {
+            active.apply(
+                org.json.JSONObject().put("op", "setTrackFlag")
+                    .put("trackId", mutation.trackId)
+                    .put("flag", "muted")
+                    .put("value", mutation.muted)
+                    .toString(),
+            )
+        }
+        is EditorMutation.ReattachAudio -> executeWithFailureEvidence(
+            operation = "ReattachAudio",
+            affectedIds = setOf(mutation.clipId),
+            kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+        ) {
+            active.apply(
+                org.json.JSONObject().put("op", "reattachAudio")
+                    .put("clipId", mutation.clipId)
+                    .toString(),
+            )
+        }
+        is EditorMutation.SetClipRotation -> executeWithFailureEvidence(
+            operation = "SetClipRotation",
+            affectedIds = setOf(mutation.clipId),
+            kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+        ) {
+            active.apply(
+                org.json.JSONObject().put("op", "setClipTransform")
+                    .put("clipId", mutation.clipId)
+                    .put("rotation", mutation.rotationDegrees)
+                    .toString(),
+            )
+        }
+        is EditorMutation.AddCutoutStroke -> executeWithFailureEvidence(
+            operation = "AddCutoutStroke",
+            affectedIds = setOf(mutation.clipId),
+            kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+        ) {
+            active.apply(
+                org.json.JSONObject().put("op", "addCutoutStroke")
+                    .put("clipId", mutation.clipId)
+                    .put("stroke", org.json.JSONObject(mutation.strokeJson))
+                    .toString(),
+            )
+        }
         else -> null
     }
+}
+
+private fun clipStateFailureEffects(
+    affectedIds: Set<String>,
+    kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> =
+    listOf(
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+            kind = kind,
+            status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+            affectedIds = affectedIds,
+            details = mapOf(
+                "clipStateFailure" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                    "The native clip/track state operation failed without an explicit rollback receipt.",
+                ),
+            ),
+        ),
+    )
+
+private class LegacyClipStateMutationFailure(
+    operation: String,
+    affectedIds: Set<String>,
+    kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+    cause: Exception,
+) : Exception(
+    "$operation failed; target state is unknown: ${cause.message ?: cause::class.simpleName}",
+    cause,
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+    override val knownSideEffects = clipStateFailureEffects(affectedIds, kind)
+}
+
+private class LegacyClipStateMutationCancellation(
+    operation: String,
+    affectedIds: Set<String>,
+    kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+    cause: kotlinx.coroutines.CancellationException,
+) : kotlinx.coroutines.CancellationException(
+    "$operation was cancelled; target state is unknown",
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+    override val knownSideEffects = clipStateFailureEffects(affectedIds, kind)
+    init { initCause(cause) }
 }
