@@ -141,16 +141,28 @@ private fun CurveEditor(start: DoubleArray, onSet: (DoubleArray) -> Unit) {
                 val first = Offset(points[0].toFloat() * w, y(points[1], h))
                 val second = Offset(points[2].toFloat() * w, y(points[3], h))
                 val which = if ((down.position - first).getDistance() <= (down.position - second).getDistance()) 0 else 2
-                while (true) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    val next = points.copyOf()
-                    next[which] = (change.position.x / w).toDouble().coerceIn(0.0, 1.0)
-                    next[which + 1] = v(change.position.y, h)
-                    points = next
-                    change.consume()
+                val original = points.copyOf()
+                var completed = false
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            completed = true
+                            break
+                        }
+                        val next = points.copyOf()
+                        next[which] = (change.position.x / w).toDouble().coerceIn(0.0, 1.0)
+                        next[which + 1] = v(change.position.y, h)
+                        points = next
+                        change.consume()
+                    }
+                } finally {
+                    if (completed) {
+                        set(points)
+                    } else {
+                        points = original
+                    }
                 }
-                set(points)
             }
         },
     ) {

@@ -346,16 +346,17 @@ fun ColumnScope.GraphsSheet(
                 val at = unit(down.position)
                 // the point under the finger, or a new one on the curve's line there
                 var index = shape.indexOfFirst { kotlin.math.abs(it.x - at.x) * w < 28.dp.toPx() && kotlin.math.abs(it.y - at.y) * h < 28.dp.toPx() }
-                if (index < 0 && shape.size < MOST_POINTS && at.x > 0.02f && at.x < 0.98f) {
-                    shape.add(at)
-                    shape = shape.sortedBy { it.x }.toMutableList()
-                    index = shape.indexOf(at)
-                    live = shape.toList()
-                    write(shape, "adjust-curve")
-                }
-                var gone = false
-                var completed = index < 0
+                var completed = false
                 try {
+                    if (index < 0 && shape.size < MOST_POINTS && at.x > 0.02f && at.x < 0.98f) {
+                        shape.add(at)
+                        shape = shape.sortedBy { it.x }.toMutableList()
+                        index = shape.indexOf(at)
+                        live = shape.toList()
+                        write(shape, "adjust-curve")
+                    }
+                    var gone = false
+                    completed = index < 0
                     while (index >= 0) {
                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {

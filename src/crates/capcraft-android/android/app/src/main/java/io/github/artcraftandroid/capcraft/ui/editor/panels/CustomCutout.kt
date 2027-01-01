@@ -193,17 +193,25 @@ fun CutoutSurface(vm: EditorViewModel, modifier: Modifier) {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 down.consume()
                 val points = mutableListOf(down.position)
+                var completed = false
                 live = points.toList()
-                while (true) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    if (!change.pressed) break
-                    if ((change.position - points.last()).getDistance() > 3f) {
-                        points.add(change.position)
-                        live = points.toList()
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            completed = true
+                            break
+                        }
+                        if ((change.position - points.last()).getDistance() > 3f) {
+                            points.add(change.position)
+                            live = points.toList()
+                        }
+                        change.consume()
                     }
-                    change.consume()
+                } finally {
+                    live = emptyList()
                 }
-                live = emptyList()
+                if (!completed) return@awaitEachGesture
                 val b = latestBox ?: return@awaitEachGesture
                 val w = size.width.toFloat()
                 val h = size.height.toFloat()
