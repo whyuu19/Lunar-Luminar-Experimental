@@ -111,7 +111,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                     val h = size.height.toFloat()
                     // the corner buttons of a framed selection come first
                     val framedBox = boxes.firstOrNull { it.clipId == selected }
-                        ?.takeIf { vm.selectedRow != io.github.artcraftandroid.capcraft.core.RowKind.MAIN }
+                        ?.takeIf { vm.selectedRow != io.github.artcraftandroid.capcraft.ui.editor.RowKind.MAIN }
                     val button = framedBox?.let { cornerAt(corners(it, w, h), down.position, 22.dp.toPx()) } ?: -1
                     if (framedBox != null && button == 2) {
                         // turn and scale about the middle, by where the finger goes
