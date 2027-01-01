@@ -1434,6 +1434,9 @@ class LegacyEditorCoordinator(
                     "importedFilePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(importedPath),
                 )
             },
+            failureSideEffectDetails = {
+                mapOf("sourceUri" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(uri.toString()))
+            },
         ) {
             withContext(Threads.commands) {
                 Media.importUri(applicationContext, projectPath, uri).absolutePath
@@ -1449,6 +1452,9 @@ class LegacyEditorCoordinator(
                 mapOf(
                     "importedLookId" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(resourceId),
                 )
+            },
+            failureSideEffectDetails = {
+                mapOf("sourceUri" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(uri.toString()))
             },
         ) {
             withContext(Threads.commands) {
@@ -1477,6 +1483,9 @@ class LegacyEditorCoordinator(
                     "importedLookId" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(resourceId),
                 )
             },
+            failureSideEffectDetails = {
+                mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(sourcePath))
+            },
         ) {
             withContext(Threads.commands) { legacyImportLook(sourcePath) }
         }
@@ -1487,6 +1496,9 @@ class LegacyEditorCoordinator(
             origin = MutationOrigin.PROJECT_RESOURCE,
             targetIds = setOf(id),
             sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+            failureSideEffectDetails = {
+                mapOf("resourceId" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(id))
+            },
         ) {
             withContext(Threads.commands) { legacyRemoveLook(id) }
         }
@@ -2038,6 +2050,9 @@ class LegacyEditorCoordinator(
                     "fontFamily" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(family),
                     "sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(sourcePath),
                 )
+            },
+            failureSideEffectDetails = {
+                mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(sourcePath))
             },
         ) {
             val active = legacySession ?: error("No editor session is open.")
