@@ -393,6 +393,9 @@ internal class LegacyCompositionMutationExecutor {
                                 kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
                                 status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
                                 affectedIds = setOf(item.id),
+                                details = mapOf(
+                                    "sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(path),
+                                ),
                             )
                         }
                     }
@@ -467,6 +470,9 @@ internal class LegacyCompositionMutationExecutor {
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
                                 setOf(assetId),
                                 "AutoCut source asset imported",
+                                details = mapOf(
+                                    "sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(path),
+                                ),
                             )
                         }
                     }
