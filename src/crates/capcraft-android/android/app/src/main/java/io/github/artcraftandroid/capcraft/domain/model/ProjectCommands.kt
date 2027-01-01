@@ -130,6 +130,26 @@ object ProjectCommandProcessor {
                     require(command.tracks.map { it.order }.distinct().size == command.tracks.size) {
                         "Timeline track order values must be unique."
                     }
+                    require(command.tracks.map { it.id }.toSet() == project.tracks.map { it.id }.toSet()) {
+                        "Timeline reconciliation cannot add or remove tracks."
+                    }
+                    val proposedById = command.tracks.associateBy { it.id }
+                    project.tracks.forEach { existing ->
+                        val proposed = proposedById.getValue(existing.id)
+                        require(
+                            proposed.name == existing.name &&
+                                proposed.kind == existing.kind &&
+                                proposed.isMuted == existing.isMuted &&
+                                proposed.isHidden == existing.isHidden &&
+                                proposed.isLocked == existing.isLocked &&
+                                proposed.properties == existing.properties
+                        ) { "Timeline reconciliation cannot change track configuration." }
+                        if (existing.isLocked) {
+                            require(proposed.clips == existing.clips) {
+                                "Timeline reconciliation cannot edit a locked track."
+                            }
+                        }
+                    }
                     project.copy(tracks = command.tracks, properties = command.properties)
                 }
                 is ProjectCommand.ReplaceTrackClips -> {
