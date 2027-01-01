@@ -118,33 +118,61 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
         afterIds: Set<String>,
     ): Boolean {
         val seenSources = mutableSetOf<String>()
-        return result.lineage.all { lineage ->
-            if (lineage.sourceClipId !in beforeIds || lineage.resultClipIds.isEmpty()) return@all false
-            if (!seenSources.add(lineage.sourceClipId)) return@all false
-            if (!lineage.resultClipIds.all { it in afterIds }) return@all false
-            if (lineage.resultClipIds.any { it !in result.createdClipIds && it != lineage.sourceClipId }) return@all false
-            if (result.backendCreatedClipId == null ||
-                result.backendCreatedClipId !in lineage.resultClipIds ||
-                result.backendCreatedClipId !in result.createdClipIds
-            ) return@all false
-            when (lineage.kind) {
-                LegacyTimelineExecutionAdapter.LineageKind.SPLIT ->
-                    result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT &&
-                        result.mutation is EditorMutation.SplitClips &&
-                        lineage.sourceClipId in result.mutation.clipIds &&
-                        lineage.resultClipIds.size == 2 &&
-                        result.removedClipIds.isEmpty() &&
-                        result.backendCreatedClipId != null &&
-                        result.createdClipIds == setOf(result.backendCreatedClipId) &&
-                        lineage.resultClipIds == setOf(lineage.sourceClipId, result.backendCreatedClipId)
-                LegacyTimelineExecutionAdapter.LineageKind.DUPLICATE ->
-                    result.operation == LegacyTimelineExecutionAdapter.Operation.DUPLICATE &&
-                        result.mutation is EditorMutation.DuplicateClip &&
-                        lineage.sourceClipId == result.mutation.clipId &&
-                        result.createdClipIds.size == 1 &&
-                        lineage.resultClipIds == result.createdClipIds &&
-                        lineage.sourceClipId in afterIds
+        for (lineage in result.lineage) {
+            if (lineage.sourceClipId !in beforeIds || lineage.resultClipIds.isEmpty()) return false
+            if (!seenSources.add(lineage.sourceClipId)) return false
+            if (!lineage.resultClipIds.all { it in afterIds }) return false
+            if (lineage.resultClipIds.any {
+                    it !in result.createdClipIds && it != lineage.sourceClipId
+                }
+            ) return false
+        }
+
+        return when (val mutation = result.mutation) {
+            is EditorMutation.SplitClips -> {
+                if (result.operation != LegacyTimelineExecutionAdapter.Operation.SPLIT) return false
+                if (result.removedClipIds.isNotEmpty()) return false
+                if (result.lineage.any {
+                        it.kind != LegacyTimelineExecutionAdapter.LineageKind.SPLIT
+                    }
+                ) return false
+
+                val createdTails = mutableSetOf<String>()
+                for (lineage in result.lineage) {
+                    if (lineage.sourceClipId !in mutation.clipIds) return false
+                    if (lineage.resultClipIds.size != 2) return false
+                    if (lineage.sourceClipId !in lineage.resultClipIds) return false
+                    val tailIds = lineage.resultClipIds - lineage.sourceClipId
+                    if (tailIds.size != 1) return false
+                    val tailId = tailIds.single()
+                    if (tailId !in result.createdClipIds || !createdTails.add(tailId)) return false
+                }
+
+                // Every native-created clip must have exactly one source mapping. The timeline's
+                // legacy createdId remains the last-created selection hint, not the mapping source.
+                if (createdTails != result.createdClipIds) return false
+                if (createdTails.isEmpty()) {
+                    result.lineage.isEmpty() && result.backendCreatedClipId == null
+                } else {
+                    result.backendCreatedClipId != null &&
+                        result.backendCreatedClipId in createdTails
+                }
             }
+
+            is EditorMutation.DuplicateClip -> {
+                val lineage = result.lineage.singleOrNull() ?: return false
+                result.operation == LegacyTimelineExecutionAdapter.Operation.DUPLICATE &&
+                    lineage.kind == LegacyTimelineExecutionAdapter.LineageKind.DUPLICATE &&
+                    lineage.sourceClipId == mutation.clipId &&
+                    lineage.resultClipIds == result.createdClipIds &&
+                    result.createdClipIds.size == 1 &&
+                    result.removedClipIds.isEmpty() &&
+                    result.backendCreatedClipId != null &&
+                    result.createdClipIds == setOf(result.backendCreatedClipId) &&
+                    mutation.clipId in afterIds
+            }
+
+            else -> result.lineage.isEmpty()
         }
     }
 
