@@ -337,13 +337,8 @@ class LegacyEditorCoordinator(
         // adapter forwards the normalized command to the existing media/session backend.
         val normalizedMutation = canonicalTimelineBridge?.normalize(mutation) ?: mutation
         val updated = when (normalizedMutation) {
-            is EditorMutation.UpdateClipProperties -> applyLegacyPayload(
-                active,
-                JSONObject().put("op", "updateClip")
-                    .put("clipId", normalizedMutation.clipId)
-                    .put("patch", normalizedMutation.properties.toJsonObject()),
-                normalizedMutation.gestureId,
-            )
+            is EditorMutation.UpdateClipProperties ->
+                batchMutationExecutor.execute(active, normalizedMutation)
 
             is EditorMutation.UpdateClipPropertiesBatch ->
                 batchMutationExecutor.execute(active, normalizedMutation)
