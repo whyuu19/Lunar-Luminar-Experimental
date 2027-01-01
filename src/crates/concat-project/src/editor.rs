@@ -238,6 +238,15 @@ impl Editor {
         &self.project
     }
 
+    /// Clears the native undo/redo stacks after the application history owner has recorded
+    /// a complete project snapshot. The project and ID mint are left unchanged.
+    pub fn clear_history(&mut self) {
+        self.end_gesture();
+        self.undo.clear();
+        self.redo.clear();
+        self.recorded = 0;
+    }
+
     /// Replaces the live project from an application-owned full-state history snapshot.
     ///
     /// This deliberately resets native undo/redo: after the application takes history ownership,
