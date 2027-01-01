@@ -37,8 +37,6 @@ import io.github.artcraftandroid.capcraft.core.ClipView
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
-import org.json.JSONArray
-import org.json.JSONObject
 
 private const val CURVE_MIN = 0.1
 private const val CURVE_MAX = 10.0
@@ -71,8 +69,7 @@ fun SpeedCurveEditor(vm: EditorViewModel, clip: ClipView, start: List<Pair<Doubl
 
     fun send(next: List<Pair<Double, Double>>, gesture: String?) {
         points = next
-        val curve = JSONArray().apply { next.forEach { (at, s) -> put(JSONObject().put("at", at).put("speed", s)) } }
-        vm.command(JSONObject().put("op", "setClipSpeedCurve").put("clipId", clip.id).put("curve", curve), gesture)
+        vm.setClipSpeedCurve(clip.id, next, gestureId = gesture)
     }
 
     Column(Modifier.fillMaxWidth()) {
