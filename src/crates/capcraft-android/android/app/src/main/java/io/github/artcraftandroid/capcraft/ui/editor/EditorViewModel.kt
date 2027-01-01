@@ -32,6 +32,7 @@ import io.github.artcraftandroid.capcraft.application.editor.presentation.Previe
 import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
 import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1065,7 +1066,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         onFailed: ((Throwable) -> Unit)? = null,
     ) {
         if (!editorCoordinator.hasActiveSession) return
-        viewModelScope.launch {
+        // Start undispatched so this intent queues on the FIFO mutex in the same order
+        // as the originating pointer callback. A normal launch can let a later END/UPDATE
+        // acquire the mutex before an earlier BEGIN/UPDATE has even attempted to lock it.
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching {
                 dispatchEditorIntent(EditorIntent.ApplyMutation(mutation))
             }.onSuccess {
@@ -1227,7 +1231,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     private fun dispatchGestureBegin(gestureId: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching { dispatchEditorIntent(EditorIntent.BeginGesture(gestureId)) }
                 .onFailure(::fail)
         }
@@ -1238,7 +1242,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         closeNative: Boolean,
         cancelled: Boolean,
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             runCatching {
                 dispatchEditorIntent(
                     EditorIntent.EndGesture(
