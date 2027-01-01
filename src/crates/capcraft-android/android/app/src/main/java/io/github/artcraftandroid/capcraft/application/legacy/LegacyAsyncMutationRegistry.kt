@@ -17,6 +17,7 @@ internal class LegacyAsyncMutationRegistry {
     }
 
     private val active = LinkedHashMap<String, EditorMutationExecutionRequest>()
+    private val finishing = LinkedHashMap<String, EditorMutationExecutionRequest>()
     private val cancelled = LinkedHashMap<String, EditorMutationExecutionRequest>()
     private var closed = false
 
@@ -24,6 +25,7 @@ internal class LegacyAsyncMutationRegistry {
     @Synchronized
     fun reopen() {
         active.clear()
+        finishing.clear()
         cancelled.clear()
         closed = false
     }
@@ -39,14 +41,29 @@ internal class LegacyAsyncMutationRegistry {
 
     @Synchronized
     fun claimTerminal(transactionId: String): TerminalClaim {
-        if (active.remove(transactionId) != null) return TerminalClaim.Active
+        val activeRequest = active.remove(transactionId)
+        if (activeRequest != null) {
+            finishing[transactionId] = activeRequest
+            return TerminalClaim.Active
+        }
         val cancelledRequest = cancelled.remove(transactionId)
         return if (cancelledRequest != null) {
+            finishing[transactionId] = cancelledRequest
             TerminalClaim.Cancelled(cancelledRequest)
         } else {
             TerminalClaim.Missing
         }
     }
+
+    /** A terminal callback remains pending until its project snapshot and transaction are published. */
+    @Synchronized
+    fun finishTerminal(transactionId: String) {
+        finishing.remove(transactionId)
+    }
+
+    /** Undo/Redo must not race native work or a terminal callback that is still reconciling state. */
+    @Synchronized
+    fun hasPending(): Boolean = active.isNotEmpty() || finishing.isNotEmpty()
 
     /** Returns true only when this call claimed an active request. */
     @Synchronized
