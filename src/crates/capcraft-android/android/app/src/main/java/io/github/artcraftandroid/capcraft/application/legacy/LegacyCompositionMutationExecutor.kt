@@ -209,6 +209,12 @@ internal class LegacyCompositionMutationExecutor {
                                 setOf(mutation.clipId),
                                 "replacement media state is unknown after cancellation",
                             ),
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                                setOf(mutation.clipId),
+                                "replacement source may have been imported before cancellation",
+                                details = mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.sourcePath)),
+                            ),
                         ),
                         cancelled,
                     )
@@ -220,6 +226,12 @@ internal class LegacyCompositionMutationExecutor {
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
                                 setOf(mutation.clipId),
                                 "replacement media state is unknown after failure",
+                            ),
+                            uncertainCompoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                                setOf(mutation.clipId),
+                                "replacement source may have been imported before failure",
+                                details = mapOf("sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.sourcePath)),
                             ),
                         ),
                         failure,
