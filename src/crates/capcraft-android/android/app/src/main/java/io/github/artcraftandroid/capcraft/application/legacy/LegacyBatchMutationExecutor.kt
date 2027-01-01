@@ -18,6 +18,19 @@ import org.json.JSONObject
 internal class LegacyBatchMutationExecutor {
     suspend fun execute(
         active: MobileSession,
+        mutation: EditorMutation.UpdateClipProperties,
+    ): TimelineView = withContext(Threads.commands) {
+        active.apply(
+            JSONObject().put("op", "updateClip")
+                .put("clipId", mutation.clipId)
+                .put("patch", mutation.properties.toLegacyJsonObject())
+                .toString(),
+            mutation.gestureId,
+        )
+    }
+
+    suspend fun execute(
+        active: MobileSession,
         mutation: EditorMutation.UpdateClipPropertiesBatch,
     ): TimelineView = withContext(Threads.commands) {
         require(mutation.updates.isNotEmpty()) { "At least one clip update is required." }
@@ -26,30 +39,16 @@ internal class LegacyBatchMutationExecutor {
             batch.put(
                 JSONObject().put("op", "updateClip")
                     .put("clipId", update.clipId)
-                    .put("patch", JSONObject().also { patch ->
-                        update.properties.fields.forEach { (key, value) ->
-                            patch.put(key, when (value) {
-                                is io.github.artcraftandroid.capcraft.application.editor.EditorValue.ObjectValue ->
-                                    JSONObject().also { nested ->
-                                        value.fields.forEach { (nestedKey, nestedValue) ->
-                                            nested.put(nestedKey, nestedValue.toLegacyJsonValue())
-                                        }
-                                    }
-                                is io.github.artcraftandroid.capcraft.application.editor.EditorValue.ArrayValue ->
-                                    JSONArray().also { array ->
-                                        value.items.forEach { array.put(it.toLegacyJsonValue()) }
-                                    }
-                                is io.github.artcraftandroid.capcraft.application.editor.EditorValue.StringValue -> value.value
-                                is io.github.artcraftandroid.capcraft.application.editor.EditorValue.NumberValue -> value.value
-                                is io.github.artcraftandroid.capcraft.application.editor.EditorValue.BooleanValue -> value.value
-                                io.github.artcraftandroid.capcraft.application.editor.EditorValue.NullValue -> JSONObject.NULL
-                            })
-                        }
-                    }),
+                    .put("patch", update.properties.toLegacyJsonObject()),
             )
         }
         active.applyBatch(batch.toString())
     }
+
+    private fun io.github.artcraftandroid.capcraft.application.editor.EditorValue.ObjectValue.toLegacyJsonObject(): JSONObject =
+        JSONObject().also { result ->
+            fields.forEach { (key, value) -> result.put(key, value.toLegacyJsonValue()) }
+        }
 
     private fun io.github.artcraftandroid.capcraft.application.editor.EditorValue.toLegacyJsonValue(): Any =
         when (this) {
