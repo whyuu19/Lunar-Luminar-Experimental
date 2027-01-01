@@ -53,116 +53,114 @@ internal class LegacyAsyncMutationLifecycle(
         val claim = registry.claimTerminal(request.transactionId)
         if (claim is LegacyAsyncMutationRegistry.TerminalClaim.Missing) return
 
+        val wasActive = claim is LegacyAsyncMutationRegistry.TerminalClaim.Active
+        val cancelled = (claim as? LegacyAsyncMutationRegistry.TerminalClaim.Cancelled)?.request
         try {
-            val wasActive = claim is LegacyAsyncMutationRegistry.TerminalClaim.Active
-            val cancelled = (claim as? LegacyAsyncMutationRegistry.TerminalClaim.Cancelled)?.request
-
             if (currentProjectId != request.projectId || !hasActiveSession) {
-            if (wasActive) {
-                boundary.fail(
-                    request = request,
-                    reason = "The editor session changed before the asynchronous result could be accepted.",
-                    onTransaction = onTransaction,
+                if (wasActive) {
+                    boundary.fail(
+                        request = request,
+                        reason = "The editor session changed before the asynchronous result could be accepted.",
+                        onTransaction = onTransaction,
+                    )
+                }
+                return
+            }
+
+            // A late callback may still reflect committed native work. Capture the current canonical
+            // baseline before publishing the live native state so overlapping async completions are
+            // attributed to the latest accepted history revision, not a stale request-start snapshot.
+            val canonicalBeforePublish = currentProjectSnapshot()
+            val beforeProject = request.beforeProjectSnapshot?.takeIf { requested ->
+                canonicalBeforePublish?.revision == requested.revision
+            } ?: canonicalBeforePublish
+            val reconciledRevisionsBefore = if (
+                beforeProject != null &&
+                request.beforeProjectSnapshot?.revision != beforeProject.revision
+            ) {
+                request.revisionsBefore.copy(
+                    nativeBefore = null,
+                    canonicalBefore = beforeProject.revision,
+                )
+            } else {
+                request.revisionsBefore
+            }
+
+            val finalTimeline = currentTimeline() ?: result
+            finalTimeline?.let(publishResult)
+            val after = currentTimeline()?.toPresentation()
+            val afterProject = currentProjectSnapshot()
+            val fullProjectEvidence = if (beforeProject != null && afterProject != null) {
+                MutationStateEvidence.CompleteProject(beforeProject, afterProject)
+            } else {
+                after?.let {
+                    MutationStateEvidence.TimelineProjection(
+                        beforeRevision = reconciledRevisionsBefore.nativeBefore,
+                        afterRevision = it.revision,
+                        description = "The asynchronous callback supplied a timeline projection; a complete canonical project snapshot was unavailable.",
+                    )
+                } ?: MutationStateEvidence.Unavailable(
+                    "The asynchronous callback reported completion without a timeline snapshot.",
                 )
             }
-            return
-        }
-
-        // A late callback may still reflect committed native work. Capture the current canonical
-        // baseline before publishing the live native state so overlapping async completions are
-        // attributed to the latest accepted history revision, not a stale request-start snapshot.
-        val canonicalBeforePublish = currentProjectSnapshot()
-        val beforeProject = request.beforeProjectSnapshot?.takeIf { requested ->
-            canonicalBeforePublish?.revision == requested.revision
-        } ?: canonicalBeforePublish
-        val reconciledRevisionsBefore = if (
-            beforeProject != null &&
-            request.beforeProjectSnapshot?.revision != beforeProject.revision
-        ) {
-            request.revisionsBefore.copy(
-                nativeBefore = null,
-                canonicalBefore = beforeProject.revision,
-            )
-        } else {
-            request.revisionsBefore
-        }
-        val finalTimeline = currentTimeline() ?: result
-        finalTimeline?.let(publishResult)
-        val after = currentTimeline()?.toPresentation()
-        val afterProject = currentProjectSnapshot()
-        val fullProjectEvidence = if (beforeProject != null && afterProject != null) {
-            MutationStateEvidence.CompleteProject(beforeProject, afterProject)
-        } else {
-            after?.let {
-                MutationStateEvidence.TimelineProjection(
-                    beforeRevision = request.revisionsBefore.nativeBefore,
-                    afterRevision = it.revision,
-                    description = "The asynchronous callback supplied a timeline projection; a complete canonical project snapshot was unavailable.",
+            val identities = if (beforeProject != null && afterProject != null) {
+                beforeProject.toMutationIdentityDelta(afterProject)
+            } else {
+                MutationIdentityDelta(
+                    evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
                 )
-            } ?: MutationStateEvidence.Unavailable(
-                "The asynchronous callback reported completion without a timeline snapshot.",
-            )
-        }
-        val identities = if (beforeProject != null && afterProject != null) {
-            beforeProject.toMutationIdentityDelta(afterProject)
-        } else {
-            MutationIdentityDelta(
-                evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
-            )
-        }
-        val sideEffects = if (beforeProject != null && afterProject != null) {
-            listOf(
-                MutationSideEffect(
-                    kind = MutationSideEffectKind.OTHER,
-                    status = if (beforeProject == afterProject) {
-                        MutationSideEffectStatus.SKIPPED
-                    } else {
-                        MutationSideEffectStatus.APPLIED
-                    },
-                    affectedIds = (
-                        identities.createdClips.map { it.value } +
-                            identities.removedClips.map { it.value } +
-                            identities.modifiedClips.map { it.value } +
-                            identities.createdTracks.map { it.value } +
-                            identities.removedTracks.map { it.value } +
-                            identities.modifiedTracks.map { it.value } +
-                            identities.createdAssets.map { it.value } +
-                            identities.removedAssets.map { it.value } +
-                            identities.modifiedAssets.map { it.value }
-                    ).toSet(),
-                    details = mapOf(
-                        "callback" to ProjectValue.StringValue(
-                            if (beforeProject == afterProject) {
-                                "The callback completed and the full project snapshot was unchanged."
-                            } else {
-                                "The callback completed and its full native project state was captured."
-                            },
+            }
+            val sideEffects = if (beforeProject != null && afterProject != null) {
+                val changed = beforeProject != afterProject
+                listOf(
+                    MutationSideEffect(
+                        kind = MutationSideEffectKind.OTHER,
+                        status = if (changed) MutationSideEffectStatus.APPLIED else MutationSideEffectStatus.SKIPPED,
+                        affectedIds = (
+                            identities.createdClips.map { it.value } +
+                                identities.removedClips.map { it.value } +
+                                identities.modifiedClips.map { it.value } +
+                                identities.createdTracks.map { it.value } +
+                                identities.removedTracks.map { it.value } +
+                                identities.modifiedTracks.map { it.value } +
+                                identities.createdAssets.map { it.value } +
+                                identities.removedAssets.map { it.value } +
+                                identities.modifiedAssets.map { it.value }
+                            ).toSet(),
+                        details = mapOf(
+                            "callback" to ProjectValue.StringValue(
+                                if (changed) {
+                                    "The callback completed and its full native project state was captured."
+                                } else {
+                                    "The callback completed and the full project snapshot was unchanged."
+                                },
+                            ),
                         ),
                     ),
-                ),
-            )
-        } else {
-            listOf(
-                MutationSideEffect(
-                    kind = MutationSideEffectKind.OTHER,
-                    status = MutationSideEffectStatus.UNKNOWN,
-                    details = mapOf(
-                        "callback" to ProjectValue.StringValue(
-                            "The callback completed, but the complete native project state was unavailable.",
+                )
+            } else {
+                listOf(
+                    MutationSideEffect(
+                        kind = MutationSideEffectKind.OTHER,
+                        status = MutationSideEffectStatus.UNKNOWN,
+                        details = mapOf(
+                            "callback" to ProjectValue.StringValue(
+                                "The callback completed, but the complete native project state was unavailable.",
+                            ),
                         ),
                     ),
-                ),
+                )
+            }
+            val completion = EditorMutationExecutionCompletion(
+                value = Unit,
+                nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
+                canonicalRevisionAfter = currentCanonicalRevision(),
+                evidence = fullProjectEvidence,
+                revisionsBefore = reconciledRevisionsBefore,
+                identities = identities,
+                sideEffects = sideEffects,
             )
-        }
-        val completion = EditorMutationExecutionCompletion(
-            value = Unit,
-            nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
-            canonicalRevisionAfter = currentCanonicalRevision(),
-            evidence = fullProjectEvidence,
-            revisionsBefore = reconciledRevisionsBefore,
-            identities = identities,
-            sideEffects = sideEffects,
-        )
+
             if (wasActive) {
                 boundary.complete(request, completion, onTransaction)
             } else {
@@ -173,6 +171,14 @@ internal class LegacyAsyncMutationLifecycle(
                     onTransaction = onTransaction,
                 )
             }
+        } catch (failure: Throwable) {
+            // Do not leave a terminal callback stuck as InProgress if snapshot reconciliation or
+            // canonical history publication itself fails.
+            boundary.fail(
+                request = cancelled ?: request,
+                reason = "Asynchronous terminal reconciliation failed: ${failure.message ?: failure::class.simpleName}",
+                onTransaction = onTransaction,
+            )
         } finally {
             registry.finishTerminal(request.transactionId)
         }
