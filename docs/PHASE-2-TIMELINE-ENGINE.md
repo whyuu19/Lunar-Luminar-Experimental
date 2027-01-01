@@ -166,3 +166,10 @@ Native MobileSession remains the only user-facing Undo/Redo authority. Its compo
 The first migration work item—cataloguing the application mutation surface—is complete at source-inspection level. [PHASE-2-MUTATION-CATALOG.md](PHASE-2-MUTATION-CATALOG.md) records every typed `EditorMutation` branch and the additional project-affecting `EditorCoordinator` APIs outside the sealed dispatcher. It identifies the five operations currently routed through result-bearing receipts and distinguishes direct native calls, JSON payloads, batches, multi-call composite flows, async processing callbacks, and non-timeline project/resource changes. It also captures unresolved UI gesture-to-`EndGesture` mapping, transaction correlation for asynchronous work, resource/asset ownership, and native side-effect/rollback guarantees.
 
 This completes the inventory step only. No transaction boundary implementation or Undo/Redo migration is authorized by this catalogue. UI remains unchanged. No build, test, Gradle, APK, benchmark, device check, or CI was run; executable verification remains reserved for Phase 11.
+
+
+## 9. Application transaction envelope contract
+
+The application layer now has a definition-only `EditorMutationTransaction` contract in `application/editor/EditorMutationTransaction.kt`. It carries transaction/intent identity, origin, history gesture boundary, native and canonical revision ranges, explicit evidence coverage (complete project, timeline projection, unavailable), clip/track/asset identity deltas, backend-declared clip lineage, side-effect outcomes, and applied/rejected/partial/cancelled/rolled-back disposition.
+
+The contract intentionally avoids MobileSession, TimelineView, Android framework and native-handle types. It does not yet wrap any execution path. The five-operation native receipt remains transitional and narrower. Next work must introduce a single application execution boundary and adapt one safe mutation family at a time, without changing history ownership until full coverage and gesture parity exist. Source-marker audit: 8/8 targeted checks passed. This is not compilation; all executable verification remains Phase 11.
