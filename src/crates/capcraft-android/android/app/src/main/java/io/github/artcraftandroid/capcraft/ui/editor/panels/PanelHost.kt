@@ -614,8 +614,8 @@ private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
                     speed = (s * 10).roundToInt() / 10f
                     vm.setClipSpeed(clip.id, speed.toDouble())
                 },
-                onDone = { vm.endGesture() },
-                onCancel = { vm.endGesture(cancelled = true) },
+                onDone = { vm.endGesture("speed") },
+                onCancel = { vm.endGesture("speed", cancelled = true) },
                 label = "%.1fx".format(speed),
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
@@ -770,7 +770,7 @@ private fun BlendPanel(vm: EditorViewModel) {
         ValueSlider(v, 0f..100f, { "${it.roundToInt()}" }, {
             v = it
             vm.patch(clip.id, JSONObject().put("opacity", it / 100.0), gesture = "blend-opacity")
-        }, { vm.endGesture() }, onStart = { vm.beginGesture("blend-opacity") }, onCancel = { vm.endGesture(cancelled = true) })
+        }, { vm.endGesture("blend-opacity") }, onStart = { vm.beginGesture("blend-opacity") }, onCancel = { vm.endGesture("blend-opacity", cancelled = true) })
     }
 }
 
@@ -820,10 +820,10 @@ private fun VolumePanel(vm: EditorViewModel) {
                     at = if (abs(it - 500f) < 15f) 500f else it
                     vm.patch(clip.id, JSONObject().put("volume", sliderToVolume(at) / 100.0), gesture = "volume")
                 },
-                onDone = { vm.endGesture() },
+                onDone = { vm.endGesture("volume") },
                 modifier = Modifier.weight(1f),
                 onStart = { vm.beginGesture("volume") },
-                onCancel = { vm.endGesture(cancelled = true) },
+                onCancel = { vm.endGesture("volume", cancelled = true) },
             )
             Spacer(Modifier.width(12.dp))
             Text("1000", style = Type.Body.copy(color = Palette.TextSecondary), modifier = Modifier.padding(bottom = 6.dp))
@@ -926,9 +926,9 @@ private fun OpacityPanel(vm: EditorViewModel) {
                 v = it
                 vm.patch(clip.id, JSONObject().put("opacity", v / 100.0), gesture = "opacity")
             },
-            onDone = { vm.endGesture() },
+            onDone = { vm.endGesture("opacity") },
             onStart = { vm.beginGesture("opacity") },
-            onCancel = { vm.endGesture(cancelled = true) },
+            onCancel = { vm.endGesture("opacity", cancelled = true) },
         )
     }
 }
@@ -947,11 +947,11 @@ private fun FadePanel(vm: EditorViewModel) {
         ValueSlider(fadeIn, 0f..max, { "%.1fs".format(it) }, {
             fadeIn = it
             vm.patch(clip.id, JSONObject().put("fadeIn", it.toDouble()), gesture = "fadein")
-        }, { vm.endGesture() }, inset, title = "Fade in", onStart = { vm.beginGesture("fadein") }, onCancel = { vm.endGesture(cancelled = true) })
+        }, { vm.endGesture("fadein") }, inset, title = "Fade in", onStart = { vm.beginGesture("fadein") }, onCancel = { vm.endGesture("fadein", cancelled = true) })
         ValueSlider(fadeOut, 0f..max, { "%.1fs".format(it) }, {
             fadeOut = it
             vm.patch(clip.id, JSONObject().put("fadeOut", it.toDouble()), gesture = "fadeout")
-        }, { vm.endGesture() }, inset, title = "Fade out", onStart = { vm.beginGesture("fadeout") }, onCancel = { vm.endGesture(cancelled = true) })
+        }, { vm.endGesture("fadeout") }, inset, title = "Fade out", onStart = { vm.beginGesture("fadeout") }, onCancel = { vm.endGesture("fadeout", cancelled = true) })
     }
 }
 
