@@ -598,16 +598,34 @@ internal class LegacyCompositionMutationExecutor {
             is EditorMutation.FreezeClip -> withContext(Threads.commands) {
                 val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
-                    active.freeze(mutation.clipId, mutation.positionUs).also {
-                        recordSideEffects(
-                            listOf(
+                    active.freeze(mutation.clipId, mutation.positionUs).also { view ->
+                        val createdClipIds = view.rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                        val effects = buildList {
+                            add(
+                                compoundEffect(
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                    setOf(mutation.clipId),
+                                    "freeze-frame split applied to the source clip",
+                                ),
+                            )
+                            if (createdClipIds.isNotEmpty()) {
+                                add(
+                                    compoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                        createdClipIds,
+                                        "new freeze-frame timeline clip identities observed",
+                                    ),
+                                )
+                            }
+                            add(
                                 uncertainCompoundEffect(
                                     io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
                                     setOf(mutation.clipId),
-                                    "freeze completed but generated still identity is not exposed",
+                                    "freeze completed but the generated still-media asset identity is not exposed",
                                 ),
-                            ),
-                        )
+                            )
+                        }
+                        recordSideEffects(effects)
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     val partialClipIds = runCatching {
