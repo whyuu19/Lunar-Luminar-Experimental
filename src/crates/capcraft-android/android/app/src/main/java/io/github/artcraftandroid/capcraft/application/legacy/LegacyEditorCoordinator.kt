@@ -599,37 +599,21 @@ class LegacyEditorCoordinator(
         }
     }
 
-    private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) {
-        if (!asyncMutationRegistry.claimFailure(request.transactionId)) return
-        mutationExecutionBoundary.fail(
-            request = request,
-            reason = message,
-            onTransaction = { lastMutationTransaction = it },
-        )
-    }
+    private val asyncMutationLifecycle = LegacyAsyncMutationLifecycle(
+        registry = asyncMutationRegistry,
+        boundary = mutationExecutionBoundary,
+        onTransaction = { lastMutationTransaction = it },
+    )
 
-    private fun cancelAsyncMutation(
-        request: EditorMutationExecutionRequest,
-        reason: String?,
-    ) {
-        if (!asyncMutationRegistry.cancel(request)) return
-        mutationExecutionBoundary.cancel(
-            request = request,
-            reason = reason,
-            onTransaction = { lastMutationTransaction = it },
-        )
-    }
+    private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) =
+        asyncMutationLifecycle.fail(request, message)
+
+    private fun cancelAsyncMutation(request: EditorMutationExecutionRequest, reason: String?) =
+        asyncMutationLifecycle.cancel(request, reason)
 
     /** A successful native cancel call closes matching pending transactions as cancelled. */
-    private fun cancelAsyncMutations(vararg operationIds: String) {
-        asyncMutationRegistry.cancelMatching(operationIds.toSet()).forEach { request ->
-            mutationExecutionBoundary.cancel(
-                request = request,
-                reason = "The corresponding native cancellation operation completed.",
-                onTransaction = { lastMutationTransaction = it },
-            )
-        }
-    }
+    private fun cancelAsyncMutations(vararg operationIds: String) =
+        asyncMutationLifecycle.cancelMatching(operationIds.toSet())
 
     private val asyncMutationListeners = LegacyAsyncMutationListeners(
         complete = ::completeAsyncMutation,
