@@ -215,7 +215,7 @@ fun PanelFrame(
  * the speed riding above it while it moves. [position] is 0..1 along the track.
  */
 @Composable
-private fun SpeedRuler(position: Float, onChange: (Float) -> Unit, onDone: () -> Unit, label: String, modifier: Modifier = Modifier) {
+private fun SpeedRuler(position: Float, onStart: () -> Unit, onChange: (Float) -> Unit, onDone: () -> Unit, label: String, modifier: Modifier = Modifier) {
     var held by remember { mutableStateOf(false) }
     val marks = remember { listOf(0.1f, 1f, 2f, 5f, 10f, 16f).map(::speedToPos) }
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().height(44.dp)) {
@@ -238,6 +238,7 @@ private fun SpeedRuler(position: Float, onChange: (Float) -> Unit, onDone: () ->
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         held = true
+                        onStart()
                         onChange(at(down.position.x))
                         while (true) {
                             val e = awaitPointerEvent()
@@ -560,6 +561,7 @@ private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
             }
             SpeedRuler(
                 position = speedToPos(speed),
+                onStart = { vm.beginGesture("speed") },
                 onChange = {
                     var s = posToSpeed(it)
                     // stick to 1x and the round marks
