@@ -7,6 +7,8 @@ import io.github.artcraftandroid.capcraft.domain.model.ClipId
 import io.github.artcraftandroid.capcraft.domain.model.ProjectFormat
 import io.github.artcraftandroid.capcraft.domain.model.ProjectCommand
 import io.github.artcraftandroid.capcraft.domain.model.ProjectCommandOutcome
+import io.github.artcraftandroid.capcraft.domain.model.ProjectCommandMetadata
+import io.github.artcraftandroid.capcraft.domain.model.ProjectHistoryOutcome
 import io.github.artcraftandroid.capcraft.domain.model.ProjectId
 import io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot
 import io.github.artcraftandroid.capcraft.domain.model.ProjectValue
@@ -35,12 +37,21 @@ import io.github.artcraftandroid.capcraft.domain.timeline.TimelineTrimEdge
  * adapter persists them. The legacy session still performs media/native work and remains the
  * compatibility persistence/history owner until its backend is replaced by the canonical store.
  */
-internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
+internal class LegacyTimelineCommandBridge(
+    presentation: TimelinePresentation,
+    nativeProjectJson: String,
+) {
     private var timebase = TimelineTimebase(
         RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
     )
     private var sourcePresentation = presentation
-    private val workspace = ProjectWorkspace(presentation.toProjectSnapshot(timebase))
+    private val workspace = ProjectWorkspace(
+        presentation.toProjectSnapshot(timebase).withNativeProjectJson(nativeProjectJson),
+    )
+
+    private companion object {
+        const val NATIVE_PROJECT_JSON_PROPERTY = "legacy.nativeProjectJson"
+    }
 
     /** Stable project identity and mirror revision for application transaction metadata. */
     internal val projectId: ProjectId
@@ -49,14 +60,25 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
     internal val canonicalRevision: Long
         get() = workspace.snapshot.revision
 
+    internal val canUndo: Boolean
+        get() = workspace.canUndo
+
+    internal val canRedo: Boolean
+        get() = workspace.canRedo
+
+    /** Full native document state is retained inside the canonical snapshot for lossless restore. */
+    fun currentNativeProjectJson(): String? =
+        (workspace.snapshot.properties[NATIVE_PROJECT_JSON_PROPERTY] as? ProjectValue.StringValue)?.value
+
     /**
      * Reconciles the long-lived canonical workspace with a refreshed legacy read model.
      * Revisions are kept monotonic even when the legacy session has an independent counter.
      */
-    fun synchronize(presentation: TimelinePresentation) {
+    fun synchronize(presentation: TimelinePresentation, nativeProjectJson: String) {
         // A normal typed mutation already reconciled its own receipt. Replacing an identical
-        // projection would only advance a synthetic revision and clear canonical shadow history.
-        if (presentation == sourcePresentation) return
+        // projection and identical full native state would only advance a synthetic revision.
+        val currentNativeJson = currentNativeProjectJson()
+        if (presentation == sourcePresentation && nativeProjectJson == currentNativeJson) return
         val nextTimebase = TimelineTimebase(
             RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
         )
@@ -64,7 +86,9 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             presentation.revision.coerceAtLeast(0L),
             Math.addExact(workspace.snapshot.revision, 1L),
         )
-        val nextSnapshot = presentation.toProjectSnapshot(nextTimebase).copy(
+        val nextSnapshot = presentation.toProjectSnapshot(nextTimebase)
+            .withNativeProjectJson(nativeProjectJson)
+            .copy(
             id = workspace.snapshot.id,
             revision = nextRevision,
             createdAtEpochMillis = workspace.snapshot.createdAtEpochMillis,
@@ -73,6 +97,70 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
         workspace.replaceSnapshot(nextSnapshot)
         timebase = nextTimebase
         sourcePresentation = presentation
+    }
+
+    /**
+     * Records one complete native post-mutation state as a canonical project-history command.
+     * The typed snapshot is useful to domain queries; the opaque native payload preserves all
+     * media, fonts, tracks, clip effects, backgrounds and other fields not projected into the UI.
+     */
+    fun recordNativeMutation(
+        presentation: TimelinePresentation,
+        nativeProjectJson: String,
+        historyGroupId: String?,
+    ): ProjectSnapshot? {
+        val nextTimebase = TimelineTimebase(
+            RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
+        )
+        val current = workspace.snapshot
+        val candidate = presentation.toProjectSnapshot(nextTimebase)
+            .withNativeProjectJson(nativeProjectJson)
+            .copy(
+                id = current.id,
+                revision = current.revision,
+                createdAtEpochMillis = current.createdAtEpochMillis,
+                updatedAtEpochMillis = maxOf(current.updatedAtEpochMillis, 0L),
+            )
+        if (candidate == current) {
+            sourcePresentation = presentation
+            timebase = nextTimebase
+            return current
+        }
+        val outcome = workspace.dispatch(
+            ProjectCommand.ReplaceProjectSnapshot(
+                snapshot = candidate,
+                metadata = ProjectCommandMetadata(
+                    expectedRevision = current.revision,
+                    historyGroupId = historyGroupId,
+                ),
+            ),
+        )
+        val applied = (outcome as? ProjectCommandOutcome.Applied)?.snapshot ?: return null
+        sourcePresentation = presentation
+        timebase = nextTimebase
+        return applied
+    }
+
+    /** Restores a canonical snapshot and returns its complete native payload. */
+    fun undoNativeProjectJson(): String? {
+        val outcome = workspace.undo()
+        val restored = (outcome as? ProjectHistoryOutcome.Restored)?.snapshot ?: return null
+        return (restored.properties[NATIVE_PROJECT_JSON_PROPERTY] as? ProjectValue.StringValue)?.value
+    }
+
+    /** Restores the next canonical history snapshot and returns its complete native payload. */
+    fun redoNativeProjectJson(): String? {
+        val outcome = workspace.redo()
+        val restored = (outcome as? ProjectHistoryOutcome.Restored)?.snapshot ?: return null
+        return (restored.properties[NATIVE_PROJECT_JSON_PROPERTY] as? ProjectValue.StringValue)?.value
+    }
+
+    /** Aligns the UI read projection after native restoration without touching canonical history. */
+    fun acceptRestoredPresentation(presentation: TimelinePresentation) {
+        sourcePresentation = presentation
+        timebase = TimelineTimebase(
+            RationalFrameRate.of(presentation.fpsNumerator, presentation.fpsDenominator),
+        )
     }
 
     /**
@@ -480,6 +568,13 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
 
     private fun presentationClip(id: String) =
         sourcePresentation.rows.asSequence().flatMap { it.clips.asSequence() }.firstOrNull { it.id == id }
+
+    private fun ProjectSnapshot.withNativeProjectJson(value: String): ProjectSnapshot =
+        copy(
+            properties = properties + (
+                NATIVE_PROJECT_JSON_PROPERTY to ProjectValue.StringValue(value)
+            ),
+        )
 
     private fun TimelinePresentation.toProjectSnapshot(timebase: TimelineTimebase): ProjectSnapshot {
         val orderedRows = rows.withIndex().sortedWith(
