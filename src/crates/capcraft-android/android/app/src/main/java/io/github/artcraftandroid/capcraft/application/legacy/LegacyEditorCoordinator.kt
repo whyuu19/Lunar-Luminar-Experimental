@@ -122,6 +122,9 @@ class LegacyEditorCoordinator(
     /** Correlates asynchronous native callbacks with their still-open application transactions. */
     private val activeAsyncMutationRequests =
         ConcurrentHashMap<String, EditorMutationExecutionRequest>()
+    /** Keeps cancelled IDs long enough to classify a late native completion conservatively. */
+    private val cancelledAsyncMutationRequests =
+        ConcurrentHashMap<String, EditorMutationExecutionRequest>()
 
     /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
     fun createPreviewCoordinator(context: Context): PreviewCoordinator =
@@ -712,12 +715,10 @@ class LegacyEditorCoordinator(
     }
 
     private fun completeAsyncMutation(request: EditorMutationExecutionRequest, result: TimelineView?) {
-        if (activeAsyncMutationRequests.remove(request.transactionId) == null) return
+        // Publish even a late result after cancellation so the visible timeline cannot remain stale.
         result?.let(::publishLegacyTimeline)
         val after = legacyTimeline?.toPresentation()
-        mutationExecutionBoundary.complete(
-            request = request,
-            completion = EditorMutationExecutionCompletion(
+        val completion = EditorMutationExecutionCompletion(
                 value = Unit,
                 nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
                 canonicalRevisionAfter = canonicalTimelineBridge?.canonicalRevision?.coerceAtLeast(0L),
@@ -744,13 +745,32 @@ class LegacyEditorCoordinator(
                         ),
                     ),
                 ),
-            ),
-            onTransaction = { lastMutationTransaction = it },
-        )
+            )
+        if (activeAsyncMutationRequests.remove(request.transactionId) != null) {
+            mutationExecutionBoundary.complete(
+                request = request,
+                completion = completion,
+                onTransaction = { lastMutationTransaction = it },
+            )
+        } else {
+            val cancelled = cancelledAsyncMutationRequests.remove(request.transactionId)
+            if (cancelled != null) {
+                mutationExecutionBoundary.completePartially(
+                    request = cancelled,
+                    completion = completion,
+                    reason = "A terminal callback arrived after cancellation; the backend may have committed part or all of the operation.",
+                    onTransaction = { lastMutationTransaction = it },
+                )
+            }
+        }
     }
 
     private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) {
-        if (activeAsyncMutationRequests.remove(request.transactionId) == null) return
+        if (activeAsyncMutationRequests.remove(request.transactionId) == null) {
+            // Preserve the prior Cancelled outcome if the cancellation already closed this request.
+            cancelledAsyncMutationRequests.remove(request.transactionId)
+            return
+        }
         mutationExecutionBoundary.fail(
             request = request,
             reason = message,
@@ -763,6 +783,10 @@ class LegacyEditorCoordinator(
         reason: String?,
     ) {
         if (activeAsyncMutationRequests.remove(request.transactionId) == null) return
+        cancelledAsyncMutationRequests[request.transactionId] = request
+        if (cancelledAsyncMutationRequests.size > 64) {
+            cancelledAsyncMutationRequests.keys.take(16).forEach(cancelledAsyncMutationRequests::remove)
+        }
         mutationExecutionBoundary.cancel(
             request = request,
             reason = reason,
@@ -776,6 +800,10 @@ class LegacyEditorCoordinator(
         activeAsyncMutationRequests.entries.toList().forEach { entry ->
             if (entry.value.intent.operationId !in accepted) return@forEach
             if (activeAsyncMutationRequests.remove(entry.key, entry.value)) {
+                cancelledAsyncMutationRequests[entry.key] = entry.value
+                if (cancelledAsyncMutationRequests.size > 64) {
+                    cancelledAsyncMutationRequests.keys.take(16).forEach(cancelledAsyncMutationRequests::remove)
+                }
                 mutationExecutionBoundary.cancel(
                     request = entry.value,
                     reason = "The corresponding native cancellation operation completed.",
@@ -1588,6 +1616,8 @@ class LegacyEditorCoordinator(
         legacySession = null
         legacyTimeline = null
         canonicalTimelineBridge = null
+        activeAsyncMutationRequests.clear()
+        cancelledAsyncMutationRequests.clear()
         mutableState.value = EditorWorkspaceState()
     }
 
