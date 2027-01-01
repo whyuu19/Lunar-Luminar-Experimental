@@ -622,10 +622,16 @@ internal class LegacyCompositionMutationExecutor {
                 }
             }
             is EditorMutation.FreezeClip -> withContext(Threads.commands) {
-                val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
+                val beforeClips = active.view().rows.flatMap { it.clips }
+                val beforeClipIds = beforeClips.map { it.id }.toSet()
+                val beforeMediaIds = beforeClips.map { it.mediaId }.filter(String::isNotBlank).toSet()
                 try {
                     active.freeze(mutation.clipId, mutation.positionUs).also { view ->
-                        val createdClipIds = view.rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                        val createdClips = view.rows.flatMap { it.clips }.filter { it.id !in beforeClipIds }
+                        val createdClipIds = createdClips.map { it.id }.toSet()
+                        val derivedMediaIds = createdClips.map { it.mediaId }
+                            .filter { it.isNotBlank() && it !in beforeMediaIds }
+                            .toSet()
                         val effects = buildList {
                             add(
                                 compoundEffect(
@@ -643,13 +649,23 @@ internal class LegacyCompositionMutationExecutor {
                                     ),
                                 )
                             }
-                            add(
-                                uncertainCompoundEffect(
-                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
-                                    setOf(mutation.clipId),
-                                    "freeze completed but the generated still-media asset identity is not exposed",
-                                ),
-                            )
+                            if (derivedMediaIds.isNotEmpty()) {
+                                add(
+                                    compoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                        derivedMediaIds,
+                                        "new freeze-frame media asset identities observed on created clips",
+                                    ),
+                                )
+                            } else {
+                                add(
+                                    uncertainCompoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED,
+                                        setOf(mutation.clipId),
+                                        "freeze completed but the generated still-media asset identity could not be distinguished",
+                                    ),
+                                )
+                            }
                         }
                         recordSideEffects(effects)
                     }
