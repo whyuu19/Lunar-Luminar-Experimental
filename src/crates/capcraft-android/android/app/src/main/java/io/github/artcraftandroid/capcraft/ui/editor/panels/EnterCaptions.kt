@@ -111,7 +111,7 @@ fun EnterCaptionsPage(vm: EditorViewModel) {
         val m = model
         val v = voice
         if (!voiceover || m == null || v == null) {
-            vm.edit { enterCaptions(words, at) }
+            vm.enterCaptions(words, at)
             vm.panel = null
             vm.message = "Captions added"
             return

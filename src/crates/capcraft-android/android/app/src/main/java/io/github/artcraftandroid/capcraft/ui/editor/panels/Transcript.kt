@@ -153,7 +153,7 @@ fun TranscriptPanel(vm: EditorViewModel) {
         val all = vm.transcript ?: return
         val line = all.getOrNull(index) ?: return
         val gone = line.endUs - line.startUs
-        vm.edit { cutRange(line.startUs, line.endUs) }
+        vm.cutRange(line.startUs, line.endUs)
         // the lines after it come forward by what was taken out
         vm.transcript = all.filterIndexed { i, _ -> i != index }.map { l ->
             if (l.startUs >= line.endUs) TranscriptLine(l.startUs - gone, l.endUs - gone, l.text) else l

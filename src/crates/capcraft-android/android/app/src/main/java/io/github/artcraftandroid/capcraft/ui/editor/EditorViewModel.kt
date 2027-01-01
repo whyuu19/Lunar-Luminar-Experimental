@@ -940,6 +940,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         ))
     }
 
+    fun enterCaptions(text: String, atMicroseconds: Long) {
+        if (text.isNotBlank()) dispatchMutation(EditorMutation.EnterCaptions(text, atMicroseconds))
+    }
+
+    fun cutRange(startMicroseconds: Long, endMicroseconds: Long) {
+        dispatchMutation(EditorMutation.CutTimelineRange(startMicroseconds, endMicroseconds))
+    }
+
     /** Common panel actions now dispatch typed application mutations rather than legacy edit lambdas. */
     fun deleteClips(clipIds: List<String>) {
         if (clipIds.isEmpty()) return

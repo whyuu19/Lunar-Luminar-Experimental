@@ -242,6 +242,15 @@ class LegacyEditorCoordinator(
                     .put("key", mutation.key)
                     .put("value", mutation.value?.toJsonValue() ?: JSONObject.NULL),
             )
+            is EditorMutation.EnterCaptions -> withContext(Threads.commands) {
+                active.enterCaptions(mutation.text, mutation.atMicroseconds)
+            }
+            is EditorMutation.CutTimelineRange -> withContext(Threads.commands) {
+                require(mutation.startMicroseconds >= 0L && mutation.endMicroseconds > mutation.startMicroseconds) {
+                    "The selected transcript range is invalid."
+                }
+                active.cutRange(mutation.startMicroseconds, mutation.endMicroseconds)
+            }
             is EditorMutation.DeleteClips -> withContext(Threads.commands) {
                 require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
                 active.delete(mutation.clipIds)
