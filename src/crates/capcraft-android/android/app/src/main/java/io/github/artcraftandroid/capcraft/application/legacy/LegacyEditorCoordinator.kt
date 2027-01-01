@@ -1112,7 +1112,7 @@ class LegacyEditorCoordinator(
                         request = request,
                         result = result,
                         currentProjectId = canonicalTimelineBridge?.projectId,
-                        hasActiveSession = legacySession != null,
+                        hasActiveSession = !released && legacySession != null,
                         currentCanonicalRevision = { canonicalTimelineBridge?.canonicalRevision },
                         currentProjectSnapshot = { canonicalTimelineBridge?.snapshot },
                         publishResult = ::publishLegacyTimeline,
@@ -2171,6 +2171,8 @@ class LegacyEditorCoordinator(
 
     /** Non-suspending ViewModel cleanup; session and native resource destruction stay here. */
     override fun release() {
+        if (released) return
+        released = true
         runCatching { ownedExportCoordinator?.cancel() }
         ownedExportCoordinator = null
         // Atomically stop new registrations and drain pending requests. Releasing the coordinator
@@ -2194,7 +2196,6 @@ class LegacyEditorCoordinator(
             runCatching { owned.destroy() }
         }
         ownedLegacySession = null
-        released = true
         legacyTimeline = null
         canonicalTimelineBridge = null
         mutableState.value = EditorWorkspaceState()
