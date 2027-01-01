@@ -11,6 +11,9 @@ import io.github.artcraftandroid.capcraft.application.editor.presentation.Previe
 interface EditorTimelineReadCoordinator {
     suspend fun clipTransformsAt(atMicroseconds: Long): List<PreviewOverlayBoxPresentation>
 
+    /** Returns the raw project or clip background document, if one is set. */
+    suspend fun readBackgroundJson(clipId: String?): String?
+
     suspend fun clipTransformAt(
         clipId: String,
         atMicroseconds: Long,
