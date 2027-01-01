@@ -204,7 +204,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                 id = AssetId(mediaId),
                 kind = kind,
                 sourceLocation = first.path,
-                displayName = first.name.ifBlank { first.path.substringAfterLast('/') },
+                displayName = first.name.ifBlank { first.path.substringAfterLast('/').ifBlank { mediaId } },
                 durationMicroseconds = first.mediaDurationUs.takeIf { it >= 0L },
                 width = first.mediaWidth.takeIf { it > 0 },
                 height = first.mediaHeight.takeIf { it > 0 },
@@ -245,7 +245,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                 }
                 TimelineClipSnapshot(
                     id = ClipId(clip.id),
-                    assetId = assetsById[AssetId(clip.mediaId)]?.id,
+                    assetId = clip.mediaId.takeIf { it.isNotBlank() }?.let { assetsById[AssetId(it)]?.id },
                     timelineStart = start,
                     duration = FrameDuration(duration),
                     sourceStart = timebase.microsecondsToFrame(clip.sourceStartUs.coerceAtLeast(0L)),
