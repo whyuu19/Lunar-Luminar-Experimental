@@ -1699,6 +1699,7 @@ class LegacyEditorCoordinator(
 
     private fun TimelineView.toPresentation(): TimelinePresentation =
         TimelinePresentation(
+            name = name,
             width = width.toInt(),
             height = height.toInt(),
             fpsNumerator = fpsNum.coerceAtLeast(1L),
@@ -1707,6 +1708,7 @@ class LegacyEditorCoordinator(
             revision = revision,
             canUndo = canUndo,
             canRedo = canRedo,
+            createdId = createdId,
             rows = rows.map { row ->
                 TimelineRowPresentation(
                     trackId = row.trackId,
@@ -1717,6 +1719,7 @@ class LegacyEditorCoordinator(
                     clips = row.clips.map { clip ->
                         TimelineClipPresentation(
                             id = clip.id,
+                            trackId = clip.trackId,
                             mediaId = clip.mediaId,
                             kind = clip.kind,
                             path = clip.path,
@@ -1727,6 +1730,7 @@ class LegacyEditorCoordinator(
                             sourceStartUs = clip.sourceStartUs,
                             mediaDurationUs = clip.mediaDurationUs,
                             speed = clip.speed,
+                            curved = clip.curved,
                             volume = clip.volume,
                             fadeInUs = clip.fadeInUs,
                             fadeOutUs = clip.fadeOutUs,
@@ -1734,8 +1738,11 @@ class LegacyEditorCoordinator(
                             audible = clip.audible,
                             muted = clip.muted,
                             effectId = clip.effectId,
+                            transitionId = clip.transitionId,
+                            transitionUs = clip.transitionUs,
                             mediaWidth = clip.mediaWidth.toInt(),
                             mediaHeight = clip.mediaHeight.toInt(),
+                            json = clip.json,
                         )
                     },
                 )
