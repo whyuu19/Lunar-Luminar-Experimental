@@ -17,7 +17,9 @@ The inspected source establishes this route:
 5. `EditorViewModel` imports and owns `MobileSession`/native timeline state directly. Its `command(json, gesture)` passes the optional string to the native `apply`; `endGesture()` calls `MobileSession.endGesture()`.
 6. `PanelHost` and `BasicPanel` receive this concrete `EditorViewModel` rather than `EditorCoordinator`.
 
-By contrast, `LunarLuminarApplication` defines `createEditorWorkspace` and assembles `EditorWorkspaceServices` around `LegacyEditorCoordinator`, but the inspected manifest and `MainActivity` do not select that application class or call that factory. The two application shells also expose different startup contracts: `CapCraftApplication` owns `engine` initialization, while `LunarLuminarApplication` documents that bootstrap as removed. Simply changing the manifest class would therefore not be a safe wiring fix.
+By contrast, `LunarLuminarApplication` originally defined `createEditorWorkspace` separately. This composition-root mismatch has now been corrected: the configured `CapCraftApplication` retains `engine` initialization and also exposes `createEditorWorkspace`, diagnostics, project-library, and thumbnail services. `LunarLuminarApplication` is now a compatibility subclass of `CapCraftApplication`, so both names share the same startup/service contract. The manifest remains on `.CapCraftApplication`; no startup contract was dropped.
+
+**Remaining gap:** the inspected `MainActivity` still calls `EditorScreen`, and `EditorScreen` still constructs `EditorViewModel.Factory` directly. It does not yet call `createEditorWorkspace`. The active screen therefore continues to bypass the coordinator route even though the configured application root now exposes it.
 
 ## Existing UI gesture signals found
 
@@ -49,8 +51,8 @@ The transaction boundary work from the preceding increments applies to the secon
 
 ## Safe migration order
 
-1. **Unify the composition root without dropping engine startup.** Keep the currently required `CapCraftApplication.engine` initialization while making the application-facing editor services available from the same application instance. Do not switch the manifest to `LunarLuminarApplication` alone while `MainActivity` still expects `CapCraftApplication.engine`.
-2. **Inventory the full active ViewModel/UI contract.** The active editor and its panels use many methods and state fields beyond the present `EditorCoordinator` interface. Complete that contract mapping before replacing the ViewModel.
+1. <badge>Complete</badge> **Unify the composition root without dropping engine startup.** `CapCraftApplication` now retains its `engine` initialization and provides the application-facing service factories. `LunarLuminarApplication` inherits the same contract; the manifest remains unchanged.
+2. **Inventory the full active ViewModel/UI contract.** The active editor exposes 56 public functions and dozens of state values, substantially more than the small set represented in `EditorWorkspaceState`. Complete the port map before replacing the ViewModel.
 3. **Move the active screen behind an application-facing ViewModel/port.** UI panels should send semantic intents and observe immutable state; they should not hold `MobileSession`, legacy timeline records, or native JSON commands.
 4. **Translate each existing slider/ruler gesture without changing native behavior.** Generate a session-scoped gesture identity at the actual interaction boundary, preserve existing native grouping semantics, send explicit begin/continue/end events, and close a gesture exactly once on completion, cancellation, disposal, and screen exit.
 5. **Only after configured-route coverage is demonstrated** can the transaction history audit claim that actual UI mutations are routed through the application boundary. Keep native Undo/Redo authoritative until every active operation and compound gesture is covered.
@@ -75,3 +77,20 @@ The transaction boundary work from the preceding increments applies to the secon
 - `.../ui/editor/panels/BasicPanel.kt`
 - `.../application/editor/EditorCoordinator.kt`
 - `.../application/legacy/LegacyEditorCoordinator.kt`
+
+
+## Active ViewModel/port inventory
+
+Source inspection found 56 public `EditorViewModel` functions. The inventory groups them by behavior rather than treating every method as a separate port operation:
+
+- **Lifecycle and edit dispatch:** `open`, `edit`, `step`, `command`, `endGesture`, `patch`, `applyView`, `saveNow`, `close`, `onCleared`.
+- **Playback and navigation:** `togglePlay`, `start`, `stop`, `tick`, `scrub`, `select`.
+- **Timeline reads/derived state:** `clip`, `rowOf`, `mainClipAtPlayhead`, `clipJson`, `beatTimes`, `allBeatTimes`, `setBeats`, `extracted`, `recoverAudio`, `unlinked`, `toggleUnlinked`.
+- **Project edits and media workflows:** `importLook`, `removeLook`, `importFont`, `addShape`, `addToMain`, `addFile`, `toggleCleaner`, `toggleMainSound`, `switchToOverlay`, `switchToMain`, `extractAudio`, `freeze`, `mirror`, `rotate`, `replace`, `reverse`, `addText`, `addLayer`, `setBackgroundImage`, `addSticker`, `addDrawing`, `addStickerFrom`, `addRecording`, `setMuted`, `fillAll`, `importCaptions`, `saveCaptions`, `exportCaptions`.
+- **UI/presentation and derived helpers:** selected clip/row, panel/dock state, tool search, cover editing, export-sheet settings, prompt/recording state, and message/busy state.
+
+The current `EditorViewModel` exposes `session: MobileSession?` and `timeline: TimelineView?`. `EditorScreen` and `BasicPanel` read the session directly; `PanelHost`/panels call generic `command`, `patch`, `edit`, and `endGesture`. Those are migration blockers because the application port must not expose native session/record types or a `MobileSession.() -> TimelineView` closure.
+
+The existing `EditorCoordinator` already models many operations as `EditorMutation` cases and exposes playback, preview, import/resource, processing, and export operations. That is useful groundwork, but it is not yet a one-to-one replacement for the active ViewModel workflows. In particular, URI/file flows for drawings, recordings, sticker import, caption file save/import, beats/cleaner settings, generic compound edits, and many presentation state fields need explicit ownership and mapping before cutover. This list is a port-gap inventory, not a direction to expose the existing raw JSON/native API in the new interface.
+
+The active UI's current gesture labels and `endGesture` locations are listed above. A real transaction group ID must be created at the interaction boundary and correlated with all changes in that one drag; the labels themselves remain native compatibility keys only.
