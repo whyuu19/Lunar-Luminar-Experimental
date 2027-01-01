@@ -89,7 +89,7 @@ class LegacyEditorCoordinator(
             EditorIntent.PlaybackTick -> refreshPlaybackClock()
             is EditorIntent.ApplyMutation -> applyMutation(intent.mutation)
             EditorIntent.EndGesture -> withContext(Threads.commands) {
-                legacySession?.endGesture() ?: error("No editor session is open.")
+                legacySession?.endGesture()
             }
             EditorIntent.Undo -> applyHistoryStep(undo = true)
             EditorIntent.Redo -> applyHistoryStep(undo = false)

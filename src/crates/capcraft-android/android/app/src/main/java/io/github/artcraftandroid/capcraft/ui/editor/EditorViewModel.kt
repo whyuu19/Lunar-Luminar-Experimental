@@ -749,6 +749,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     private fun dispatchMutation(mutation: EditorMutation) {
+        if (!hasSession) return
         viewModelScope.launch {
             runCatching { editorCoordinator.dispatch(EditorIntent.ApplyMutation(mutation)) }
                 .onSuccess {
