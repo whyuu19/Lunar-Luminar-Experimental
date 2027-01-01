@@ -715,53 +715,66 @@ class LegacyEditorCoordinator(
     }
 
     private fun completeAsyncMutation(request: EditorMutationExecutionRequest, result: TimelineView?) {
-        // Publish even a late result after cancellation so the visible timeline cannot remain stale.
+        val wasActive = activeAsyncMutationRequests.remove(request.transactionId) != null
+        val cancelled = if (wasActive) null else cancelledAsyncMutationRequests.remove(request.transactionId)
+        if (!wasActive && cancelled == null) return
+
+        // Ignore callbacks from a released/replaced editor session; they must not resurrect stale UI.
+        if (canonicalTimelineBridge?.projectId != request.projectId || legacySession == null) {
+            if (wasActive) {
+                mutationExecutionBoundary.fail(
+                    request = request,
+                    reason = "The editor session changed before the asynchronous result could be accepted.",
+                    onTransaction = { lastMutationTransaction = it },
+                )
+            }
+            return
+        }
+
+        // Publish even a late result after cancellation so the active editor timeline cannot stay stale.
         result?.let(::publishLegacyTimeline)
         val after = legacyTimeline?.toPresentation()
         val completion = EditorMutationExecutionCompletion(
-                value = Unit,
-                nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
-                canonicalRevisionAfter = canonicalTimelineBridge?.canonicalRevision?.coerceAtLeast(0L),
-                evidence = after?.let {
-                    MutationStateEvidence.TimelineProjection(
-                        beforeRevision = request.revisionsBefore.nativeBefore,
-                        afterRevision = it.revision,
-                        description = "The asynchronous callback supplied a timeline projection only; project assets, resources, clip-property deltas, and backend side effects are not fully evidenced.",
-                    )
-                } ?: MutationStateEvidence.Unavailable(
-                    "The asynchronous callback reported completion without returning a timeline snapshot.",
-                ),
-                identities = MutationIdentityDelta(
-                    evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
-                ),
-                sideEffects = listOf(
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
-                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
-                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
-                        details = mapOf(
-                            "callback" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
-                                "The callback completed, but the native processing side-effect set was not enumerated.",
-                            ),
+            value = Unit,
+            nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
+            canonicalRevisionAfter = canonicalTimelineBridge?.canonicalRevision?.coerceAtLeast(0L),
+            evidence = after?.let {
+                MutationStateEvidence.TimelineProjection(
+                    beforeRevision = request.revisionsBefore.nativeBefore,
+                    afterRevision = it.revision,
+                    description = "The asynchronous callback supplied a timeline projection only; project assets, resources, clip-property deltas, and backend side effects are not fully evidenced.",
+                )
+            } ?: MutationStateEvidence.Unavailable(
+                "The asynchronous callback reported completion without returning a timeline snapshot.",
+            ),
+            identities = MutationIdentityDelta(
+                evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
+            ),
+            sideEffects = listOf(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                    kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                    status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+                    details = mapOf(
+                        "callback" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                            "The callback completed, but the native processing side-effect set was not enumerated.",
                         ),
                     ),
                 ),
-            )
-        if (activeAsyncMutationRequests.remove(request.transactionId) != null) {
+            ),
+        )
+        if (wasActive) {
             mutationExecutionBoundary.complete(
                 request = request,
                 completion = completion,
                 onTransaction = { lastMutationTransaction = it },
             )
         } else {
-            val cancelled = cancelledAsyncMutationRequests.remove(request.transactionId)
-            if (cancelled != null) {
-                mutationExecutionBoundary.completePartially(
-                    request = cancelled,
-                    completion = completion,
-                    reason = "A terminal callback arrived after cancellation; the backend may have committed part or all of the operation.",
-                    onTransaction = { lastMutationTransaction = it },
-                )
-            }
+            mutationExecutionBoundary.completePartially(
+                request = cancelled ?: request,
+                completion = completion,
+                reason = "A terminal callback arrived after cancellation; the backend may have committed part or all of the operation.",
+                onTransaction = { lastMutationTransaction = it },
+            )
         }
     }
 
