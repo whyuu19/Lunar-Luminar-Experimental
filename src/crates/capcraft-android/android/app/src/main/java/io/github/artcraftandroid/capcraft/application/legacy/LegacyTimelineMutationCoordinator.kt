@@ -179,7 +179,7 @@ private class LegacyTimelineMutationFailure(
     override val knownSideEffects: List<MutationSideEffect>,
     cause: Exception,
 ) : Exception(
-    "$operation failed after \${knownSideEffects.size} observed side effect(s): \${cause.message ?: cause::class.simpleName}",
+    "$operation failed after ${knownSideEffects.size} observed side effect(s): ${cause.message ?: cause::class.simpleName}",
     cause,
 ), MutationFailureEvidence
 
@@ -188,7 +188,7 @@ private class LegacyTimelineMutationCancellation(
     override val knownSideEffects: List<MutationSideEffect>,
     cause: CancellationException,
 ) : CancellationException(
-    "$operation was cancelled after \${knownSideEffects.size} observed side effect(s): \${cause.message ?: "cancelled"}",
+    "$operation was cancelled after ${knownSideEffects.size} observed side effect(s): ${cause.message ?: "cancelled"}",
 ), MutationFailureEvidence {
     init {
         initCause(cause)
