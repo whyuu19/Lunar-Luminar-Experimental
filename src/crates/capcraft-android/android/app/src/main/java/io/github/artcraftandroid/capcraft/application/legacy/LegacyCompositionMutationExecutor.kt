@@ -836,21 +836,59 @@ internal class LegacyCompositionMutationExecutor {
                 }
             }
             is EditorMutation.SetMainClipsFill -> withContext(Threads.commands) {
-                val main = readTimeline()?.rows?.firstOrNull { it.kind == RowKind.MAIN }
+                val current = active.view()
+                val main = current.rows.firstOrNull { it.kind == RowKind.MAIN }
                     ?: error("The main track is unavailable.")
+                val frameWidth = current.width.toDouble()
+                val frameHeight = current.height.toDouble()
                 val batch = JSONArray()
+                val affectedClipIds = linkedSetOf<String>()
                 main.clips.forEach { clip ->
-                    batch.put(JSONObject().put("op", "setClipTransform")
-                        .put("clipId", clip.id)
-                        .put("scale", if (mutation.fill) 1.0 else 1.0))
+                    val mediaWidth = clip.mediaWidth.toDouble()
+                    val mediaHeight = clip.mediaHeight.toDouble()
+                    if (mediaWidth <= 0.0 || mediaHeight <= 0.0) return@forEach
+
+                    // Native preview fits the source inside the canvas before applying its scale multiplier.
+                    // Fill therefore uses the cover/contain ratio between the two canvas-fit factors.
+                    val widthFit = frameWidth / mediaWidth
+                    val heightFit = frameHeight / mediaHeight
+                    val fitScale = minOf(widthFit, heightFit)
+                    val fillScale = maxOf(widthFit, heightFit) / fitScale
+                    val scale = if (mutation.fill) fillScale else 1.0
+                    require(scale.isFinite() && scale > 0.0) {
+                        "A main-track clip has invalid dimensions for fill/fit."
+                    }
+                    batch.put(
+                        JSONObject().put("op", "setClipTransform")
+                            .put("clipId", clip.id)
+                            .put("scale", scale),
+                    )
+                    affectedClipIds += clip.id
                 }
-                (if (batch.length() == 0) active.view() else active.applyBatch(batch.toString())).also { view ->
+                val updated = if (batch.length() == 0) current else active.applyBatch(batch.toString())
+                updated.also {
                     recordSideEffects(
                         listOf(
-                            compoundEffect(
-                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
-                                main.clips.map { it.id }.toSet(),
-                                if (mutation.fill) "main-track clips set to fill presentation" else "main-track clips set to fit presentation",
+                            io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                                kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                                status = if (affectedClipIds.isEmpty()) {
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.SKIPPED
+                                } else {
+                                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED
+                                },
+                                affectedIds = affectedClipIds,
+                                details = mapOf(
+                                    "fillMode" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                        if (mutation.fill) "fill" else "fit",
+                                    ),
+                                    "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                        if (affectedClipIds.isEmpty()) {
+                                            "No main-track media clip had dimensions available."
+                                        } else {
+                                            "Main-track clips updated using canvas cover/contain ratios."
+                                        },
+                                    ),
+                                ),
                             ),
                         ),
                     )
