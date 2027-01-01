@@ -336,21 +336,74 @@ class LegacyEditorCoordinator(
             try {
                 executeLegacyMutation(mutation)
             } catch (failure: Throwable) {
-                // Native commands may fail after applying earlier compound sub-steps. Reconcile
-                // the latest complete project as a fresh baseline before another edit can start.
-                withContext(kotlinx.coroutines.NonCancellable + Threads.commands) {
+                // Native compound operations can fail after earlier sub-steps applied. Capture
+                // that exact project state as an atomic canonical entry so the partial result is
+                // visible, auditable, and reversible through the same Undo owner.
+                val failureEvidence = withContext(kotlinx.coroutines.NonCancellable + Threads.commands) {
                     runCatching {
                         val partialTimeline = active.view()
                         val partialPresentation = partialTimeline.toPresentation()
                         val partialProjectJson = active.projectJson()
-                        bridge.synchronize(partialPresentation, partialProjectJson)
+                        val partialSnapshot = bridge.recordNativeMutation(
+                            presentation = partialPresentation,
+                            nativeProjectJson = partialProjectJson,
+                            historyGroupId = null,
+                        ) ?: bridge.snapshot
+                        active.clearNativeHistory()
                         legacyTimeline = partialTimeline
                         mutableState.value = mutableState.value.copy(
                             timeline = partialPresentation,
                             canUndo = bridge.canUndo,
                             canRedo = bridge.canRedo,
                         )
-                    }
+                        val delta = beforeCanonicalSnapshot.toMutationIdentityDelta(partialSnapshot)
+                        val executorEvidence = (failure as? io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence)
+                            ?.knownSideEffects.orEmpty()
+                        val observedIds = (
+                            delta.createdClips + delta.removedClips + delta.modifiedClips
+                        ).map { it.value }.toSet()
+                        val observedEffects = if (observedIds.isEmpty()) {
+                            emptyList()
+                        } else {
+                            listOf(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                                    kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                    status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                                    affectedIds = observedIds,
+                                    details = mapOf(
+                                        "partialMutation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                            "Observed project identity changes were retained as a separate canonical history entry.",
+                                        ),
+                                    ),
+                                ),
+                            )
+                        }
+                        object : io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+                            override val knownSideEffects = executorEvidence + observedEffects
+                            override val postStateEvidence =
+                                io.github.artcraftandroid.capcraft.application.editor.MutationStateEvidence.CompleteProject(
+                                    before = beforeCanonicalSnapshot,
+                                    after = partialSnapshot,
+                                )
+                            override val postIdentityDelta = delta
+                            override val nativeRevisionAfter = partialTimeline.revision.coerceAtLeast(0L)
+                            override val canonicalRevisionAfter = partialSnapshot.revision
+                        }
+                    }.getOrNull()
+                }
+                if (failureEvidence != null && failure is kotlinx.coroutines.CancellationException) {
+                    throw LegacyMutationPostStateCancellation(
+                        operation = mutation::class.simpleName ?: "EditorMutation",
+                        failureEvidence = failureEvidence,
+                        cause = failure,
+                    )
+                }
+                if (failureEvidence != null && failure is Exception) {
+                    throw LegacyMutationPostStateFailure(
+                        operation = mutation::class.simpleName ?: "EditorMutation",
+                        failureEvidence = failureEvidence,
+                        cause = failure,
+                    )
                 }
                 throw failure
             }
@@ -1998,3 +2051,32 @@ private fun LegacyTimelineExecutionAdapter.Result.toAppliedSideEffects(): List<i
 }
 
 
+
+
+private class LegacyMutationPostStateFailure(
+    operation: String,
+    failureEvidence: io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence,
+    cause: Exception,
+) : Exception("$operation failed after its complete post-state was captured: ${cause.message ?: cause::class.simpleName}", cause),
+    io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+    override val knownSideEffects = failureEvidence.knownSideEffects
+    override val postStateEvidence = failureEvidence.postStateEvidence
+    override val postIdentityDelta = failureEvidence.postIdentityDelta
+    override val nativeRevisionAfter = failureEvidence.nativeRevisionAfter
+    override val canonicalRevisionAfter = failureEvidence.canonicalRevisionAfter
+}
+
+private class LegacyMutationPostStateCancellation(
+    operation: String,
+    failureEvidence: io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence,
+    cause: kotlinx.coroutines.CancellationException,
+) : kotlinx.coroutines.CancellationException(
+    "$operation was cancelled after its complete post-state was captured: ${cause.message ?: "cancelled"}",
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+    override val knownSideEffects = failureEvidence.knownSideEffects
+    override val postStateEvidence = failureEvidence.postStateEvidence
+    override val postIdentityDelta = failureEvidence.postIdentityDelta
+    override val nativeRevisionAfter = failureEvidence.nativeRevisionAfter
+    override val canonicalRevisionAfter = failureEvidence.canonicalRevisionAfter
+    init { initCause(cause) }
+}
