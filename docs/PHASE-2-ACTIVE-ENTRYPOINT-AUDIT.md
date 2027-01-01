@@ -143,3 +143,8 @@ No source builds, tests, Gradle tasks, APK runs, benchmarks, device checks, or C
 `BasicPanel` no longer builds `setClipKey`, `setClipTransform`, or reset-batch JSON itself. It calls `EditorViewModel.setTransformProperty()` and `resetClipTransform()`, which own the keyframe-vs-static decision and preserve the existing gesture label passed by the ruler. This removes the remaining raw `vm.command(JSONObject(...))` calls from `BasicPanel` for transform edits.
 
 This remains a transitional ViewModel-owned executor: the methods still call the legacy `command/apply` path and have not yet been dispatched as `EditorMutation.UpdateClipProperties` / `EditorMutation.SetClipKeyframes` through the active coordinator. The transaction boundary and canonical history ownership are therefore still not active for these gestures.
+### Follow-up — speed panel semantic actions (2027-01-01)
+
+`PanelHost` now delegates speed slider updates to `EditorViewModel.setClipSpeed()` and speed-curve preset changes to `setClipSpeedCurve()`. Native JSON payload construction has moved into the ViewModel, and the existing `speed` gesture grouping key is preserved for slider updates. The speed-curve UI passes immutable `(time, speed)` points or `null` to clear the curve.
+
+Both actions still execute through the ViewModel's legacy `command/apply` path. They have not yet been routed through `EditorMutation.SetClipSpeed` / `SetClipSpeedCurve` on the configured active coordinator, so this is UI intent extraction—not transaction-boundary coverage.
