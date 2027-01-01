@@ -33,6 +33,8 @@ data class EditorMutationExecutionCompletion<T>(
     val nativeRevisionAfter: Long?,
     val canonicalRevisionAfter: Long?,
     val evidence: MutationStateEvidence,
+    /** Overrides request-start revisions when async work must reconcile against a newer baseline. */
+    val revisionsBefore: MutationRevisionRange? = null,
     val identities: MutationIdentityDelta = MutationIdentityDelta(),
     val sideEffects: List<MutationSideEffect> = emptyList(),
 )
@@ -84,7 +86,7 @@ class EditorMutationExecutionBoundary {
                 intent = request.intent,
                 origin = request.origin,
                 historyGroup = request.historyGroup,
-                revisions = request.revisionsBefore.copy(
+                revisions = (completion.revisionsBefore ?: request.revisionsBefore).copy(
                     nativeAfter = completion.nativeRevisionAfter,
                     canonicalAfter = completion.canonicalRevisionAfter,
                 ),
@@ -110,7 +112,7 @@ class EditorMutationExecutionBoundary {
                 intent = request.intent,
                 origin = request.origin,
                 historyGroup = request.historyGroup,
-                revisions = request.revisionsBefore.copy(
+                revisions = (completion.revisionsBefore ?: request.revisionsBefore).copy(
                     nativeAfter = completion.nativeRevisionAfter,
                     canonicalAfter = completion.canonicalRevisionAfter,
                 ),
