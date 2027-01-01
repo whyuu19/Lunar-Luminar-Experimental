@@ -433,22 +433,21 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Undoes one step, or redoes one ([back] false), and says which, as the reference does ("Undo: Split"). */
+    /** Routes Undo/Redo through the coordinator while native MobileSession remains history authority. */
     fun step(back: Boolean) {
-        val s = session ?: return
+        val active = session ?: return
         viewModelScope.launch {
-            val result = withContext(Threads.commands) {
-                runCatching {
-                    val name = if (back) s.undoName() else s.redoName()
-                    name to if (back) s.undo() else s.redo()
-                }
+            val result = runCatching {
+                editorCoordinator.dispatch(if (back) EditorIntent.Undo else EditorIntent.Redo)
+                withContext(Threads.commands) { active.view() }
             }
-            result.onSuccess { (name, v) ->
-                timeline = v
+            if (session !== active) return@launch
+            result.onSuccess { view ->
+                timeline = view
                 if (selected != null && clip(selected!!) == null) selected = null
                 scheduleSave()
-                if (name.isNotEmpty()) message = (if (back) "Undo: " else "Redo: ") + name
-            }.onFailure { fail(it) }
+                editorCoordinator.state.value.userMessage?.let { message = it }
+            }.onFailure(::fail)
         }
     }
 
