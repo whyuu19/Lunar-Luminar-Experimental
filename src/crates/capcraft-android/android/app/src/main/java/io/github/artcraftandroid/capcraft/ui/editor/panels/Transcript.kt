@@ -37,6 +37,7 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCal
 import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
 import io.github.artcraftandroid.capcraft.application.editor.SpeechModelPresentation
 import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
+import io.github.artcraftandroid.capcraft.ui.editor.clock
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -45,19 +46,6 @@ import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** Formats microsecond timestamps without depending on the engine module. */
-private fun transcriptClock(microseconds: Long): String {
-    val totalSeconds = microseconds.coerceAtLeast(0L) / 1_000_000L
-    val hours = totalSeconds / 3_600L
-    val minutes = (totalSeconds / 60L) % 60L
-    val seconds = totalSeconds % 60L
-    return if (hours > 0L) {
-        "%d:%02d:%02d".format(java.util.Locale.ROOT, hours, minutes, seconds)
-    } else {
-        "%02d:%02d".format(java.util.Locale.ROOT, minutes, seconds)
-    }
-}
 
 /**
  * The transcript: what is said on the timeline, line by line, to edit the video by its words. A
@@ -230,7 +218,7 @@ fun TranscriptPanel(vm: EditorViewModel) {
                             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(transcriptClock(line.startUs), style = Type.Small.copy(fontSize = 12.sp, color = Palette.TextSecondary), modifier = Modifier.width(46.dp))
+                        Text(clock(line.startUs), style = Type.Small.copy(fontSize = 12.sp, color = Palette.TextSecondary), modifier = Modifier.width(46.dp))
                         Text(
                             line.text,
                             style = Type.Body.copy(fontSize = 15.sp, color = if (now) Palette.Accent else Palette.Text),
