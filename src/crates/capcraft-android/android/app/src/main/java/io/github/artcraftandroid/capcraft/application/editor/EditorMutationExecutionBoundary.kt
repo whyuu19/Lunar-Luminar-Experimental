@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.capcraft.application.editor
 
 import io.github.artcraftandroid.capcraft.domain.model.ProjectId
+import io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -16,6 +17,8 @@ data class EditorMutationExecutionRequest(
     val origin: MutationOrigin,
     val historyGroup: MutationHistoryGroup,
     val revisionsBefore: MutationRevisionRange,
+    /** Exact canonical project snapshot captured when this request entered the boundary, if available. */
+    val beforeProjectSnapshot: ProjectSnapshot? = null,
 ) {
     init {
         require(transactionId.isNotBlank())
