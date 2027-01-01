@@ -818,28 +818,73 @@ class LegacyEditorCoordinator(
         action: suspend () -> T,
     ): T {
         val request = newCoordinatorMutationRequest(operationId, origin, targetIds) ?: return action()
+        val active = legacySession ?: return action()
+        val bridge = canonicalTimelineBridge ?: error("The active project has no canonical history workspace.")
+        val beforeSnapshot = bridge.snapshot
         return mutationExecutionBoundary.execute(
             request = request,
             onTransaction = ::recordMutationTransaction,
         ) {
-            val value = action()
-            EditorMutationExecutionCompletion(
-                value = value,
-                nativeRevisionAfter = legacyTimeline?.revision?.coerceAtLeast(0L),
-                canonicalRevisionAfter = canonicalTimelineBridge?.canonicalRevision?.coerceAtLeast(0L),
-                evidence = MutationStateEvidence.Unavailable(
-                    "The operation completed, but the legacy coordinator does not expose a complete project snapshot or a trustworthy resource/asset delta for this operation.",
-                ),
-                identities = MutationIdentityDelta(
-                    evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
-                ),
-                sideEffects = listOf(
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
-                        kind = sideEffectKind,
-                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+            try {
+                val value = action()
+                val (timeline, nativeProjectJson) = withContext(Threads.commands) {
+                    active.view() to active.projectJson()
+                }
+                legacyTimeline = timeline
+                val presentation = timeline.toPresentation()
+                val afterSnapshot = bridge.recordNativeMutation(
+                    presentation = presentation,
+                    nativeProjectJson = nativeProjectJson,
+                    historyGroupId = null,
+                ) ?: error("The complete native project snapshot could not be committed to canonical history.")
+                mutableState.value = mutableState.value.copy(
+                    timeline = presentation,
+                    canUndo = bridge.canUndo,
+                    canRedo = bridge.canRedo,
+                )
+                EditorMutationExecutionCompletion(
+                    value = value,
+                    nativeRevisionAfter = presentation.revision,
+                    canonicalRevisionAfter = afterSnapshot.revision,
+                    evidence = MutationStateEvidence.CompleteProject(
+                        before = beforeSnapshot,
+                        after = afterSnapshot,
                     ),
-                ),
-            )
+                    identities = beforeSnapshot.toMutationIdentityDelta(afterSnapshot),
+                    sideEffects = listOf(
+                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                            kind = sideEffectKind,
+                            status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                            details = mapOf(
+                                "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(operationId),
+                            ),
+                        ),
+                    ),
+                )
+            } catch (failure: Throwable) {
+                // Capture any native partial application as a canonical state transition so the
+                // next Undo can return to the exact state that preceded this failed operation.
+                withContext(kotlinx.coroutines.NonCancellable + Threads.commands) {
+                    runCatching {
+                        val timeline = active.view()
+                        val nativeProjectJson = active.projectJson()
+                        val presentation = timeline.toPresentation()
+                        val partialSnapshot = bridge.recordNativeMutation(
+                            presentation = presentation,
+                            nativeProjectJson = nativeProjectJson,
+                            historyGroupId = null,
+                        )
+                        legacyTimeline = timeline
+                        mutableState.value = mutableState.value.copy(
+                            timeline = presentation,
+                            canUndo = bridge.canUndo,
+                            canRedo = bridge.canRedo,
+                        )
+                        partialSnapshot
+                    }
+                }
+                throw failure
+            }
         }
     }
 
