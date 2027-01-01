@@ -251,8 +251,8 @@ class LegacyEditorCoordinator(
                     withContext(Threads.commands) { legacySession?.endGesture() }
                 }
             }
-            EditorIntent.Undo -> applyHistoryStep(undo = true)
-            EditorIntent.Redo -> applyHistoryStep(undo = false)
+            EditorIntent.Undo -> mutationDispatchMutex.withLock { applyHistoryStep(undo = true) }
+            EditorIntent.Redo -> mutationDispatchMutex.withLock { applyHistoryStep(undo = false) }
             is EditorIntent.SelectClip -> publishSelection(intent.clipId)
             EditorIntent.Save -> save()
         }
@@ -908,27 +908,31 @@ class LegacyEditorCoordinator(
 
     private suspend fun applyHistoryStep(undo: Boolean) {
         val active = legacySession ?: return
-        val result = withContext(Threads.commands) {
-            historyCoordinator.step(
-                undo = undo,
-                readUndoName = { active.undoName() },
-                readRedoName = { active.redoName() },
-                undoNative = { active.undo() },
-                redoNative = { active.redo() },
-            )
+        val bridge = canonicalTimelineBridge ?: return
+        val nativeProjectJson = if (undo) {
+            bridge.undoNativeProjectJson()
+        } else {
+            bridge.redoNativeProjectJson()
+        } ?: return
+
+        val timeline = try {
+            withContext(Threads.commands) {
+                active.restoreProjectJson(nativeProjectJson)
+            }
+        } catch (failure: Throwable) {
+            // Keep the canonical history cursor aligned if native restoration is rejected.
+            if (undo) bridge.redoNativeProjectJson() else bridge.undoNativeProjectJson()
+            throw failure
         }
-        val timeline = result.timeline
+
         val presentation = timeline.toPresentation()
+        bridge.acceptRestoredPresentation(presentation)
         legacyTimeline = timeline
-        // Native history remains authoritative; do not imply the canonical shadow journal is aligned.
-        canonicalTimelineBridge?.synchronize(presentation)
         mutableState.value = mutableState.value.copy(
             timeline = presentation,
-            canUndo = timeline.canUndo,
-            canRedo = timeline.canRedo,
-            userMessage = result.actionName.takeIf(String::isNotEmpty)?.let {
-                (if (undo) "Undo: " else "Redo: ") + it
-            },
+            canUndo = bridge.canUndo,
+            canRedo = bridge.canRedo,
+            userMessage = if (undo) "Undo" else "Redo",
         )
     }
 
