@@ -529,7 +529,11 @@ class LegacyEditorCoordinator(
                     mutation = normalizedMutation,
                     recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
                 )
-                ?: clipStructureMutationExecutor.execute(active, normalizedMutation)
+                ?: clipStructureMutationExecutor.execute(
+                    active = active,
+                    mutation = normalizedMutation,
+                    recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
+                )
                 ?: compositionMutationExecutor.execute(
                     active = active,
                     mutation = normalizedMutation,
