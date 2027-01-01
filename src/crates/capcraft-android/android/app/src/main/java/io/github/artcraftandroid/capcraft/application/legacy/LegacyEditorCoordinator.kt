@@ -108,8 +108,6 @@ class LegacyEditorCoordinator(
     private val callbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeMutationGestureIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val observedMutationGestureIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private val lastMutationTransactionByGestureId =
-        java.util.concurrent.ConcurrentHashMap<String, EditorMutationTransaction>()
     private val mutationJournal = io.github.artcraftandroid.capcraft.application.editor.EditorMutationJournal()
 
     private var ownedLegacySession: MobileSession? = null
@@ -502,7 +500,6 @@ class LegacyEditorCoordinator(
                 MutationHistoryBoundary.CONTINUE,
             )
         ) {
-            lastMutationTransactionByGestureId[groupId] = transaction
         }
     }
 
@@ -521,7 +518,6 @@ class LegacyEditorCoordinator(
         closingIds.forEach { id ->
             activeMutationGestureIds.remove(id)
             observedMutationGestureIds.remove(id)
-            lastMutationTransactionByGestureId.remove(id)
             val closed = mutationJournal.closeGesture(id, terminalBoundary)
             // Closing an older overlapping gesture updates its own journal entry without moving
             // the global latest-transaction pointer backwards.
@@ -531,7 +527,6 @@ class LegacyEditorCoordinator(
         }
         if (gestureId == null) {
             observedMutationGestureIds.clear()
-            lastMutationTransactionByGestureId.clear()
         }
     }
 
@@ -823,14 +818,6 @@ class LegacyEditorCoordinator(
             )
         }
         effects
-    }
-
-    private suspend fun applyLegacyPayload(
-        active: MobileSession,
-        payload: JSONObject,
-        gestureId: String? = null,
-    ): TimelineView = withContext(Threads.commands) {
-        active.apply(payload.toString(), gestureId)
     }
 
     /**
