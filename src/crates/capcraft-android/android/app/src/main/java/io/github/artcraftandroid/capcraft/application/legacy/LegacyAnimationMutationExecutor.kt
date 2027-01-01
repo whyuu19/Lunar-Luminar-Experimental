@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.capcraft.application.legacy
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
+import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.engine.Threads
@@ -42,6 +43,36 @@ internal class LegacyAnimationMutationExecutor {
                 mutation.gestureId,
             )
         }
+        is EditorMutation.SetClipSpeedCurve -> withContext(Threads.commands) {
+            active.apply(
+                JSONObject().put("op", "setClipSpeedCurve")
+                    .put("clipId", mutation.clipId)
+                    .put("curve", mutation.curve.toJsonValue())
+                    .toString(),
+                mutation.gestureId,
+            )
+        }
+        is EditorMutation.SetClipTransform -> withContext(Threads.commands) {
+            val payload = JSONObject().put("op", "setClipTransform")
+                .put("clipId", mutation.clipId)
+            mutation.properties.fields.forEach { (key, value) ->
+                payload.put(key, value.toJsonValue())
+            }
+            active.apply(payload.toString(), mutation.gestureId)
+        }
         else -> null
+    }
+
+    private fun EditorValue.toJsonValue(): Any = when (this) {
+        is EditorValue.ObjectValue -> JSONObject().also { result ->
+            fields.forEach { (key, value) -> result.put(key, value.toJsonValue()) }
+        }
+        is EditorValue.ArrayValue -> JSONArray().also { result ->
+            items.forEach { result.put(it.toJsonValue()) }
+        }
+        is EditorValue.StringValue -> value
+        is EditorValue.NumberValue -> value
+        is EditorValue.BooleanValue -> value
+        EditorValue.NullValue -> JSONObject.NULL
     }
 }
