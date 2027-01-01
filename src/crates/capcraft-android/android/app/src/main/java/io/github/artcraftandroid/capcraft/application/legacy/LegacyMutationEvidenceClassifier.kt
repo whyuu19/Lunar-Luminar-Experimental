@@ -22,6 +22,21 @@ private fun EditorMutation.legacySourcePathDetails(): Map<String, io.github.artc
     )
 }
 
+private fun EditorMutation.legacyResourcePayloadDetails(): Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue> = when (this) {
+    is EditorMutation.SetClipBackground -> mapOf(
+        "clipId" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(clipId),
+        "backgroundJson" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(backgroundJson),
+    )
+    is EditorMutation.SetProjectBackground -> mapOf(
+        "backgroundJson" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(backgroundJson),
+    )
+    is EditorMutation.SetTimelineExtra -> mapOf(
+        "timelineExtraKey" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(key),
+        "timelineExtraValue" to value,
+    )
+    else -> emptyMap()
+}
+
 internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
     val clipTargets = when (this) {
         is EditorMutation.UpdateClipProperties -> setOf(clipId)
@@ -91,15 +106,15 @@ internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcra
     }
     val detail = when (kind) {
         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED ->
-            "The legacy mutation may import one or more assets, but exact created asset IDs and rollback state are not exposed."
+            "The complete native project snapshot is retained, but exact created asset IDs and external-file cleanup/rollback state are not independently exposed."
         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED ->
-            "The legacy mutation may create derived media, but exact asset identities and rollback state are not exposed."
+            "The complete native project snapshot is retained, but exact derived-media identity and external-file cleanup/rollback state are not independently exposed."
         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED ->
-            "The legacy mutation may change project resources or timeline-level metadata, but a complete resource snapshot is not exposed."
+            "The complete native project snapshot is retained, but external resource/file identity and cleanup state are not independently exposed."
         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED ->
-            "The listed clip targets may have changed; complete native property deltas and rollback state are not exposed."
+            "The complete native project snapshot is retained, but a typed clip-property delta and external side-effect rollback status are not independently exposed."
         else ->
-            "The timeline projection does not prove whether native secondary effects occurred."
+            "The complete native project snapshot is retained, but the timeline projection alone does not prove whether secondary native effects occurred."
     }
     return listOf(
         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
@@ -108,7 +123,7 @@ internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcra
             affectedIds = clipTargets,
             details = mapOf(
                 "legacyEvidence" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(detail),
-            ) + legacySourcePathDetails(),
+            ) + legacySourcePathDetails() + legacyResourcePayloadDetails(),
         ),
     )
 }
