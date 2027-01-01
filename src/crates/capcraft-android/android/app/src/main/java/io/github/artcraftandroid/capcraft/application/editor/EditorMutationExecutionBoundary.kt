@@ -179,11 +179,13 @@ class EditorMutationExecutionBoundary {
             val detail = failure.message?.takeIf(String::isNotBlank)
                 ?: failure::class.simpleName
                 ?: "unknown execution failure"
+            val knownEffects = (failure as? MutationFailureEvidence)?.knownSideEffects.orEmpty()
             onTransaction(
                 request.toUncertainTransaction(
                     MutationOutcome.PartiallyApplied(
                         "Execution failed without a verified rollback receipt: $detail",
                     ),
+                    knownSideEffects = knownEffects,
                 ),
             )
             throw failure
@@ -201,6 +203,7 @@ class EditorMutationExecutionBoundary {
 
     private fun EditorMutationExecutionRequest.toUncertainTransaction(
         outcome: MutationOutcome,
+        knownSideEffects: List<MutationSideEffect> = emptyList(),
     ): EditorMutationTransaction = EditorMutationTransaction(
         transactionId = transactionId,
         projectId = projectId,
@@ -214,7 +217,7 @@ class EditorMutationExecutionBoundary {
         identities = MutationIdentityDelta(
             evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
         ),
-        sideEffects = listOf(
+        sideEffects = knownSideEffects + listOf(
             MutationSideEffect(
                 kind = MutationSideEffectKind.OTHER,
                 status = MutationSideEffectStatus.UNKNOWN,
