@@ -619,36 +619,35 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     fun start() {
-        val end = timeline?.durationUs ?: 0L
-        if (end <= 0) return
-        val from = if (playhead >= end - 30_000) 0L else playhead
+        if ((timeline?.durationUs ?: 0L) <= 0L) return
         viewModelScope.launch {
-            withContext(Threads.commands) { runCatching { play(from) } }
-            playhead = from
-            playing = true
+            runCatching { editorCoordinator.dispatch(EditorIntent.Play) }
+                .onSuccess {
+                    playhead = editorCoordinator.state.value.playheadUs
+                    playing = editorCoordinator.state.value.isPlaying
+                }
+                .onFailure(::fail)
         }
     }
 
     fun stop() {
         playing = false
-        viewModelScope.launch(Threads.commands) { runCatching { pause() } }
+        viewModelScope.launch {
+            runCatching { editorCoordinator.dispatch(EditorIntent.Pause) }
+                .onFailure(::fail)
+        }
     }
 
-    /** Follows the player's clock while playing; stops at the end. Called once a frame. */
-    fun tick() {
+    /** Follows the playback clock through the application coordinator; called once per display frame. */
+    suspend fun tick() {
         if (!playing) return
-        val t = positionUs()
-        val end = timeline?.durationUs ?: 0L
-        if (t >= end && end > 0) {
-            playhead = end
-            stop()
-        } else {
-            playhead = t
-        }
-        if (!isPlaying() && playing) {
-            // the player stopped by itself (end of sound, an error)
-            playing = false
-        }
+        runCatching { editorCoordinator.dispatch(EditorIntent.PlaybackTick) }
+            .onSuccess {
+                val state = editorCoordinator.state.value
+                playhead = state.playheadUs
+                playing = state.isPlaying
+            }
+            .onFailure(::fail)
     }
 
     /** When the playhead was last scrubbed ([android.os.SystemClock.uptimeMillis]): the monitor reads the light scrub copies until it rests. */
@@ -658,10 +657,17 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Moves the playhead (scrubbing): playback stops, the player follows. */
     fun scrub(to: Long) {
         scrubbedAt = android.os.SystemClock.uptimeMillis()
-        if (playing) stop()
+        val wasPlaying = playing
+        playing = false
         val end = timeline?.durationUs ?: 0L
-        playhead = to.coerceIn(0L, end.coerceAtLeast(0L))
-        viewModelScope.launch(Threads.commands) { runCatching { seek(playhead) } }
+        val target = to.coerceIn(0L, end.coerceAtLeast(0L))
+        playhead = target
+        viewModelScope.launch {
+            runCatching {
+                if (wasPlaying) editorCoordinator.dispatch(EditorIntent.Pause)
+                editorCoordinator.dispatch(EditorIntent.Seek(target))
+            }.onFailure(::fail)
+        }
     }
 
     /** The export settings (the top bar's chip shows the resolution). */
@@ -1301,19 +1307,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         runCatching { editorCoordinator.dispatch(EditorIntent.Save) }
     }
 
-    /** Saves now and lets the player go; a project left with nothing on it is deleted. */
+    /** Saves and closes the active project through its single coordinator/session route. */
     suspend fun close() {
         saveJob?.cancel()
-        val empty = timeline?.rows?.all { it.clips.isEmpty() } ?: false
-        withContext(Threads.commands) {
-            runCatching { pause() }
-            runCatching { clearPlayback() }
-            if (empty) {
-                runCatching { io.github.artcraftandroid.capcraft.core.deleteProject(path) }
-            } else {
-                runCatching { session?.save() }
-            }
-        }
+        playing = false
+        runCatching { editorCoordinator.close() }.onFailure(::fail)
     }
 
     override fun onCleared() {
