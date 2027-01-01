@@ -866,9 +866,11 @@ class LegacyEditorCoordinator(
             projectId = bridge.projectId,
             intent = MutationIntent(operationId = operationId, targetIds = targetIds),
             origin = origin,
+            // Direct project/resource and async operations are one atomic history action;
+            // they have no pointer gesture to correlate or leave unmapped.
             historyGroup = MutationHistoryGroup(
                 groupId = null,
-                boundary = MutationHistoryBoundary.UNMAPPED,
+                boundary = MutationHistoryBoundary.ATOMIC,
             ),
             revisionsBefore = MutationRevisionRange(
                 nativeBefore = before.revision.coerceAtLeast(0L),
