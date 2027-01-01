@@ -85,3 +85,12 @@ All successful timeline mutations are applied through `ProjectWorkspace.dispatch
 | Build/test/CI/device verification | Deferred to Phase 11 |
 
 No build, test, Gradle task, APK, benchmark, or CI workflow was executed. The compatibility bridge and persistent session workspace are source-integrated but not a full backend replacement; canonical backend and undo/redo ownership, and executable validation remain open.
+
+
+## 6. Native execution adapter — result-bearing boundary
+
+The five core timeline mutations (split, duplicate, trim, move, and delete) now execute through `LegacyTimelineExecutionAdapter` instead of being dispatched inline by `LegacyEditorCoordinator`. The adapter returns a structured receipt containing the refreshed native `TimelineView`, operation kind, and the exact set of clip IDs created or removed by that operation. This captures backend-generated identities rather than trying to predict them from the domain preflight.
+
+The coordinator retains the latest receipt for the next reconciliation step and continues to publish the exact native timeline. The adapter is deliberately not presented as a canonical backend: `MobileSession` still performs physical/native mutation and owns undo/redo. Canonical history is therefore not advanced or substituted here. This is an incremental execution-boundary extraction that makes native outcomes explicit and gives the later canonical migration a reliable identity handoff.
+
+UI layout and interaction are unchanged. No build, test, Gradle task, APK, benchmark, or CI workflow was run; executable verification remains reserved for Phase 11.
