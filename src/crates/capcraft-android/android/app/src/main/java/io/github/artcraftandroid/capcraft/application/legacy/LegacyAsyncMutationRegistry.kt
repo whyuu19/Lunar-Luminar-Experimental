@@ -11,9 +11,9 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecu
  */
 internal class LegacyAsyncMutationRegistry {
     sealed interface TerminalClaim {
-        data object Active : TerminalClaim
+        object Active : TerminalClaim
         data class Cancelled(val request: EditorMutationExecutionRequest) : TerminalClaim
-        data object Missing : TerminalClaim
+        object Missing : TerminalClaim
     }
 
     private val active = LinkedHashMap<String, EditorMutationExecutionRequest>()
@@ -54,11 +54,16 @@ internal class LegacyAsyncMutationRegistry {
     @Synchronized
     fun cancelMatching(operationIds: Set<String>): List<EditorMutationExecutionRequest> {
         if (operationIds.isEmpty()) return emptyList()
-        val matches = active.values.filter { it.intent.operationId in operationIds }
-        matches.forEach { request ->
-            if (active.remove(request.transactionId, request)) retainCancelled(request)
+        val cancelledRequests = mutableListOf<EditorMutationExecutionRequest>()
+        active.values.toList().forEach { request ->
+            if (request.intent.operationId in operationIds &&
+                active.remove(request.transactionId, request)
+            ) {
+                retainCancelled(request)
+                cancelledRequests += request
+            }
         }
-        return matches.filter { it.transactionId !in active }
+        return cancelledRequests
     }
 
     @Synchronized
