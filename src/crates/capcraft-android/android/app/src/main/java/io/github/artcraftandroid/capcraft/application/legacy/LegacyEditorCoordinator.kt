@@ -169,7 +169,6 @@ class LegacyEditorCoordinator(
         released = false
         mutationJournal.clear()
         lastMutationTransaction = null
-        lastMutationTransactionByGestureId.clear()
         activeMutationGestureIds.clear()
         observedMutationGestureIds.clear()
         asyncMutationRegistry.reopen()
