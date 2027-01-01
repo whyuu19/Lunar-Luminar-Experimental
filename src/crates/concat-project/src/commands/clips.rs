@@ -43,6 +43,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -62,6 +63,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -84,7 +86,8 @@ pub(super) fn apply(
                 return Ok(Outcome {
                     created_id: None,
                     applied: false,
-                });
+                                ..Outcome::default(),
+            });
             }
             let start = start.max(0.0);
             let total: f64 = items.iter().map(clip_length).sum();
@@ -116,6 +119,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: first,
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -158,6 +162,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -196,6 +201,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -245,6 +251,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -266,6 +273,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -387,12 +395,14 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
         Command::SplitClips { clip_ids, time } => {
             let timeline = project.active_mut();
             let mut created = None;
+            let mut split_lineage = Vec::new();
             for clip_id in clip_ids {
                 let Some(index) = timeline.clips.iter().position(|clip| clip.id == clip_id) else {
                     continue;
@@ -412,7 +422,10 @@ pub(super) fn apply(
                 {
                     tail_source = clip.source_start + consumed;
                 }
+                let source_clip_id = clip_id.clone();
                 tail.id = mint.next("c");
+                let tail_id = tail.id.clone();
+                split_lineage.push(SplitLineage { source_clip_id, created_tail_clip_id: tail_id.clone() });
                 tail.start = clip.start + offset;
                 tail.duration = clip.duration - offset;
                 tail.source_start = tail_source;
@@ -423,7 +436,7 @@ pub(super) fn apply(
                 tail.transition_in = None;
                 tail.fade_in = 0.0;
                 tail.rewindow_keys(whole, offset, whole);
-                created = Some(tail.id.clone());
+                created = Some(tail_id);
                 let head = timeline.clip_at_mut(index);
                 crate::speed::rewindow_clip(head, whole, 0.0, offset);
                 head.duration = offset;
@@ -438,6 +451,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: created,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -512,6 +526,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(media_id),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -542,6 +557,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -688,6 +704,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(freeze_id),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -725,6 +742,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(first.id),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -761,6 +779,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(first.id.clone()),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -803,6 +822,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
