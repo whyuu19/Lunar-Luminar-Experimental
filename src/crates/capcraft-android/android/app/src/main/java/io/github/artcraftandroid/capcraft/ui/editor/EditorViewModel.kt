@@ -671,6 +671,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         edit { applyBatch(batch.toString()) }
     }
 
+    /** Named timeline action so Compose never supplies a MobileSession receiver lambda. */
+    fun toggleClipKeyframe(clipId: String, atMicroseconds: Long) {
+        edit { toggleKeyframe(clipId, atMicroseconds) }
+    }
+
     /** Ends a slider drag: the next move is a new undo step. */
     fun endGesture() {
         val s = session ?: return
