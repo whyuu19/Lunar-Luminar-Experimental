@@ -168,3 +168,13 @@ The transaction record distinguishes `InProgress`, `Applied`, `PartiallyApplied`
 
 
 Speech-model downloads also use a SYSTEM-origin asynchronous transaction when an editor project session is active. They remain resource operations rather than canonical project-edit commands; calls without an active project session do not receive a fabricated project identity.
+
+### Phase 2 — active editor entry-point audit (critical wiring caveat)
+
+A source audit found that the application transaction boundary is implemented in the coordinator route, but the configured Android launch path still selects `CapCraftApplication → MainActivity → EditorScreen → EditorViewModel → MobileSession`. The manifest names `CapCraftApplication`; `MainActivity` waits for its `engine`; and `EditorScreen` constructs the legacy `EditorViewModel` directly. The `LunarLuminarApplication.createEditorWorkspace` factory and `LegacyEditorCoordinator` route are not selected by that inspected launch path.
+
+The active UI currently passes native gesture labels such as `speed`, `volume`, `opacity`, `fadein`, `fadeout`, `basic-x`, `basic-y`, `basic-zoom`, and `basic-rotate` through `EditorViewModel.command/patch`, then calls `EditorViewModel.endGesture()` at slider/ruler completion. Those labels are not application transaction IDs, and the active UI does not demonstrate dispatch through `EditorIntent.EndGesture`.
+
+Accordingly, the previously implemented application transaction boundary should be understood as **coordinator-route coverage only**, not yet active-screen coverage. Actual gesture mapping and canonical history migration are blocked until the configured application composition root and active editor screen/ViewModel are migrated to the coordinator/port route. The two application shells have different startup contracts; switching the manifest class alone would drop the `CapCraftApplication.engine` contract expected by `MainActivity`. See [docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md](docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md) for the verified source path and safe migration order.
+
+No UI redesign or engine behavior was changed in this audit. No build/test/CI/APK/device verification was run; Phase 11 remains the only verification phase.
