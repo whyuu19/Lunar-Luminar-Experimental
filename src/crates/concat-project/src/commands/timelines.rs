@@ -55,6 +55,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -70,6 +71,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -82,6 +84,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -99,6 +102,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -111,6 +115,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -137,6 +142,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
@@ -155,6 +161,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -169,6 +176,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
+                            ..Outcome::default(),
             })
         }
 
@@ -189,6 +197,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: true,
+                            ..Outcome::default(),
             })
         }
 
