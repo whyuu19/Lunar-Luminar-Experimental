@@ -178,7 +178,12 @@ class LegacyEditorCoordinator(
             withContext(Threads.commands) {
                 val timeline = opened.view()
                 val presentation = timeline.toPresentation()
-                Triple(timeline, presentation, LegacyTimelineCommandBridge(presentation))
+                val nativeProjectJson = opened.projectJson()
+                Triple(
+                    timeline,
+                    presentation,
+                    LegacyTimelineCommandBridge(presentation, nativeProjectJson),
+                )
             }
         } catch (failure: Throwable) {
             withContext(NonCancellable + Threads.commands) {
@@ -263,16 +268,22 @@ class LegacyEditorCoordinator(
         val active = legacySession ?: error("No editor session is open.")
         // The active UI still has a few direct legacy edit paths. Refresh from that same session
         // before every typed coordinator mutation so receipts never reconcile against stale UI data.
-        val before = withContext(Threads.commands) { active.view() }
+        val (before, beforeNativeProjectJson) = withContext(Threads.commands) {
+            active.view() to active.projectJson()
+        }
         val beforePresentation = before.toPresentation()
-        val bridge = canonicalTimelineBridge?.also { it.synchronize(beforePresentation) }
-            ?: LegacyTimelineCommandBridge(beforePresentation).also { canonicalTimelineBridge = it }
+        val bridge = canonicalTimelineBridge?.also {
+            it.synchronize(beforePresentation, beforeNativeProjectJson)
+        } ?: LegacyTimelineCommandBridge(beforePresentation, beforeNativeProjectJson).also {
+            canonicalTimelineBridge = it
+        }
+        val beforeCanonicalSnapshot = bridge.snapshot
         legacyTimeline = before
         mutableState.value = mutableState.value.copy(
             isOpen = true,
             timeline = beforePresentation,
-            canUndo = before.canUndo,
-            canRedo = before.canRedo,
+            canUndo = bridge.canUndo,
+            canRedo = bridge.canRedo,
         )
         val gestureId = when (mutation) {
             is EditorMutation.UpdateClipProperties -> mutation.gestureId
@@ -319,22 +330,47 @@ class LegacyEditorCoordinator(
             request = request,
             onTransaction = ::recordMutationTransaction,
         ) {
-            executeLegacyMutation(mutation)
+            try {
+                executeLegacyMutation(mutation)
+            } catch (failure: Throwable) {
+                // Native commands may fail after applying earlier compound sub-steps. Reconcile
+                // the latest complete project as a fresh baseline before another edit can start.
+                withContext(kotlinx.coroutines.NonCancellable + Threads.commands) {
+                    runCatching {
+                        val partialTimeline = active.view()
+                        val partialPresentation = partialTimeline.toPresentation()
+                        val partialProjectJson = active.projectJson()
+                        bridge.synchronize(partialPresentation, partialProjectJson)
+                        legacyTimeline = partialTimeline
+                        mutableState.value = mutableState.value.copy(
+                            timeline = partialPresentation,
+                            canUndo = bridge.canUndo,
+                            canRedo = bridge.canRedo,
+                        )
+                    }
+                }
+                throw failure
+            }
             val after = legacyTimeline ?: error("Legacy mutation completed without a timeline snapshot.")
             val afterPresentation = after.toPresentation()
+            val afterNativeProjectJson = withContext(Threads.commands) { active.projectJson() }
+            val canonicalSnapshot = bridge.recordNativeMutation(
+                presentation = afterPresentation,
+                nativeProjectJson = afterNativeProjectJson,
+                historyGroupId = historyGroup.groupId,
+            ) ?: error("The complete native project snapshot could not be committed to canonical history.")
+            mutableState.value = mutableState.value.copy(
+                canUndo = bridge.canUndo,
+                canRedo = bridge.canRedo,
+            )
             val acceptedReceipt = lastTimelineExecutionResult
             EditorMutationExecutionCompletion(
                 value = Unit,
                 nativeRevisionAfter = afterPresentation.revision,
-                canonicalRevisionAfter = canonicalTimelineBridge?.canonicalRevision,
-                evidence = MutationStateEvidence.TimelineProjection(
-                    beforeRevision = before.toPresentation().revision,
-                    afterRevision = afterPresentation.revision,
-                    description = if (acceptedReceipt != null) {
-                        "The native timeline receipt was accepted and reconciled into the canonical timeline mirror; this is not a complete project snapshot."
-                    } else {
-                        "Only the resulting legacy timeline projection is available. Asset/resource changes, complete clip-property deltas, and native secondary effects are not fully evidenced."
-                    },
+                canonicalRevisionAfter = canonicalSnapshot.revision,
+                evidence = MutationStateEvidence.CompleteProject(
+                    before = beforeCanonicalSnapshot,
+                    after = canonicalSnapshot,
                 ),
                 identities = (
                     acceptedReceipt?.toMutationIdentityDelta()
