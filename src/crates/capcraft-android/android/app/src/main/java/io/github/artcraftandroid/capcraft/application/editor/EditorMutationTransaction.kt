@@ -217,4 +217,8 @@ sealed interface MutationOutcome {
 /** Optional evidence carried by a compound executor when a later step fails. */
 interface MutationFailureEvidence {
     val knownSideEffects: List<MutationSideEffect>
+    val postStateEvidence: MutationStateEvidence? get() = null
+    val postIdentityDelta: MutationIdentityDelta? get() = null
+    val nativeRevisionAfter: Long? get() = null
+    val canonicalRevisionAfter: Long? get() = null
 }
