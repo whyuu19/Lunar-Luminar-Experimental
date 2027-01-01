@@ -115,6 +115,7 @@ class LegacyEditorCoordinator(
     private var lastTimelineExecutionResult: LegacyTimelineExecutionAdapter.Result? = null
     private val timelineExecutionAdapter = LegacyTimelineExecutionAdapter()
     private val mutationExecutionBoundary = EditorMutationExecutionBoundary()
+    private val playbackCoordinator = LegacyPlaybackCoordinator()
 
     /** Latest typed mutation transaction; evidence completeness is carried by the transaction itself. */
     internal var lastMutationTransaction: EditorMutationTransaction? = null
@@ -931,23 +932,16 @@ class LegacyEditorCoordinator(
         )
     }
 
-    /** Reads the legacy playback clock on its owning dispatcher. */
+    /** Reads and publishes the legacy playback clock on its owning dispatcher. */
     private suspend fun refreshPlaybackClock(): EditorWorkspaceState =
         withContext(Threads.commands) {
-            val current = mutableState.value
-            if (!current.isPlaying) return@withContext current
-
-            val end = legacyTimeline?.durationUs ?: 0L
-            val position = runCatching { positionUs() }.getOrDefault(current.playheadUs)
-            val stillPlaying = runCatching { isPlaying() }.getOrDefault(false)
-            val reachedEnd = end > 0L && position >= end
-            val next = current.copy(
-                playheadUs = if (reachedEnd) end else position,
-                isPlaying = stillPlaying && !reachedEnd,
-            )
-            mutableState.value = next
-            if (reachedEnd) runCatching { pause() }
-            next
+            playbackCoordinator.refreshClock(
+                current = mutableState.value,
+                durationUs = legacyTimeline?.durationUs ?: 0L,
+                readPositionUs = { positionUs() },
+                readIsPlaying = { isPlaying() },
+                pausePlayback = { pause() },
+            ).also { mutableState.value = it }
         }
 
     fun publishLegacyTimeline(value: TimelineView?) {
