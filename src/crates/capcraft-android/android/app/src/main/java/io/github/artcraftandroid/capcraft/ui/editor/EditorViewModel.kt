@@ -915,6 +915,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Applies the complete transform shown by the preview overlay, as one native gesture group. */
     fun setPreviewTransform(box: PreviewOverlayBoxPresentation, gestureId: String) {
+        val transactionId = gestureTransactionId(gestureId)
         val item = clip(box.clipId) ?: return
         val values = listOf(
             "offsetX" to box.offsetX,
