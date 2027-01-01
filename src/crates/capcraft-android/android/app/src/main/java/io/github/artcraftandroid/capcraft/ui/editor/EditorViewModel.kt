@@ -1206,7 +1206,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val gestureIds = activeGestureIds.values.toList()
         activeGestureIds.clear()
         if (gestureIds.isEmpty()) {
-            editorCoordinator.dispatch(
+            dispatchEditorIntent(
                 EditorIntent.EndGesture(
                     gestureId = null,
                     closeNative = true,
@@ -1240,7 +1240,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     ) {
         viewModelScope.launch {
             runCatching {
-                editorCoordinator.dispatch(
+                dispatchEditorIntent(
                     EditorIntent.EndGesture(
                         gestureId = gestureId,
                         closeNative = closeNative,
