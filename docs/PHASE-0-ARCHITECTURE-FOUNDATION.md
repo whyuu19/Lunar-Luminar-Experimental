@@ -599,12 +599,29 @@ The Dock's collage entry condition now checks `timelinePresentation` instead of 
 
 Extended `TimelineClipPresentation` with `mediaWidth` and `mediaHeight`, populated by the legacy adapter from source metadata. The ViewModel now uses the immutable timeline presentation for main-track clip lookup, playback duration bounds, beat-cache revision keys, original-size calculations, and main-track presence checks. The old `ClipView` and `RowKind` imports were removed from `EditorViewModel`, and `mainClipAtPlayhead()` now returns `TimelineClipPresentation` through the existing presentation lookup.
 
-**Remaining Phase 0 blockers:**
+**Former Phase 0 blockers — all closed at the source/architecture level on 2027-01-01:**
 
-1. `EditorViewModel` still stores and returns `TimelineView` for mutation results and asynchronous processing callbacks; replace this with application-owned mutation/job result values and publish state through `EditorCoordinator`.
-2. Remove the ViewModel's remaining direct imports of the legacy `Threads` dispatcher and `userMessage` error helper by introducing platform/application ports for document IO scheduling and user-safe failure mapping.
-3. Review remaining UI packages for direct imports from legacy core/engine packages and route any surviving calls through application or platform boundaries.
-4. Complete preview/export lifecycle ownership and shutdown/cancellation/resource-release review.
-5. Reconcile the final architecture and migration documentation, then close Phase 0 only after source-level dependency review confirms the target boundaries.
+1. `EditorViewModel` now exposes and stores only immutable `TimelinePresentation`; mutations and completed processing operations publish the coordinator's application state.
+2. The ViewModel no longer imports the legacy `Threads` dispatcher or `userMessage` error helper. Platform document IO uses `Dispatchers.IO`; engine-specific scheduling and error adaptation remain inside the legacy adapter.
+3. A full source scan of all 57 Kotlin files under `ui/` found no direct `capcraft.core` or `capcraft.engine` import/reference. Clip, lane, package, font, preview-frame, and imported-media read paths use presentation values or application ports.
+4. Preview frame requests are invalidated on session/revision/size/playback changes and composition disposal. Export is explicitly cancellable from the export screen and again on editor close/release. The legacy coordinator owns playback clearing, session save, native destroy, and state reset.
+5. README, roadmap, application contracts, and this architecture log have been reconciled to reflect the final boundary.
 
-Source-level review only. No build, unit/integration test, APK execution, device validation, benchmark, or CI was run, in accordance with the project's Phase 11 verification policy.
+## 47. Phase 0 final architecture closure — 2027-01-01
+
+Phase 0 is **Complete** for its stated purpose: establish the stable project architecture and remove legacy engine dependencies from the UI layer before implementing replacement engine capabilities.
+
+### Final boundary state
+
+- `EditorViewModel` receives `EditorWorkspaceServices` through `LunarLuminarApplication`, depends on `EditorCoordinator`, and exposes `TimelinePresentation` rather than a legacy `TimelineView`.
+- The application contracts own clip/lane/timeline/overlay, package/parameter, font, project-library, preview, and export presentation surfaces. Legacy records are mapped inside their adapters.
+- All 57 Kotlin files under `ui/` were source-scanned. No direct import/reference to `capcraft.core` or `capcraft.engine` remains in that package.
+- `LegacyEditorCoordinator` is the transitional owner of `MobileSession`, playback, old command dispatch, and session destruction. The ViewModel never borrows the native session.
+- `LegacyProjectLibraryAdapter`, `LegacyPreviewCoordinator`, `LegacyExportCoordinator`, and thumbnail/diagnostics adapters remain implementation details. The application composition root chooses them; the UI depends only on ports.
+- `PreviewRequestGate` invalidates stale preview work when session readiness, revision, render size, playback mode, or composition lifetime changes.
+- Active export cancellation is handled by the export screen and again by editor close/release. Release saves the session, clears playback, destroys the native session, and resets coordinator state.
+- The user-visible editor UI and interaction layout were not redesigned as part of this boundary migration.
+
+### Deferred by project policy
+
+No build, tests, APK execution, device validation, performance benchmark, or CI was run. This is a source-level architecture completion only. The replacement engine/runtime implementation remains planned for Phases 1–8, and all executable verification remains reserved for Phase 11.

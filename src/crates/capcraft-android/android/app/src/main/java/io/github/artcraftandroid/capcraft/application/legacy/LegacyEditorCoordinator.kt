@@ -72,9 +72,9 @@ import org.json.JSONObject
 /**
  * Transitional application adapter for the previous editor session.
  *
- * This class owns MobileSession lifecycle and the legacy playback clock while the remaining edit
- * commands are migrated feature-by-feature. The ViewModel may temporarily borrow legacySession
- * for edit operations, but open/seek/playback/history/save/close/release stay behind this port.
+ * This class is the transitional anti-corruption adapter for the previous editor session.
+ * It alone owns MobileSession, legacy timeline records, playback, command dispatch, and native
+ * resource release. The ViewModel receives only EditorCoordinator and immutable presentation data.
  */
 class LegacyEditorCoordinator(
     private val projectPath: String,

@@ -387,7 +387,7 @@ The first architecture-contract slice has been added:
 - Backend-neutral editor/session, command, event, media, preview-frame lease, export-job, and runtime-provider contracts.
 - Android/Compose types are intentionally excluded from the domain and engine API contracts.
 
-The timeline renderer and gesture layer now consume Lunar-owned presentation models; `Timeline.kt` no longer imports legacy `core` or `engine` types. `EditorViewModel.kt` temporarily maps the previous timeline snapshot into this presentation boundary, with an identity cache to avoid rebuilding the read model on every recomposition. Remaining legacy-facing integration is concentrated in the ViewModel command/session bridge, `EditorScreen.kt`, `PreviewOverlay.kt`, `HomeScreen.kt`, and `ExportScreen.kt`. Phase 0 remains In Progress until those boundaries and lifecycle ownership are migrated and source-reviewed.
+**Final Phase 0 outcome (2027-01-01):** the UI boundary migration is complete at source level. All 57 Kotlin source files under `ui/` were reviewed; none imports or directly references `capcraft.core` or `capcraft.engine`. `EditorViewModel` now depends on `EditorCoordinator`, `PreviewCoordinator`, and `ExportCoordinator`, stores only `TimelinePresentation`, and receives its service bundle from the application composition root. The remaining legacy `MobileSession`, `TimelineView`, package/font catalog APIs, imported-media lookup, and native calls are contained inside `application/legacy` adapters behind application-facing presentation ports. Preview request invalidation and export cancellation/session release paths are documented below. This closes Phase 0's architecture/decoupling scope; it does not claim the replacement engine or runtime validation is complete.
 
 **Completion criteria**
 - UI source no longer requires old engine implementation types to define its public state/commands.
@@ -685,16 +685,16 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 - **Architecture direction:** agreed.
 - **README roadmap:** this document.
-- **Implementation roadmap:** Phase 0 is In Progress; foundational domain/timebase/engine API contracts are committed.
+- **Implementation roadmap:** Phase 0 — Complete (source-level architecture and legacy decoupling); Phase 1 is next.
 - **New engine modules:** not yet implemented as a complete replacement.
-- **Legacy UI coupling:** Editor panel writes now use typed mutations or semantic coordinator operations; the `LegacyEditorOperations` facade and generic `vm.edit {}` / `vm.command(...)` bridges have been removed. `LegacyEditorCoordinator` is the only owner of the old `MobileSession` adapter. Timeline and overlay presentation contracts live under `application/editor/presentation`, with layout/formatting helpers kept in UI. Remaining Phase 0 work is concentrated in legacy timeline read models still exposed by `EditorViewModel`/some panels, the diagnostics screen's direct core/engine imports, and final preview/export lifecycle and dependency review.
+- **Legacy UI coupling:** the UI package has zero direct imports/references to `capcraft.core` or `capcraft.engine` in the 57-file source scan. `EditorViewModel` exposes immutable application presentation values and semantic ports; application composition selects the transitional adapters. `LegacyEditorCoordinator`, `LegacyProjectLibraryAdapter`, `LegacyPreviewCoordinator`, `LegacyExportCoordinator`, and related adapters remain intentionally transitional implementation details under `application/legacy`, ready to be replaced by the new modules.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
 ### Phase tracking
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Architecture foundation and legacy decoupling | In Progress — typed panel/timeline/preview writes, async feature coordinator paths, and presentation contracts established; generic panel facade/raw command bridge removed; remaining legacy read-model, diagnostics, preview/export lifecycle, and source dependency review outstanding |
+| 0 | Architecture foundation and legacy decoupling | **Complete** — app-owned presentation/ports, UI legacy dependency scan clean (57 Kotlin files), session/catalog/media/preview/export adapters isolated, and close/release/cancellation ownership documented |
 | 1 | Project Core | Planned |
 | 2 | Timeline Engine | Planned |
 | 3 | Media Engine | Planned |
@@ -881,4 +881,17 @@ The Dock's collage entry condition now checks `timelinePresentation` instead of 
 
 Extended `TimelineClipPresentation` with source media width and height, populated by the transitional adapter. `EditorViewModel` now uses presentation data for main-track clip lookup, playback duration bounds, beat-cache revision checks, original-size calculation, and the main-track presence guard. Its direct `ClipView` and `RowKind` imports and the legacy-typed `mainClipAtPlayhead()` return value have been removed. Existing callers continue to receive the same clip identity and metadata needed by their actions.
 
-This is a read-side migration only. Phase 0 remains **In Progress**: `EditorViewModel` still stores/returns `TimelineView` for mutation compatibility and completed-job callbacks, and still imports the legacy command dispatcher/error helper. The remaining work must move mutation outcomes and asynchronous job results to application-owned values, remove these final UI-layer legacy dependencies, then complete the preview/export lifecycle and whole-source dependency review. No build, test, APK execution, benchmark, or CI was run.
+This was an intermediate checkpoint. It is superseded by the final Phase 0 closure recorded at the end of this README and in `docs/PHASE-0-ARCHITECTURE-FOUNDATION.md`.
+
+### Phase 0 final closure — 2027-01-01
+
+Phase 0 is **Complete** at the architecture-foundation and legacy-decoupling level.
+
+- `ui/` was source-scanned across all 57 Kotlin files. No file directly imports or references `capcraft.core` or `capcraft.engine`.
+- `EditorViewModel` no longer stores, returns, or mutates legacy `TimelineView`; timeline reads and mutation outcomes use `TimelinePresentation`. It no longer imports the legacy dispatcher or engine error formatter.
+- UI reads for timeline clips/lanes, package metadata, font metadata, preview frames, and imported project-media markers are represented by application-owned presentation/port contracts.
+- `LunarLuminarApplication` is the composition root for editor workspace services. Concrete `LegacyEditorCoordinator` selection is not performed in UI code.
+- `LegacyEditorCoordinator.release()` owns session save, playback clearing, native session destruction, and reset. The owned export port is cancelled on editor close and release. `ExportScreen` also cancels an active export on Back; `PreviewRequestGate` invalidates stale frame requests when session/revision/size/playback state changes and when the screen composition is disposed.
+- Legacy adapters still call the previous implementation by design. Their continued presence is not a UI dependency; replacing them is work for the upcoming engine/application implementation phases.
+
+**Scope guard:** Phase 0 completion does not mean the new engine is already implemented, nor does it certify compilation, test success, APK behavior, device performance, or CI status. No build, test, APK run, benchmark, or CI was executed. All executable verification remains reserved for Phase 11.
