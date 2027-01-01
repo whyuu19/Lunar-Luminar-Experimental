@@ -365,6 +365,30 @@ class LegacyEditorCoordinator(
                 canRedo = bridge.canRedo,
             )
             val acceptedReceipt = lastTimelineExecutionResult
+            val identityDelta = beforeCanonicalSnapshot
+                .toMutationIdentityDelta(canonicalSnapshot)
+                .copy(
+                    clipLineage = acceptedReceipt?.toMutationIdentityDelta()?.clipLineage.orEmpty(),
+                )
+                .withObservedAssetEffects(lastCompositionMutationSideEffects)
+            val successSideEffects = when {
+                lastCompositionMutationSideEffects.isNotEmpty() -> lastCompositionMutationSideEffects
+                acceptedReceipt != null -> acceptedReceipt.toAppliedSideEffects()
+                else -> listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        affectedIds = (
+                            identityDelta.createdClips + identityDelta.removedClips + identityDelta.modifiedClips
+                        ).map { it.value }.toSet(),
+                        details = mapOf(
+                            "nativeSnapshot" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                "The complete native project state was captured after successful mutation execution.",
+                            ),
+                        ),
+                    ),
+                )
+            }
             EditorMutationExecutionCompletion(
                 value = Unit,
                 nativeRevisionAfter = afterPresentation.revision,
@@ -373,16 +397,8 @@ class LegacyEditorCoordinator(
                     before = beforeCanonicalSnapshot,
                     after = canonicalSnapshot,
                 ),
-                identities = beforeCanonicalSnapshot
-                    .toMutationIdentityDelta(canonicalSnapshot)
-                    .copy(
-                        clipLineage = acceptedReceipt?.toMutationIdentityDelta()?.clipLineage.orEmpty(),
-                    )
-                    .withObservedAssetEffects(lastCompositionMutationSideEffects),
-                sideEffects = lastCompositionMutationSideEffects.ifEmpty {
-                    acceptedReceipt?.toAppliedSideEffects()
-                        ?: mutation.legacyUnverifiedSideEffects()
-                },
+                identities = identityDelta,
+                sideEffects = successSideEffects,
             )
         }
     }
