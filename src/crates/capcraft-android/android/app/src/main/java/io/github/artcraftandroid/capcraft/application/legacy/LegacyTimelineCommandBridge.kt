@@ -148,7 +148,17 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
         if (incoming.format != current.format) return false
 
         val currentTracks = current.tracks.associateBy { it.id }
-        if (incoming.tracks.map { it.id }.toSet() != currentTracks.keys) return false
+        val incomingTrackIds = incoming.tracks.map { it.id }.toSet()
+        val addedTrackIds = incomingTrackIds - currentTracks.keys
+        val removedTrackIds = currentTracks.keys - incomingTrackIds
+        if (removedTrackIds.isNotEmpty()) return false
+        if (addedTrackIds.isNotEmpty()) {
+            val mutation = result.mutation as? EditorMutation.MoveClipToOverlay ?: return false
+            if (addedTrackIds.size != 1) return false
+            val addedTrack = incoming.tracks.singleOrNull { it.id in addedTrackIds } ?: return false
+            if (addedTrack.kind != TrackKind.OVERLAY) return false
+            if (addedTrack.clips.none { it.id == ClipId(mutation.clipId) }) return false
+        }
         val currentClips = current.tracks.flatMap { it.clips }.associateBy { it.id }
         val lineageSourcesByCreatedId = buildMap<ClipId, ClipId> {
             result.lineage.forEach { lineage ->
@@ -164,8 +174,9 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             incoming.tracks.size,
         )
         for (incomingTrack in incoming.tracks) {
-            val currentTrack = currentTracks[incomingTrack.id] ?: return false
-            if (incomingTrack.kind != currentTrack.kind) return false
+            val currentTrack = currentTracks[incomingTrack.id]
+            if (currentTrack == null && incomingTrack.id !in addedTrackIds) return false
+            if (currentTrack != null && incomingTrack.kind != currentTrack.kind) return false
             val reconciledClips = ArrayList<io.github.artcraftandroid.capcraft.domain.model.TimelineClipSnapshot>(
                 incomingTrack.clips.size,
             )
@@ -181,7 +192,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                     sourceStart = incomingClip.sourceStart,
                 )
             }
-            reconciledTracks += currentTrack.copy(
+            reconciledTracks += (currentTrack ?: incomingTrack).copy(
                 order = incomingTrack.order,
                 clips = reconciledClips,
             )
