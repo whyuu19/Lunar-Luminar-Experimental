@@ -689,37 +689,11 @@ class LegacyEditorCoordinator(
         }
     }
 
-    private fun speechMutationListener(
-        request: EditorMutationExecutionRequest?,
-        callbacks: EditorProcessingCallbacks,
-    ): SpeechListener = object : SpeechListener {
-        override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
-        override fun onDone(result: TimelineView?) {
-            if (request != null) completeAsyncMutation(request, result)
-            else result?.let(::publishLegacyTimeline)
-            callbacks.onCompleted()
-        }
-        override fun onFailed(message: String) {
-            request?.let { failAsyncMutation(it, message) }
-            callbacks.onFailed(message)
-        }
-    }
-
-    private fun trackingMutationListener(
-        request: EditorMutationExecutionRequest,
-        callbacks: EditorProcessingCallbacks,
-        stage: String,
-    ): TrackListener = object : TrackListener {
-        override fun onProgress(fraction: Float) = callbacks.onProgress(fraction, stage)
-        override fun onDone(result: TimelineView) {
-            completeAsyncMutation(request, result)
-            callbacks.onCompleted()
-        }
-        override fun onFailed(message: String) {
-            failAsyncMutation(request, message)
-            callbacks.onFailed(message)
-        }
-    }
+    private val asyncMutationListeners = LegacyAsyncMutationListeners(
+        complete = ::completeAsyncMutation,
+        fail = ::failAsyncMutation,
+        publish = ::publishLegacyTimeline,
+    )
 
     private fun EditorValue.ObjectValue.toJsonObject(): JSONObject =
         JSONObject().also { result ->
@@ -957,7 +931,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.smoothSlowMotion", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.smoothSlowMotion(clipId, enabled, speechMutationListener(request, callbacks))
+                active.smoothSlowMotion(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1413,7 +1387,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.track", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.track(clipId, x, y, trackingMutationListener(request, callbacks, "tracking"))
+                active.track(clipId, x, y, asyncMutationListeners.tracking(request, callbacks, "tracking"))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
@@ -1435,7 +1409,7 @@ class LegacyEditorCoordinator(
         val request = beginAsyncMutation("editor.async.cameraTrack", setOf(clipId))
         try {
             withContext(Threads.commands) {
-                active.cameraTrack(clipId, x, y, zoom, trackingMutationListener(request, callbacks, "camera-tracking"))
+                active.cameraTrack(clipId, x, y, zoom, asyncMutationListeners.tracking(request, callbacks, "camera-tracking"))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             cancelAsyncMutation(request, cancelled.message)
