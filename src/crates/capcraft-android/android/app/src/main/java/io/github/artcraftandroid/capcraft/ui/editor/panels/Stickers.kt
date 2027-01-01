@@ -40,7 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.engine.Threads
+import kotlinx.coroutines.Dispatchers
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -233,7 +233,7 @@ fun StickersPanel(vm: EditorViewModel) {
             return
         }
         scope.launch {
-            val file = withContext(Threads.thumbnails) { stickerFile(vm.path, s) }
+            val file = withContext(Dispatchers.IO) { stickerFile(vm.path, s) }
             if (file != null) vm.addSticker(file)
         }
     }

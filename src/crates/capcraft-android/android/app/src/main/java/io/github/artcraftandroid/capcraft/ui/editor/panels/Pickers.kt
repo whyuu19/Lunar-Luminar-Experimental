@@ -49,10 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.PackageInfo
-import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.core.packages
 import io.github.artcraftandroid.capcraft.core.still
-import io.github.artcraftandroid.capcraft.engine.Threads
+import kotlinx.coroutines.Dispatchers
 import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
@@ -72,7 +72,7 @@ import org.json.JSONObject
 @Composable
 fun rememberPackages(kind: String): List<PackageInfo> {
     val list by produceState(PackageCache.get(kind) ?: emptyList(), kind, PackageCache.version.intValue) {
-        value = PackageCache.get(kind) ?: withContext(Threads.thumbnails) { packages(kind) }.also { PackageCache.put(kind, it) }
+        value = PackageCache.get(kind) ?: withContext(Dispatchers.IO) { packages(kind) }.also { PackageCache.put(kind, it) }
     }
     return list
 }
@@ -469,7 +469,7 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
 private fun filterToAll(vm: EditorViewModel, clipId: String, ids: Set<String>) {
     val chain = vm.clipJson(clipId)?.optJSONArray("videoEffects") ?: JSONArray()
     val link = (0 until chain.length()).map { chain.getJSONObject(it) }.firstOrNull { it.optString("id") in ids }
-    val main = vm.timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
+    val main = vm.timeline?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN } ?: return
     val updates = buildList {
         main.clips.filter { it.id != clipId && (it.kind == "video" || it.kind == "image") }.forEach { other ->
             val theirs = vm.clipJson(other.id)?.optJSONArray("videoEffects") ?: JSONArray()

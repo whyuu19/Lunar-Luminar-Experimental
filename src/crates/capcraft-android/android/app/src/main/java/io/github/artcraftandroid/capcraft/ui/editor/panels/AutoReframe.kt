@@ -50,7 +50,7 @@ fun AutoReframePanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val t = vm.timeline ?: return
     val scope = rememberCoroutineScope()
-    val current = SHAPES.indexOfFirst { (_, r) -> r.first * t.height.toInt() == r.second * t.width.toInt() }
+    val current = SHAPES.indexOfFirst { (_, r) -> r.first * t.height == r.second * t.width }
     var chosen by remember { mutableIntStateOf(if (current >= 0) current else 0) }
     var job by remember { mutableStateOf<Pair<String, Float>?>(null) }
     val listener = remember {

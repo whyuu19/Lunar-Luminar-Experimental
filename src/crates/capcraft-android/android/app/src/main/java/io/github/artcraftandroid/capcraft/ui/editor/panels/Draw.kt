@@ -49,7 +49,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.engine.Threads
+import kotlinx.coroutines.Dispatchers
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -323,7 +323,7 @@ fun DrawPanel(vm: EditorViewModel) {
         }
         val t = vm.timeline ?: return
         scope.launch {
-            val file = withContext(Threads.thumbnails) { render(vm.path, t.width.toInt(), t.height.toInt()) }
+            val file = withContext(Dispatchers.IO) { render(vm.path, t.width.toInt(), t.height.toInt()) }
             Drawing.strokes.clear()
             vm.panel = null
             if (file == null) vm.message = "Could not keep the drawing" else vm.addDrawing(file)

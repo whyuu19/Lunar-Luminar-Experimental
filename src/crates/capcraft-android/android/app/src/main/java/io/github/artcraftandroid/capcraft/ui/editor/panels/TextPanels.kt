@@ -65,7 +65,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.engine.Threads
+import kotlinx.coroutines.Dispatchers
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -108,7 +108,7 @@ private val FONT_KIND = mapOf(
 fun rememberFontFaces(): List<Pair<String, androidx.compose.ui.text.font.FontFamily?>> {
     val faces by androidx.compose.runtime.produceState(FontFaceCache.list) {
         if (FontFaceCache.list.isNotEmpty()) return@produceState
-        value = withContext(Threads.thumbnails) {
+        value = withContext(Dispatchers.IO) {
             runCatching {
                 io.github.artcraftandroid.capcraft.core.fontFaces().map { face ->
                     face.family to runCatching {

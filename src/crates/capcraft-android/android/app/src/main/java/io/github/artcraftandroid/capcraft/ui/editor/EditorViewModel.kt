@@ -10,14 +10,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
+import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
+import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceServices
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
@@ -27,10 +26,10 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
-import io.github.artcraftandroid.capcraft.application.legacy.LegacyEditorCoordinator
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -122,15 +121,13 @@ private const val LINKAGE_EXTRA = "capcraftLinkage"
 const val PHOTO_MARK = "photo.txt"
 
 class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app) {
-    /** Export application boundary; the implementation is replaceable independently from UI. */
-    val exportCoordinator: ExportCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        editorCoordinator.createExportCoordinator(getApplication())
-    }
+    /** The application composition root supplies only ports to the presentation layer. */
+    private val workspaceServices: EditorWorkspaceServices =
+        (app as LunarLuminarApplication).createEditorWorkspace(path)
+    private val editorCoordinator: EditorCoordinator = workspaceServices.editor
 
-    /** Preview adapter; native session/frame access stays outside Compose. */
-    val previewCoordinator: PreviewCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        editorCoordinator.createPreviewCoordinator(getApplication())
-    }
+    val exportCoordinator: ExportCoordinator = workspaceServices.export
+    val previewCoordinator: PreviewCoordinator = workspaceServices.preview
 
     val hasSession: Boolean
         get() = editorCoordinator.hasActiveSession
@@ -144,9 +141,6 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val at = coverAt.coerceIn(0L, (snapshot.durationUs - 1L).coerceAtLeast(0L))
         previewCoordinator.saveCover(path, at, width, height.coerceAtLeast(2))
     }
-
-    /** Owns session lifecycle and playback; all editor writes use typed coordinator mutations. */
-    private val editorCoordinator = LegacyEditorCoordinator(path, getApplication<Application>())
 
     private val thumbnailCoordinator: ThumbnailCoordinator
         get() = (getApplication<Application>() as LunarLuminarApplication).thumbnailCoordinator
@@ -179,7 +173,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
             override fun onCompleted() {
                 viewModelScope.launch {
-                    editorCoordinator.legacyTimeline?.let { timeline = it }
+                    refreshTimeline()
                     scheduleSave()
                     callbacks.onCompleted()
                 }
@@ -293,7 +287,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun removeTranscriptPauses(minimumSilenceMicroseconds: Long, lines: List<TranscriptLineData>) {
         viewModelScope.launch {
             runCatching { editorCoordinator.removeTranscriptPauses(minimumSilenceMicroseconds, lines) }
-                .onSuccess { transcript = it; timeline = editorCoordinator.legacyTimeline; scheduleSave() }
+                .onSuccess { transcript = it; refreshTimeline(); scheduleSave() }
                 .onFailure { fail(it) }
         }
     }
@@ -399,19 +393,18 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    private val timelineState = mutableStateOf<TimelineView?>(null)
     private val timelinePresentationState = mutableStateOf<TimelinePresentation?>(null)
-    var timeline: TimelineView?
-        get() = timelineState.value
-        private set(value) {
-            timelineState.value = value
-            editorCoordinator.publishLegacyTimeline(value)
-            timelinePresentationState.value = editorCoordinator.state.value.timeline
-        }
 
-    /** Immutable timeline projection published by the application coordinator. */
+    /** Immutable timeline snapshot; legacy engine view objects never cross into the UI. */
+    val timeline: TimelinePresentation?
+        get() = timelinePresentationState.value
+
     val timelinePresentation: TimelinePresentation?
         get() = timelinePresentationState.value
+
+    private fun refreshTimeline() {
+        timelinePresentationState.value = editorCoordinator.state.value.timeline
+    }
 
     fun timelineClip(id: String): TimelineClipPresentation? =
         timelinePresentation?.rows?.firstNotNullOfOrNull { row -> row.clips.firstOrNull { it.id == id } }
@@ -527,7 +520,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 editorCoordinator.open(OpenEditorWorkspace(projectLocation = path))
             }.onFailure { fail(it); return@launch }
 
-            timeline = editorCoordinator.legacyTimeline
+            refreshTimeline()
             playhead = 0L
             playing = false
             selected = null
@@ -1021,14 +1014,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.SetClipLoudnessMatch(clipId, enabled))
     }
 
-    private suspend fun applyMutationNow(mutation: EditorMutation): TimelineView? {
+    private suspend fun applyMutationNow(mutation: EditorMutation): TimelinePresentation? {
         if (!hasSession) return null
         val result = runCatching {
             editorCoordinator.dispatch(EditorIntent.ApplyMutation(mutation))
-            editorCoordinator.legacyTimeline
+            editorCoordinator.state.value.timeline
         }
         result.onSuccess { updated ->
-            if (updated != null) timeline = updated
+            if (updated != null) timelinePresentationState.value = updated
             scheduleSave()
         }.onFailure { fail(it) }
         return result.getOrNull()
@@ -1036,7 +1029,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     private fun dispatchMutation(
         mutation: EditorMutation,
-        onApplied: ((TimelineView) -> Unit)? = null,
+        onApplied: ((TimelinePresentation) -> Unit)? = null,
     ) {
         viewModelScope.launch {
             applyMutationNow(mutation)?.let { onApplied?.invoke(it) }
@@ -1322,7 +1315,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val text = captionsOut ?: return
         captionsOut = null
         viewModelScope.launch {
-            val result = withContext(Threads.commands) {
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
                     getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                         ?: error("Could not write the file.")
@@ -1353,17 +1346,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Takes a view an engine job (captions, a reading) finished with. */
-    fun applyView(view: TimelineView, select: String? = null) {
-        timeline = view
-        if (select != null) selected = select
-        scheduleSave()
-    }
-
     /** Shows a failure and logs it. */
     private fun fail(error: Throwable) {
         android.util.Log.w("CapCraft", "edit failed", error)
-        message = error.userMessage
+        message = error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Something went wrong."
     }
 
     private fun scheduleSave() {

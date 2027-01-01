@@ -32,7 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.engine.Threads
+import kotlinx.coroutines.Dispatchers
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -397,7 +397,7 @@ internal fun soundFxSeconds(name: String): Double? = SOUNDS.firstOrNull { it.nam
 internal fun addSoundFx(vm: EditorViewModel, name: String, scope: kotlinx.coroutines.CoroutineScope) {
     val fx = SOUNDS.firstOrNull { it.name == name } ?: return
     scope.launch {
-        val file = withContext(Threads.thumbnails) {
+        val file = withContext(Dispatchers.IO) {
             runCatching {
                 val dir = File(vm.path, "media").apply { mkdirs() }
                 File(dir, "${fx.name}.wav").also { if (!it.exists()) writeWav(it, render(fx)) }
