@@ -343,3 +343,8 @@ A complete source-level scan of the editor UI found that many preserved panels s
 `EditorViewModel.session` now refers to the facade rather than `MobileSession`; the `edit {}` receiver is also `LegacyEditorOperations`. `LegacyEditorCoordinator` serializes edit blocks on the command dispatcher and publishes the resulting timeline. New and migrated code should continue to use `EditorMutation` and semantic coordinator methods; this facade is temporary compatibility scaffolding and does not close Phase 0.
 
 The same source audit restored the `roundToInt` import required by Video Quality's existing progress and slider labels after extracting its media-analysis helper. No build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+### Stable facade identity
+
+The coordinator retains one `LegacyEditorOperations` instance for its lifetime and exposes it only while a native session is active. This keeps Compose effect keys and remembered panel state stable across recomposition; the facade itself resolves the currently active session through its private provider and is never the native session object.

@@ -54,6 +54,9 @@ class LegacyEditorCoordinator(
     var legacySession: MobileSession? = null
         private set
 
+    // Stable wrapper identity matters because Compose panels use the facade as an effect key.
+    private val stablePanelOperations = LegacyEditorOperations { legacySession }
+
     override val hasActiveSession: Boolean
         get() = legacySession != null
 
@@ -61,7 +64,7 @@ class LegacyEditorCoordinator(
         private set
 
     /** Operation facade for panels that still need the previous editing vocabulary. */
-    val panelOperations: LegacyEditorOperations? get() = legacySession?.let { LegacyEditorOperations { legacySession } }
+    val panelOperations: LegacyEditorOperations? get() = stablePanelOperations.takeIf { legacySession != null }
 
     /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
     fun createPreviewCoordinator(context: Context): PreviewCoordinator =
