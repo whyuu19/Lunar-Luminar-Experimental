@@ -194,6 +194,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Loads immutable font-face metadata through the application coordinator. */
     suspend fun fontFaces() = editorCoordinator.fontFaces()
 
+    /** Loads effect/filter package metadata through the application coordinator. */
+    suspend fun packages(kind: String) = editorCoordinator.packages(kind)
+
 
     suspend fun saveCoverFrame(atMicroseconds: Long, width: Int, height: Int) {
         previewCoordinator.saveCover(path, atMicroseconds, width, height)
