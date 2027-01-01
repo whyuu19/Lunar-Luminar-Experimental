@@ -100,10 +100,10 @@ A focused re-read of the active source files confirms the precise remaining leak
 
 | Active source | Current direct dependency/action | Intended application port |
 |---|---|---|
-| `EditorScreen.kt` | Constructs the legacy ViewModel; `rememberFrames` reads `vm.session` and calls native `frame`; `saveCover` reads the session and calls native frame/cover helpers. | `EditorWorkspaceServices.editor` for lifecycle/state and `PreviewCoordinator.renderFrame` / `saveCover` for frame and cover work. |
-| `EditorViewModel.kt` | Imports `MobileSession`; stores `MobileSession?` and `TimelineView?`; opens its own session; exposes `MobileSession.() -> TimelineView`; calls native playback, undo/redo, save, destroy, imports and edits. | `EditorCoordinator` intents, typed mutations, semantic feature/resource methods, and immutable presentation state. The generic lambda must be eliminated, not merely wrapped under another name. |
-| `BasicPanel.kt` | Reads `vm.session`; imports core `ClipBox` and engine `Threads`; performs `clipBoxes(playhead)` directly. | An application-owned clip-transform read model/query, with the legacy adapter as the only owner of `clipBoxes`. |
-| `PanelHost.kt` | Still passes generic session-receiver lambdas for loudness matching, canvas plus collage relayout, and transition batch updates. | Explicit typed mutations or semantic compound-operation intents with one application transaction and one defined history boundary. |
+| `EditorScreen.kt` | Still constructs the legacy ViewModel and uses it for editor lifecycle/state. Preview playback, scrubbing, and cover frame acquisition now call `EditorViewModel` methods backed by `PreviewCoordinator`; the screen no longer reads `vm.session` or calls native `frame()`/bitmap conversion directly. The PlayBar keyframe action is now a named ViewModel method. | `EditorWorkspaceServices.editor` for lifecycle/state and the preview port for all frame and cover work. The active ViewModel/session ownership is still to be migrated. |
+| `EditorViewModel.kt` | Still imports and owns `MobileSession` and `TimelineView`, opens the session itself, runs native playback/history/save/close, and retains an internal `MobileSession.() -> TimelineView` helper. It now exposes preview rendering and cover-save through `PreviewCoordinator`, transform reads through `EditorTimelineReadCoordinator`, and named actions for keyframe toggle, loudness matching, canvas/collage relayout, and transition batches. | Complete migration to `EditorCoordinator` intents/typed mutations, semantic feature/resource methods, immutable presentation state, and one coordinator-owned session. Current named methods are transitional adapters, not proof that mutations now enter `EditorMutationExecutionBoundary`. |
+| `BasicPanel.kt` | The panel no longer imports `ClipBox`, `MobileSession`, or engine dispatchers. It reads `ClipTransformPresentation` through `EditorViewModel.readClipTransform()`, backed by `EditorTimelineReadCoordinator` and a borrowed same-session legacy adapter. | Keep the immutable query port; move the backing session provider under the one future coordinator-owned session during cutover. |
+| `PanelHost.kt` | Loudness matching, canvas+collage relayout, and transition batch updates now call named ViewModel methods rather than passing generic `vm.edit { ... }` lambdas. The named methods still use the transitional legacy executor internally. | Replace transitional ViewModel methods with typed application mutations/compound intents and explicit transaction/history boundaries. |
 | `CapCraftApplication.kt` | Exposes `createEditorWorkspace(projectPath)` returning editor, preview, and export ports; it preserves the existing `engine` bootstrap. | This is the configured composition root that the active screen must actually select. |
 
 ### Required cutover sequence
@@ -123,3 +123,18 @@ A focused re-read of the active source files confirms the precise remaining leak
 - Do not infer a full project/asset receipt from a timeline projection.
 - Preserve the existing Compose layout and interactions during this architecture migration.
 - Do not run build, tests, Gradle, CI, APK, benchmarks, or device checks before Phase 11.
+## Revalidation — first active UI port slices (2027-01-01)
+
+The following source-level migration slices have now been committed to the configured `main` branch:
+
+- `CapCraftApplication` exposes factories for `PreviewCoordinator` and `EditorTimelineReadCoordinator`. Both factories accept a provider for the active `EditorViewModel` session; the adapters borrow that session and do not open or destroy another one.
+- `EditorViewModel` routes playback/scrub/cover frame rendering through `PreviewCoordinator`. The legacy adapter owns native frame calls, thread dispatch, bitmap conversion, and cover persistence.
+- `BasicPanel` now receives an immutable `ClipTransformPresentation` from `EditorTimelineReadCoordinator`; direct `ClipBox` and `Threads.commands` usage was removed from that panel.
+- `PanelHost` now calls named ViewModel actions for loudness matching, canvas/collage relayout, and transition batch application. These methods currently preserve the same legacy operations internally but remove generic native receiver lambdas from those UI call sites.
+- `EditorScreen` now uses a named keyframe-toggle method rather than passing a `MobileSession` receiver lambda.
+
+**Important remaining ownership gap:** `EditorViewModel` still opens and owns `MobileSession`, retains `TimelineView`, and calls native playback, history, save, close, imports, and project mutations. Its internal generic `edit` helper also remains. The active screen does not yet call `CapCraftApplication.createEditorWorkspace`, and the coordinator transaction boundary is therefore still not the configured screen's mutation owner. These slices reduce direct UI/native coupling; they do not close the active-entrypoint migration.
+
+**Current incremental result:** `EditorScreen` no longer reads `vm.session` or invokes native frame APIs; `BasicPanel` no longer reads `vm.session` or imports core/engine types; `PanelHost` no longer uses the three identified generic `vm.edit` blocks; the PlayBar no longer passes a generic edit lambda. All other UI call sites and ViewModel-owned legacy operations still require a full port inventory and migration.
+
+No source builds, tests, Gradle tasks, APK runs, benchmarks, device checks, or CI were performed. All executable verification remains reserved for Phase 11.
