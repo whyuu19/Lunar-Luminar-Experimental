@@ -897,6 +897,7 @@ private fun uncertainCompoundEffect(
     kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
     affectedIds: Set<String>,
     description: String,
+    details: Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue> = emptyMap(),
 ): io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect =
     io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
         kind = kind,
@@ -904,7 +905,7 @@ private fun uncertainCompoundEffect(
         affectedIds = affectedIds,
         details = mapOf(
             "uncertainty" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(description),
-        ),
+        ) + details,
     )
 
 private fun observeCompoundTimelineDelta(
@@ -983,6 +984,7 @@ private fun compoundEffect(
     kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
     affectedIds: Set<String>,
     step: String,
+    details: Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue> = emptyMap(),
 ): io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect =
     io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
         kind = kind,
@@ -990,5 +992,5 @@ private fun compoundEffect(
         affectedIds = affectedIds,
         details = mapOf(
             "step" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(step),
-        ),
+        ) + details,
     )
