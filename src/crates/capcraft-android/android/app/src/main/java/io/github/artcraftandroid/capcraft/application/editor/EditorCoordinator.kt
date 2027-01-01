@@ -267,5 +267,12 @@ sealed interface EditorIntent {
     data object Save : EditorIntent
     data object PlaybackTick : EditorIntent
     data class ApplyMutation(val mutation: EditorMutation) : EditorIntent
-    data object EndGesture : EditorIntent
+    data class BeginGesture(val gestureId: String) : EditorIntent {
+        init { require(gestureId.isNotBlank()) }
+    }
+    data class EndGesture(
+        val gestureId: String? = null,
+        val closeNative: Boolean = true,
+        val cancelled: Boolean = false,
+    ) : EditorIntent
 }

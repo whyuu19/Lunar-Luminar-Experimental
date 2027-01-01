@@ -411,7 +411,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     private val activeGestureIds = mutableMapOf<String, String>()
 
     private fun gestureTransactionId(label: String): String =
-        activeGestureIds.getOrPut(label) { java.util.UUID.randomUUID().toString() }
+        activeGestureIds.getOrPut(label) {
+            java.util.UUID.randomUUID().toString().also(::dispatchGestureBegin)
+        }
 
 
     fun open(incoming: List<Uri>, then: String? = null) {
@@ -1148,34 +1150,62 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.ToggleClipKeyframe(clipId, atMicroseconds))
     }
 
-    /** Starts a UI gesture before its first value update, allocating its transaction identity. */
+    /** Starts one pointer/slider gesture and registers the exact ID with the application coordinator. */
     fun beginGesture(label: String) {
         require(label.isNotBlank())
-        activeGestureIds[label] = java.util.UUID.randomUUID().toString()
+        gestureTransactionId(label)
     }
 
-    /**
-     * Ends one labelled UI gesture. Native gesture history is closed only when no other
-     * labelled gesture remains active, so overlapping controls cannot terminate each other's
-     * grouping boundary.
-     */
-    fun endGesture(label: String) {
+    /** Ends or cancels one labelled gesture while preserving other overlapping gesture groups. */
+    fun endGesture(label: String, cancelled: Boolean = false) {
         require(label.isNotBlank())
-        activeGestureIds.remove(label)
-        if (activeGestureIds.isNotEmpty()) return
-        dispatchGestureEnd()
+        val gestureId = activeGestureIds.remove(label) ?: return
+        dispatchGestureEnd(
+            gestureId = gestureId,
+            closeNative = activeGestureIds.isEmpty(),
+            cancelled = cancelled,
+        )
     }
 
-    /** Ends every active gesture for callers that own the whole editor interaction surface. */
-    fun endGesture() {
+    /** Ends/cancels all active gestures owned by this editor interaction surface. */
+    fun endGesture(cancelled: Boolean = false) {
+        val gestureIds = activeGestureIds.values.toList()
         activeGestureIds.clear()
-        dispatchGestureEnd()
+        if (gestureIds.isEmpty()) {
+            dispatchGestureEnd(gestureId = null, closeNative = true, cancelled = cancelled)
+        } else {
+            gestureIds.forEachIndexed { index, gestureId ->
+                dispatchGestureEnd(
+                    gestureId = gestureId,
+                    closeNative = index == gestureIds.lastIndex,
+                    cancelled = cancelled,
+                )
+            }
+        }
     }
 
-    private fun dispatchGestureEnd() {
+    private fun dispatchGestureBegin(gestureId: String) {
         viewModelScope.launch {
-            runCatching { editorCoordinator.dispatch(EditorIntent.EndGesture) }
+            runCatching { editorCoordinator.dispatch(EditorIntent.BeginGesture(gestureId)) }
                 .onFailure(::fail)
+        }
+    }
+
+    private fun dispatchGestureEnd(
+        gestureId: String?,
+        closeNative: Boolean,
+        cancelled: Boolean,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                editorCoordinator.dispatch(
+                    EditorIntent.EndGesture(
+                        gestureId = gestureId,
+                        closeNative = closeNative,
+                        cancelled = cancelled,
+                    ),
+                )
+            }.onFailure(::fail)
         }
     }
 

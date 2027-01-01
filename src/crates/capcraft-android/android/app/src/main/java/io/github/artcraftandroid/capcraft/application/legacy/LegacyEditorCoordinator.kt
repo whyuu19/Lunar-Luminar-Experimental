@@ -77,6 +77,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -93,6 +95,10 @@ class LegacyEditorCoordinator(
 ) : EditorCoordinator {
     private val mutableState = MutableStateFlow(EditorWorkspaceState())
     override val state: StateFlow<EditorWorkspaceState> = mutableState.asStateFlow()
+    /** Serializes mutation and gesture-boundary dispatch so end/cancel cannot overtake an update. */
+    private val mutationDispatchMutex = Mutex()
+    private val activeMutationGestureIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val observedMutationGestureIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private var ownedLegacySession: MobileSession? = null
     private var released = false
@@ -216,9 +222,17 @@ class LegacyEditorCoordinator(
                 publishPlaying(false)
             }
             EditorIntent.PlaybackTick -> refreshPlaybackClock()
-            is EditorIntent.ApplyMutation -> applyMutation(intent.mutation)
-            EditorIntent.EndGesture -> withContext(Threads.commands) {
-                legacySession?.endGesture()
+            is EditorIntent.BeginGesture -> mutationDispatchMutex.withLock {
+                activeMutationGestureIds.add(intent.gestureId)
+            }
+            is EditorIntent.ApplyMutation -> mutationDispatchMutex.withLock {
+                applyMutation(intent.mutation)
+            }
+            is EditorIntent.EndGesture -> mutationDispatchMutex.withLock {
+                completeMutationGesture(intent.gestureId, intent.cancelled)
+                if (intent.closeNative) {
+                    withContext(Threads.commands) { legacySession?.endGesture() }
+                }
             }
             EditorIntent.Undo -> applyHistoryStep(undo = true)
             EditorIntent.Redo -> applyHistoryStep(undo = false)
@@ -258,18 +272,29 @@ class LegacyEditorCoordinator(
             else -> null
         }?.takeIf(String::isNotBlank)
 
+        val transactionId = UUID.randomUUID().toString()
+        val historyGroup = if (gestureId == null) {
+            MutationHistoryGroup(transactionId, MutationHistoryBoundary.ATOMIC)
+        } else {
+            activeMutationGestureIds.add(gestureId)
+            MutationHistoryGroup(
+                gestureId,
+                if (observedMutationGestureIds.add(gestureId)) {
+                    MutationHistoryBoundary.BEGIN
+                } else {
+                    MutationHistoryBoundary.CONTINUE
+                },
+            )
+        }
         val request = EditorMutationExecutionRequest(
-            transactionId = UUID.randomUUID().toString(),
+            transactionId = transactionId,
             projectId = bridge.projectId,
             intent = MutationIntent(
                 operationId = "editor.mutation.${mutation::class.simpleName ?: "unknown"}",
                 mutation = mutation,
             ),
             origin = MutationOrigin.USER,
-            historyGroup = MutationHistoryGroup(
-                groupId = gestureId,
-                boundary = MutationHistoryBoundary.UNMAPPED,
-            ),
+            historyGroup = historyGroup,
             revisionsBefore = MutationRevisionRange(
                 nativeBefore = before.toPresentation().revision,
                 nativeAfter = null,
@@ -303,6 +328,45 @@ class LegacyEditorCoordinator(
                 sideEffects = lastCompositionMutationSideEffects.ifEmpty {
                     mutation.legacyUnverifiedSideEffects()
                 },
+            )
+        }
+    }
+
+    /** Closes a transaction gesture group without confusing it with native undo ownership. */
+    private fun completeMutationGesture(gestureId: String?, cancelled: Boolean) {
+        val current = lastMutationTransaction
+        val replacementBoundary = if (cancelled) {
+            MutationHistoryBoundary.CANCEL
+        } else {
+            MutationHistoryBoundary.END
+        }
+        if (gestureId == null) {
+            activeMutationGestureIds.clear()
+            observedMutationGestureIds.clear()
+            if (
+                current != null &&
+                current.historyGroup.boundary in setOf(
+                    MutationHistoryBoundary.BEGIN,
+                    MutationHistoryBoundary.CONTINUE,
+                )
+            ) {
+                lastMutationTransaction = current.copy(
+                    historyGroup = current.historyGroup.copy(boundary = replacementBoundary),
+                )
+            }
+            return
+        }
+        activeMutationGestureIds.remove(gestureId)
+        observedMutationGestureIds.remove(gestureId)
+        if (
+            current?.historyGroup?.groupId == gestureId &&
+            current.historyGroup.boundary in setOf(
+                MutationHistoryBoundary.BEGIN,
+                MutationHistoryBoundary.CONTINUE,
+            )
+        ) {
+            lastMutationTransaction = current.copy(
+                historyGroup = current.historyGroup.copy(boundary = replacementBoundary),
             )
         }
     }

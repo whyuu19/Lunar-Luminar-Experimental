@@ -78,6 +78,7 @@ enum class MutationHistoryBoundary {
     BEGIN,
     CONTINUE,
     END,
+    CANCEL,
 }
 
 /** Native and canonical revisions are tracked independently until one owner is established. */
