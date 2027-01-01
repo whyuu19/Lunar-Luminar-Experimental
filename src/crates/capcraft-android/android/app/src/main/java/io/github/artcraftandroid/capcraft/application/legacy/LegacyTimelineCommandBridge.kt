@@ -265,12 +265,10 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             val afterEntry = afterRowsByClip[clipId] ?: return false
             val beforeClip = beforeEntry.second
             val afterClip = afterEntry.second
-            if (clipId == result.mutation.clipId) {
-                if (beforeClip.copy(trackId = afterClip.trackId) != afterClip) return false
-                continue
+            if (clipId != result.mutation.clipId && beforeClip.trackId != afterClip.trackId) {
+                return false
             }
-
-            val expectedStartUs = if (
+            val expectedStartUs = if (clipId != result.mutation.clipId &&
                 beforeEntry.first.kind == TimelineLaneKind.MAIN &&
                 beforeClip.startUs.toDouble() >= selectedEndUs.toDouble() - 1.0
             ) {
@@ -278,7 +276,17 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
             } else {
                 beforeClip.startUs
             }
-            if (beforeClip.copy(startUs = expectedStartUs) != afterClip) return false
+            if (kotlin.math.abs(afterClip.startUs.toDouble() - expectedStartUs.toDouble()) > 1.0) {
+                return false
+            }
+            // json is a compatibility serialization and may embed placement; the typed fields
+            // above are the canonical comparison surface for this receipt.
+            if (beforeClip.copy(
+                    trackId = afterClip.trackId,
+                    startUs = afterClip.startUs,
+                    json = afterClip.json,
+                ) != afterClip
+            ) return false
         }
         return true
     }
