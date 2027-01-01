@@ -387,7 +387,7 @@ The first architecture-contract slice has been added:
 - Backend-neutral editor/session, command, event, media, preview-frame lease, export-job, and runtime-provider contracts.
 - Android/Compose types are intentionally excluded from the domain and engine API contracts.
 
-**Final Phase 0 outcome (2027-01-01):** the UI boundary migration is complete at source level. All 57 Kotlin source files under `ui/` were reviewed; none imports or directly references `capcraft.core` or `capcraft.engine`. `EditorViewModel` now depends on `EditorCoordinator`, `PreviewCoordinator`, and `ExportCoordinator`, stores only `TimelinePresentation`, and receives its service bundle from the application composition root. The remaining legacy `MobileSession`, `TimelineView`, package/font catalog APIs, imported-media lookup, and native calls are contained inside `application/legacy` adapters behind application-facing presentation ports. Preview request invalidation and export cancellation/session release paths are documented below. This closes Phase 0's architecture/decoupling scope; it does not claim the replacement engine or runtime validation is complete.
+**Phase 0 status correction (2027-01-01):** the earlier claim that the active UI boundary migration was complete is superseded by the active-entrypoint re-audit below. The configured editor still instantiates the legacy `EditorViewModel`, which imports and owns `MobileSession` and `TimelineView`; `EditorScreen`, `BasicPanel`, and selected `PanelHost` paths still touch legacy session or command APIs. The application-facing coordinator and presentation contracts exist, but they are not yet the active screen's single session owner. Phase 0's architecture foundation is present; the outstanding UI/application cutover is tracked as a Phase 2 integration blocker. Do not treat the earlier 57-file zero-reference claim as the current source status.
 
 **Completion criteria**
 - UI source no longer requires old engine implementation types to define its public state/commands.
@@ -709,9 +709,9 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 - **Architecture direction:** agreed.
 - **README roadmap:** this document.
-- **Implementation roadmap:** Phase 0 — Complete; Phase 1 — Complete (source-level Project Core); Phase 2 — core source complete, UI/application binding open; Phase 3 is next after Phase 2 integration closure.
+- **Implementation roadmap:** Phase 0 — architecture foundation established; final active-UI decoupling remains subject to the Phase 2 entry-point integration; Phase 1 — Complete (source-level Project Core); Phase 2 — timeline core implemented, canonical mutation/history ownership and active UI/application binding remain open; Phase 3 is blocked until Phase 2 closure.
 - **New engine modules:** not yet implemented as a complete replacement. The canonical Project Core and session-command handoff contracts are established; engine implementations follow in Phases 2–8.
-- **Legacy UI coupling:** the UI package has zero direct imports/references to `capcraft.core` or `capcraft.engine` in the 57-file source scan. `EditorViewModel` exposes immutable application presentation values and semantic ports; application composition selects the transitional adapters. `LegacyEditorCoordinator`, `LegacyProjectLibraryAdapter`, `LegacyPreviewCoordinator`, `LegacyExportCoordinator`, and related adapters remain intentionally transitional implementation details under `application/legacy`, ready to be replaced by the new modules.
+- **Legacy UI coupling:** not fully closed. The configured `EditorScreen` still creates `EditorViewModel.Factory(app, path)` directly. That ViewModel imports/owns `MobileSession` and `TimelineView`; `BasicPanel` reads `vm.session` and uses core `ClipBox`/engine dispatcher APIs; `PanelHost` retains generic legacy edit lambdas. `CapCraftApplication.createEditorWorkspace` and its `EditorWorkspaceServices` exist, but the active screen does not yet select them. See `docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md`.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
 ### Phase tracking
@@ -1040,3 +1040,18 @@ The active UI currently passes native gesture labels such as `speed`, `volume`, 
 Accordingly, the previously implemented application transaction boundary should be understood as **coordinator-route coverage only**, not yet active-screen coverage. Actual gesture mapping and canonical history migration are blocked until the configured application composition root and active editor screen/ViewModel are migrated to the coordinator/port route. The application roots have now been unified: `CapCraftApplication` keeps the `engine` startup contract and exposes the editor service factory, while `LunarLuminarApplication` is a compatibility subclass. The manifest remains unchanged. `MainActivity` and `EditorScreen` still do not call that factory, so the active ViewModel route remains to be migrated. See `docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md`. See [docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md](docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md) for the verified source path and safe migration order.
 
 No UI redesign or engine behavior was changed in this audit. No build/test/CI/APK/device verification was run; Phase 11 remains the only verification phase.
+
+
+### Phase 2 — active UI port revalidation (2027-01-01)
+
+A fresh source re-read confirms the integration blocker is still present in the configured launch route:
+
+- `EditorScreen` creates `EditorViewModel.Factory(app, path)` and calls `vm.open(...)`; it does not call `CapCraftApplication.createEditorWorkspace`.
+- `EditorViewModel` directly imports `MobileSession`, stores `session: MobileSession?` and `timeline: TimelineView?`, opens the native session itself, and exposes `edit(block: MobileSession.() -> TimelineView)`.
+- Playback/history/save/close paths still call native session methods. The UI preview loop and cover capture also call `session.frame(...)` directly through the ViewModel.
+- `BasicPanel` reads `vm.session` and calls `clipBoxes` through core `ClipBox` and the engine command dispatcher. `PanelHost` still has generic `vm.edit { ... }` calls for loudness matching, canvas/collage work, and batch transition updates.
+- `CapCraftApplication.createEditorWorkspace` already creates an `EditorCoordinator`, `PreviewCoordinator`, and `ExportCoordinator`; `PreviewCoordinator` already exposes frame rendering and cover-save ports. These are available foundations, not proof that the active editor uses them.
+
+**Cutover safety rule:** the new screen ViewModel must open and own exactly one workspace through the application composition root. Do not open a second `MobileSession` alongside `LegacyEditorCoordinator`, and do not keep the old and new sessions concurrently writing the same project. The 56-function/state inventory in `docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md` remains the mapping baseline.
+
+**Phase 2 closure gates remain:** (1) the configured screen is routed through the application workspace and all editor actions have semantic application ports; (2) `ui/**` no longer depends on `MobileSession`, `TimelineView`, `ClipBox`, engine dispatchers, or native callback types; (3) preview/export/save/close/async cancellation use those ports with one session owner; (4) UI gesture IDs are generated at actual interaction boundaries and correlated through begin/continue/end/cancel; (5) every project mutation—including track/asset/resource changes, native packing/linkage side effects, composite operations, and async results—has a complete canonical transaction/reconciliation path; and (6) canonical history owns Undo/Redo without clearing or rebuilding its journal from native snapshots. Phase 2 is **not complete** until these gates are satisfied. No build, test, Gradle, APK, benchmark, device check, or CI was run; executable verification stays deferred to Phase 11.
