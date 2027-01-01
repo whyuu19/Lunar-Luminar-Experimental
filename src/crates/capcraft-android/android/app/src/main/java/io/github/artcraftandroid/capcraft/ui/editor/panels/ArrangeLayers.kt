@@ -74,7 +74,7 @@ fun ArrangeLayersPanel(vm: EditorViewModel) {
     val place = layers.indexOfFirst { it.id == clip.id }
 
     fun put(moving: ClipView, target: ClipView, above: Boolean) {
-        if (moving.id != target.id) vm.edit(select = { moving.id }) { arrange(moving.id, target.id, above) }
+        if (moving.id != target.id) vm.arrangeClip(moving.id, target.id, above)
     }
 
     PanelFrame("Arrange layers", vm, height = 216.dp, titleOnTop = true) {
