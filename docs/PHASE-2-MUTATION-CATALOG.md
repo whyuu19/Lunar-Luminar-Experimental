@@ -178,3 +178,17 @@ The active UI currently passes native gesture labels such as `speed`, `volume`, 
 Accordingly, the previously implemented application transaction boundary should be understood as **coordinator-route coverage only**, not yet active-screen coverage. Actual gesture mapping and canonical history migration are blocked until the configured application composition root and active editor screen/ViewModel are migrated to the coordinator/port route. The application roots have now been unified: `CapCraftApplication` keeps the `engine` startup contract and exposes the editor service factory, while `LunarLuminarApplication` is a compatibility subclass. The manifest remains unchanged. `MainActivity` and `EditorScreen` still do not call that factory, so the active ViewModel route remains to be migrated. See `docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md`. See [docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md](docs/PHASE-2-ACTIVE-ENTRYPOINT-AUDIT.md) for the verified source path and safe migration order.
 
 No UI redesign or engine behavior was changed in this audit. No build/test/CI/APK/device verification was run; Phase 11 remains the only verification phase.
+
+## Update — mutation evidence hardening (2027-01-02)
+
+Phase 2 remains **IN PROGRESS**. The following implementation work is now present on `main`:
+
+- Mutation execution is distributed across the composition, clip-structure, animation, batch-property, clip-state, and settings executors. The coordinator still owns dispatch and native-session orchestration.
+- The transaction boundary accepts known partial side effects from failures and cancellation. Compound executors now preserve imported asset identities when exposed, observed clip/track identity deltas, and explicit `UNKNOWN` evidence where the native API does not expose exact resource IDs or rollback state.
+- Composition paths now retain evidence for main/overlay/audio/sticker imports, collage and AutoCut sub-steps, audio extraction, freeze operations, and derived-media paths. The native duplicate path propagates failures when copied clip properties, in-points, media probing, or trimming cannot complete.
+- Structure mutations such as arrange, reach, timeline-range cut, lasting-text, text splitting, and caption insertion snapshot the native timeline around failure. Animation/keyframe, batch-property, clip-state, and settings operations report their exact target clip/resource keys as unknown rather than silently implying rollback.
+- Native follow-up errors from main-lane packing and linked-clip movement are propagated instead of being ignored.
+
+**Still open:** these receipts are not a complete native resource/asset delta. Several derived-media and project-resource effects remain `UNKNOWN`; there is no complete rollback proof for every compound operation. Continue auditing the remaining native session helpers and every mutation family before declaring the transaction-evidence criterion complete.
+
+Builds, tests, APK generation, and CI remain deferred until Phase 11.
