@@ -1044,6 +1044,21 @@ class LegacyEditorCoordinator(
     }
 
     /** Starts a callback-driven operation and leaves its transaction open until a terminal callback. */
+    private suspend fun beginAsyncMutationOrReport(
+        operationId: String,
+        targetIds: Set<String> = emptySet(),
+        callbacks: EditorProcessingCallbacks,
+    ): EditorMutationExecutionRequest? = try {
+        beginAsyncMutation(operationId, targetIds)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        callbacks.onFailed(
+            failure.message ?: "Another project processing operation is already active.",
+        )
+        null
+    }
+
     private suspend fun beginAsyncMutation(
         operationId: String,
         targetIds: Set<String> = emptySet(),
@@ -1587,7 +1602,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.smoothSlowMotion", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.smoothSlowMotion", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.smoothSlowMotion(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
@@ -1603,7 +1618,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.removeFlicker", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.removeFlicker", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.removeFlicker(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
@@ -1625,7 +1640,7 @@ class LegacyEditorCoordinator(
     ) {
         val active = legacySession ?: error("No editor session is open.")
         require(canvasWidth >= 2 && canvasHeight >= 2)
-        val request = beginAsyncMutation("editor.async.autoReframe", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.autoReframe", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 val current = legacyTimeline ?: active.view()
@@ -1681,7 +1696,7 @@ class LegacyEditorCoordinator(
     ) {
         val active = legacySession ?: error("No editor session is open.")
         require(level >= 0)
-        val request = beginAsyncMutation("editor.async.stabilize", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.stabilize", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.stabilize(clipId, level.toUInt(), asyncMutationListeners.speech(request, callbacks))
@@ -1701,7 +1716,7 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.removeBackground", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.removeBackground", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.removeBackground(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
@@ -1726,7 +1741,7 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.autoCaptions")
+        val request = beginAsyncMutationOrReport("editor.async.autoCaptions", callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.autoCaptions(modelId, replaceExisting, asyncMutationListeners.speech(request, callbacks))
@@ -1746,7 +1761,7 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.autoLyrics")
+        val request = beginAsyncMutationOrReport("editor.async.autoLyrics", callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.autoLyrics(modelId, replaceExisting, asyncMutationListeners.speech(request, callbacks))
@@ -1768,7 +1783,7 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.speakText")
+        val request = beginAsyncMutationOrReport("editor.async.speakText", callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.speakText(text, atMicroseconds, modelId, voiceIndex, asyncMutationListeners.speech(request, callbacks))
@@ -1789,7 +1804,7 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.textToSpeech", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.textToSpeech", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.textToSpeech(clipId, modelId, voiceIndex, asyncMutationListeners.speech(request, callbacks))
@@ -1880,7 +1895,7 @@ class LegacyEditorCoordinator(
         val selectedVoice = withContext(Threads.thumbnails) {
             voices().firstOrNull { it.id == voiceId } ?: error("The selected voice is unavailable.")
         }
-        val request = beginAsyncMutation("editor.async.enterCaptionsSpoken")
+        val request = beginAsyncMutationOrReport("editor.async.enterCaptionsSpoken", callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.enterCaptionsSpoken(
@@ -1934,7 +1949,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun readSmartStrokes(clipId: String, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.readSmartStrokes", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.readSmartStrokes", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.readSmartStrokes(clipId, asyncMutationListeners.speech(request, callbacks))
@@ -1950,7 +1965,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun bodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.bodyEffect", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.bodyEffect", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.bodyEffect(clipId, kind, asyncMutationListeners.speech(request, callbacks))
@@ -1966,7 +1981,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun isolateVoice(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.isolateVoice", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.isolateVoice", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.isolateVoice(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
@@ -1994,7 +2009,7 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.motionBlur", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.motionBlur", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.motionBlur(
@@ -2018,7 +2033,7 @@ class LegacyEditorCoordinator(
 
     override suspend fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.enhance", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.enhance", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.enhance(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
@@ -2044,7 +2059,7 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.track", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.track", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.track(clipId, x, y, asyncMutationListeners.tracking(request, callbacks, "tracking"))
@@ -2066,7 +2081,7 @@ class LegacyEditorCoordinator(
         callbacks: EditorProcessingCallbacks,
     ) {
         val active = legacySession ?: error("No editor session is open.")
-        val request = beginAsyncMutation("editor.async.cameraTrack", setOf(clipId))
+        val request = beginAsyncMutationOrReport("editor.async.cameraTrack", setOf(clipId), callbacks) ?: return
         try {
             withContext(Threads.commands) {
                 active.cameraTrack(clipId, x, y, zoom, asyncMutationListeners.tracking(request, callbacks, "camera-tracking"))
