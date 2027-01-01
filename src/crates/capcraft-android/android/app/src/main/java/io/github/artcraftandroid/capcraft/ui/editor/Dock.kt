@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.MaterialIcons
@@ -730,8 +731,8 @@ private fun SearchSubheading(title: String, onMore: () -> Unit) {
 @Composable
 private fun EffectRow(
     vm: EditorViewModel,
-    line: List<io.github.artcraftandroid.capcraft.core.PackageInfo>,
-    onPick: (io.github.artcraftandroid.capcraft.core.PackageInfo) -> Unit,
+    line: List<PackagePresentation>,
+    onPick: (PackagePresentation) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         line.forEach { e ->
