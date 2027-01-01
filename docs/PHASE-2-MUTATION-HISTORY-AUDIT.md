@@ -261,3 +261,8 @@ Phase 2 implementation is **COMPLETE at source level**. This is not a claim of s
 External-resource failure receipts now retain source URI/path metadata; compound import receipts preserve the path together with observed asset IDs. Media import, generated drawing/sticker/sound assets, and cover persistence use temporary-file writes with final same-directory rename. Look imports use isolated temporary files, and failed voiceover recordings are deleted. These measures ensure failed file creation does not silently leave a partially written asset that appears complete.
 
 The retention policy remains unchanged: project files are not removed by Undo/Redo, and project deletion/trash lifecycle is responsible for eventual cleanup.
+
+
+### No-op failure preservation
+
+The final failure-path audit removed history-reset fallbacks when a failed operation produces no native project change. In that case the existing canonical snapshot is retained; it is no longer passed through synchronize(), which previously could clear the user's prior Undo/Redo entries. If a real partial native change is observed, it is still committed as a separate canonical snapshot with failure evidence.
