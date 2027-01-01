@@ -773,3 +773,6 @@ The Text panel now loads project font metadata through `EditorCoordinator.readPr
 
 
 Picker tile source frames now flow through `PreviewCoordinator.renderMediaFrame`; the legacy preview adapter owns the session call, worker dispatcher, and Bitmap conversion. `Pickers.kt` no longer borrows the session or converts the native frame itself.
+
+
+Auto Reframe and Stabilize now start through semantic `EditorCoordinator` operations with `EditorProcessingCallbacks`. Their legacy adapter owns session access, command serialization, canvas resizing for Auto Reframe, and native listener conversion. The panels retain their existing shape/level selectors, progress indicators, stop controls, completion messages, and save behavior, but no longer borrow the legacy session directly.

@@ -208,6 +208,21 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    fun autoReframe(clipId: String, canvasWidth: Int, canvasHeight: Int, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching {
+                editorCoordinator.autoReframe(clipId, canvasWidth, canvasHeight, bridgeProcessingCallbacks(callbacks))
+            }.onFailure { callbacks.onFailed(it.message ?: "Could not reframe the clip") }
+        }
+    }
+
+    fun stabilize(clipId: String, level: Int, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.stabilize(clipId, level, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not stabilize the clip") }
+        }
+    }
+
     private val timelineState = mutableStateOf<TimelineView?>(null)
     private val timelinePresentationState = mutableStateOf<TimelinePresentation?>(null)
     var timeline: TimelineView?

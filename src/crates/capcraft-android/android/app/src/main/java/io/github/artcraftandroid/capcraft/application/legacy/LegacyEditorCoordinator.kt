@@ -501,6 +501,57 @@ class LegacyEditorCoordinator(
         }
     }
 
+    override suspend fun autoReframe(
+        clipId: String,
+        canvasWidth: Int,
+        canvasHeight: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        require(canvasWidth >= 2 && canvasHeight >= 2)
+        withContext(Threads.commands) {
+            val current = legacyTimeline ?: active.view()
+            val canvasUpdated = if (current.width.toInt() != canvasWidth || current.height.toInt() != canvasHeight) {
+                active.setCanvas(canvasWidth.toUInt(), canvasHeight.toUInt())
+            } else {
+                current
+            }
+            active.autoReframe(clipId, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) =
+                    callbacks.onProgress(fraction, stage)
+
+                override fun onDone(result: TimelineView?) {
+                    publishLegacyTimeline(result ?: canvasUpdated)
+                    callbacks.onCompleted()
+                }
+
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun stabilize(
+        clipId: String,
+        level: Int,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        require(level >= 0)
+        withContext(Threads.commands) {
+            active.stabilize(clipId, level.toUInt(), object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) =
+                    callbacks.onProgress(fraction, stage)
+
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
     override suspend fun addFontFromPath(sourcePath: String): String {
         val active = legacySession ?: error("No editor session is open.")
         val (family, updated) = withContext(Threads.commands) {

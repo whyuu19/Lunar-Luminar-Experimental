@@ -410,3 +410,12 @@ Added `PreviewCoordinator.renderMediaFrame(atMicroseconds, mediaId, width, heigh
 The existing request key, tile dimensions, LRU cache behavior, stale image retention while a replacement frame is loading, and rendered preview image remain unchanged.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 28. Auto Reframe and Stabilize operation migration
+
+Added semantic `EditorCoordinator.autoReframe(clipId, canvasWidth, canvasHeight, callbacks)` and `stabilize(clipId, level, callbacks)` operations. The legacy adapter owns native session access and `SpeechListener` adaptation; Auto Reframe also applies the selected canvas dimensions before invoking the legacy operation and publishes that canvas snapshot if the later result callback contains no replacement timeline. The ViewModel bridges completion into its existing presentation/save scheduling.
+
+`AutoReframe.kt` and `StabilizePanel.kt` now consume UI-neutral `EditorProcessingCallbacks` and invoke the ViewModel/coordinator methods. The selected aspect ratio and stabilization level, progress stages, completion feedback, cancellation controls, and panel layout are retained. No direct `vm.session` access or native listener types remain in these two panels.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
