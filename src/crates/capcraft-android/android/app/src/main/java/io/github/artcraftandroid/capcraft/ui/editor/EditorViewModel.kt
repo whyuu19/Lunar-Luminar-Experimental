@@ -13,6 +13,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.capcraft.CapCraftApplication
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
+import io.github.artcraftandroid.capcraft.application.editor.SpeechModelPresentation
+import io.github.artcraftandroid.capcraft.application.editor.VoicePresentation
+import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
@@ -213,6 +219,139 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     fun cancelExport() {
         editorWorkspace.export.cancel()
+    }
+
+    /**
+     * Async editor feature calls are exposed as semantic ViewModel actions. Native listener types,
+     * session ownership, and cancellation correlation stay inside the coordinator adapter.
+     */
+    private fun runProcessing(
+        callbacks: EditorProcessingCallbacks,
+        operation: suspend () -> Unit,
+    ) {
+        viewModelScope.launch {
+            runCatching { operation() }.onFailure { callbacks.onFailed(it.userMessage) }
+        }
+    }
+
+    fun loadSpeechModels(kind: SpeechModelCatalog, onLoaded: (List<SpeechModelPresentation>) -> Unit, onFailed: (String) -> Unit = { message = it }) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.speechModels(kind) }
+                .onSuccess(onLoaded)
+                .onFailure { onFailed(it.userMessage) }
+        }
+    }
+
+    fun loadAvailableVoices(onLoaded: (List<VoicePresentation>) -> Unit, onFailed: (String) -> Unit = { message = it }) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.availableVoices() }
+                .onSuccess(onLoaded)
+                .onFailure { onFailed(it.userMessage) }
+        }
+    }
+
+    fun downloadSpeechModel(modelId: String, family: String, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.downloadSpeechModel(modelId, family, callbacks) }
+
+    fun runAutoCaptions(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.autoCaptions(modelId, replaceExisting, callbacks) }
+
+    fun runAutoLyrics(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.autoLyrics(modelId, replaceExisting, callbacks) }
+
+    fun runAutoReframe(clipId: String, canvasWidth: Int, canvasHeight: Int, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.autoReframe(clipId, canvasWidth, canvasHeight, callbacks) }
+
+    fun runBodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.bodyEffect(clipId, kind, callbacks) }
+
+    fun runBackgroundRemoval(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.removeBackground(clipId, enabled, callbacks) }
+
+    fun runEnhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.enhance(clipId, enabled, callbacks) }
+
+    fun runVoiceIsolation(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.isolateVoice(clipId, enabled, callbacks) }
+
+    fun runMotionBlur(clipId: String, blur: Int, blend: Int, direction: Int, times: Int, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.motionBlur(clipId, blur, blend, direction, times, callbacks) }
+
+    fun runStabilize(clipId: String, level: Int, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.stabilize(clipId, level, callbacks) }
+
+    fun runTracking(clipId: String, x: Double, y: Double, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.track(clipId, x, y, callbacks) }
+
+    fun runCameraTracking(clipId: String, x: Double, y: Double, zoom: Double, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.cameraTrack(clipId, x, y, zoom, callbacks) }
+
+    fun runSmartStrokeRead(clipId: String, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.readSmartStrokes(clipId, callbacks) }
+
+    fun runSmoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.smoothSlowMotion(clipId, enabled, callbacks) }
+
+    fun runRemoveFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.removeFlicker(clipId, enabled, callbacks) }
+
+    fun runSpeakText(text: String, atMicroseconds: Long, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.speakText(text, atMicroseconds, modelId, voiceIndex, callbacks) }
+
+    fun runTextToSpeech(clipId: String, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.textToSpeech(clipId, modelId, voiceIndex, callbacks) }
+
+    fun runEnterCaptionsSpoken(text: String, atMicroseconds: Long, modelId: String, voiceId: Int, callbacks: EditorProcessingCallbacks) =
+        runProcessing(callbacks) { editorCoordinator.enterCaptionsSpoken(text, atMicroseconds, modelId, voiceId, callbacks) }
+
+    fun runTranscription(modelId: String, callbacks: EditorTranscriptCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.transcribe(modelId, callbacks) }
+                .onFailure { callbacks.onFailed(it.userMessage) }
+        }
+    }
+
+    fun cancelSpeechProcessing() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelSpeech() }.onFailure(::fail) }
+    }
+    fun cancelBackgroundRemoval() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelBackground() }.onFailure(::fail) }
+    }
+    fun cancelVoiceIsolation() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelIsolateVoice() }.onFailure(::fail) }
+    }
+    fun cancelMotionBlurProcessing() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelMotionBlur() }.onFailure(::fail) }
+    }
+    fun cancelEnhancement() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelEnhance() }.onFailure(::fail) }
+    }
+    fun cancelStabilization() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelStabilize() }.onFailure(::fail) }
+    }
+    fun cancelTrackingProcessing() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelTracking() }.onFailure(::fail) }
+    }
+    fun cancelSmoothSlowMotionProcessing() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelSmoothSlowMotion() }.onFailure(::fail) }
+    }
+    fun cancelFlickerRemoval() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelDeflicker() }.onFailure(::fail) }
+    }
+
+    fun findBeats(clipId: String, dense: Boolean, onFound: (List<Double>?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { editorCoordinator.detectBeats(clipId, dense) }
+            onFound(result.getOrNull())
+            result.exceptionOrNull()?.let { fail(it) }
+        }
+    }
+
+    fun currentCollage(): io.github.artcraftandroid.capcraft.application.editor.CollagePresentation? =
+        editorCoordinator.readCollage()
+
+    fun setCollageLayout(layout: Int) {
+        dispatchMutation(EditorMutation.SetCollageLayout(layout))
     }
 
     /** The time under the playhead, in microseconds. */
