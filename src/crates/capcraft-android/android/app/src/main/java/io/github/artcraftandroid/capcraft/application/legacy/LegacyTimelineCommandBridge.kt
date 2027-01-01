@@ -42,6 +42,13 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
     private var sourcePresentation = presentation
     private val workspace = ProjectWorkspace(presentation.toProjectSnapshot(timebase))
 
+    /** Stable project identity and mirror revision for application transaction metadata. */
+    internal val projectId: ProjectId
+        get() = workspace.snapshot.id
+
+    internal val canonicalRevision: Long
+        get() = workspace.snapshot.revision
+
     /**
      * Reconciles the long-lived canonical workspace with a refreshed legacy read model.
      * Revisions are kept monotonic even when the legacy session has an independent counter.
