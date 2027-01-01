@@ -975,4 +975,4 @@ A separate import hazard was fixed: the upstream snapshot workflow used `rsync -
 
 ## Current Phase 2 integration note
 
-The native multi-clip Split lineage fix is still pending source materialization. The pinned upstream import workflow was hardened to verify the exact upstream commit and required Rust source paths, protect Lunar-owned files during sync, and skip empty import commits. Workflow update: `fc763686f965d5a8d63f94a14a7207884add22c2`. The import run has not yet been confirmed; no native Rust patch is claimed. See [the implementation plan](docs/PHASE-2-NATIVE-SPLIT-LINEAGE-PLAN.md).
+The pinned native source is now materialized successfully (workflow run `53125092638`). The Rust command outcome now carries exact per-source Split lineage, and `MobileSession.split_with_lineage` exposes the batch result while preserving the existing `split` API. Kotlin consumer/bridge wiring remains pending; generated UniFFI bindings are produced by the Android build. No build, test, APK run, benchmark, or CI has been run. See [the implementation plan](docs/PHASE-2-NATIVE-SPLIT-LINEAGE-PLAN.md).
