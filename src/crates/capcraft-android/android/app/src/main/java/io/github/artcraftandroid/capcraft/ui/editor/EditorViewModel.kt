@@ -1147,6 +1147,12 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.ToggleClipKeyframe(clipId, atMicroseconds))
     }
 
+    /** Starts a UI gesture before its first value update, allocating its transaction identity. */
+    fun beginGesture(label: String) {
+        require(label.isNotBlank())
+        activeGestureIds[label] = java.util.UUID.randomUUID().toString()
+    }
+
     /** Ends a slider drag through the same coordinator used for its typed mutation. */
     fun endGesture() {
         activeGestureIds.clear()
