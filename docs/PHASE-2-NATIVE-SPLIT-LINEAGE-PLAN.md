@@ -55,3 +55,15 @@ The safer native change is to preserve the existing one-command batch semantics:
 ## Current repository boundary
 
 The current Lunar branch contains the Android/Kotlin application layer and import workflow, but does not contain the imported Rust workspace files at the pinned source paths. The upstream source was inspected at the pinned commit, but no Rust patch has been applied or claimed. The import workflow is the mechanism that materializes the upstream source tree; its protected exclusions now keep Lunar-owned docs and policy files intact. The actual native patch should be applied only after the imported source is present and the exact pinned files are available for a source-level patch review.
+
+
+## Import workflow hardening update
+
+The pinned-source import workflow has been hardened before materialization:
+
+- It verifies that the checked-out upstream HEAD exactly matches the pinned commit.
+- It checks that the three native source files required for the lineage patch are present before syncing.
+- It preserves Lunar-owned docs, repository policy, license, and workflow files during the `rsync --delete` refresh.
+- It exits cleanly when the imported snapshot produces no staged changes, avoiding a failing empty commit.
+
+The workflow update was committed as `fc763686f965d5a8d63f94a14a7207884add22c2`. A workflow run has not yet been observed, so source materialization is **pending**, not complete. The native patch remains unapplied until the Rust files are visible in the Lunar working tree and can be reviewed. No build, test, APK run, benchmark, or CI verification was started.
