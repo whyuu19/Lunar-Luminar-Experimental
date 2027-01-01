@@ -30,9 +30,9 @@ import io.github.artcraftandroid.capcraft.application.export.ExportRunRequest
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
-import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1469,7 +1469,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val text = captionsOut ?: return
         captionsOut = null
         viewModelScope.launch {
-            val result = withContext(Threads.commands) {
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
                     getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                         ?: error("Could not write the file.")
@@ -1482,7 +1482,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Reads a SubRip or WebVTT file and places its captions on a text row. */
     fun importCaptions(uri: Uri) {
         viewModelScope.launch {
-            val result = withContext(Threads.commands) {
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: error("Could not read the file.")
