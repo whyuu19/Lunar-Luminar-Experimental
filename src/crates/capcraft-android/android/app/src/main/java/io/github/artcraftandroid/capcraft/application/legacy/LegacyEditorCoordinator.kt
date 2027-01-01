@@ -2044,7 +2044,7 @@ class LegacyEditorCoordinator(
     }
 
     override suspend fun save() {
-        withContext(Threads.commands) { runCatching { legacySession?.save() } }
+        withContext(Threads.commands) { legacySession?.save() }
     }
 
     override suspend fun close() = mutationDispatchMutex.withLock {
@@ -2068,13 +2068,19 @@ class LegacyEditorCoordinator(
         }
         if (latest != null) publishLegacyTimeline(latest)
         val empty = latest?.rows?.all { it.clips.isEmpty() } ?: false
+        var closeFailure: Throwable? = null
         withContext(Threads.commands) {
             runCatching { pause() }
             runCatching { clearPlayback() }
-            if (empty) runCatching { deleteProject(projectPath) }
-            else runCatching { active?.save() }
+            val persistence = if (empty) {
+                runCatching { deleteProject(projectPath) }
+            } else {
+                runCatching { active?.save() }
+            }
+            closeFailure = persistence.exceptionOrNull()
         }
         mutableState.value = mutableState.value.copy(isOpen = false, isPlaying = false)
+        closeFailure?.let { throw it }
     }
 
     /** Non-suspending ViewModel cleanup; session and native resource destruction stay here. */
