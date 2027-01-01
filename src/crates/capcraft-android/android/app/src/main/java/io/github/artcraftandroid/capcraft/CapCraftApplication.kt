@@ -56,9 +56,19 @@ open class CapCraftApplication : Application() {
     @Volatile
     private var engineLoaded = false
 
-    /** Selects transitional adapters in one place while preserving the active application class. */
-    fun createEditorWorkspace(projectPath: String): EditorWorkspaceServices {
-        val legacy = LegacyEditorCoordinator(projectPath, this)
+    /**
+     * Selects transitional adapters in one place while preserving the active application class.
+     *
+     * [borrowedSessionProvider] is used only by the still-active legacy ViewModel during migration:
+     * it lets typed coordinator mutations share that exact session instead of opening a second
+     * session for the same project. The ViewModel remains responsible for destroying a borrowed
+     * session until the full application-owned lifecycle cutover is complete.
+     */
+    fun createEditorWorkspace(
+        projectPath: String,
+        borrowedSessionProvider: (() -> MobileSession?)? = null,
+    ): EditorWorkspaceServices {
+        val legacy = LegacyEditorCoordinator(projectPath, this, borrowedSessionProvider)
         return EditorWorkspaceServices(
             editor = legacy,
             preview = legacy.createPreviewCoordinator(this),
