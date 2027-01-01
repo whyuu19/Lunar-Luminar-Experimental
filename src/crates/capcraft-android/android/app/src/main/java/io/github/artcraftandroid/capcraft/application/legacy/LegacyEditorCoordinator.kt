@@ -324,6 +324,7 @@ class LegacyEditorCoordinator(
                 canonicalBefore = bridge.canonicalRevision,
                 canonicalAfter = null,
             ),
+            beforeProjectSnapshot = beforeCanonicalSnapshot,
         )
 
         mutationExecutionBoundary.execute(
@@ -807,6 +808,7 @@ class LegacyEditorCoordinator(
                 canonicalBefore = bridge.canonicalRevision.coerceAtLeast(0L),
                 canonicalAfter = null,
             ),
+            beforeProjectSnapshot = bridge.snapshot,
         )
     }
 
