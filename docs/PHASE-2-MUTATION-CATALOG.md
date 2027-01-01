@@ -202,3 +202,14 @@ Builds, tests, APK generation, and CI remain deferred until Phase 11.
 - Composition, clip-structure, animation, batch-property, clip-state, settings, and timeline mutation boundaries now preserve known or uncertain side effects for the audited failure paths.
 
 **Remaining:** complete proof for every native resource/asset side effect, canonical reversible mapping for every mutation, durable history group closure, and full active-entrypoint extraction. Phase 2 remains **IN PROGRESS**. Builds/tests/CI remain deferred until Phase 11.
+
+
+## Current source-level closeout (2027-01-02)
+
+The earlier catalog notes describe the staged migration as it stood at their timestamps. The current active implementation has a typed route for all 50 EditorMutation variants. Success transactions capture complete native project snapshots and canonical identity deltas; compound failures carry observed sub-step evidence plus explicit uncertainty where the native operation cannot expose a final identity.
+
+Asset/resource receipts cover source paths and returned identities for media imports, overlays, audio, stickers, collage, AutoCut, media replacement, background images, looks, and fonts. Reverse, freeze-frame, and audio extraction compare timeline media identities where the native projection exposes them. Project files are retained across Undo/Redo to preserve redo and project reuse, then removed with project deletion/trash lifecycle.
+
+The final editor UI source audit found no remaining direct core/native session types or engine dispatcher dependencies in the UI tree. Native timeline execution/failure observation is isolated in LegacyTimelineMutationCoordinator; LegacyEditorCoordinator remains the single session owner and canonical transaction orchestrator.
+
+**Phase 2 implementation is COMPLETE at source level.** Executable verification is intentionally deferred to Phase 11; no build, test, APK, device, or CI result is implied by this closeout.
