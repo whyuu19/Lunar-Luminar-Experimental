@@ -87,6 +87,7 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
         if (beforeIds != currentIds) return false
         if (result.createdClipIds != afterIds - beforeIds) return false
         if (result.removedClipIds != beforeIds - afterIds) return false
+        if (!validatesExplicitLineage(result, beforeIds, afterIds)) return false
         return when (result.mutation) {
             is EditorMutation.SplitClips ->
                 result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT
@@ -104,6 +105,38 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                     result.createdClipIds.isEmpty() &&
                     result.removedClipIds.all { it in result.mutation.clipIds }
             else -> false
+        }
+    }
+
+    /**
+     * Validates only lineage explicitly supplied by the native backend. An empty list is valid
+     * but means no parent/result mapping is available yet; ID deltas are never promoted to lineage.
+     */
+    private fun validatesExplicitLineage(
+        result: LegacyTimelineExecutionAdapter.Result,
+        beforeIds: Set<String>,
+        afterIds: Set<String>,
+    ): Boolean {
+        val seenSources = mutableSetOf<String>()
+        return result.lineage.all { lineage ->
+            if (lineage.sourceClipId !in beforeIds || lineage.resultClipIds.isEmpty()) return@all false
+            if (!seenSources.add(lineage.sourceClipId)) return@all false
+            if (!lineage.resultClipIds.all { it in afterIds }) return@all false
+            when (lineage.kind) {
+                LegacyTimelineExecutionAdapter.LineageKind.SPLIT ->
+                    result.operation == LegacyTimelineExecutionAdapter.Operation.SPLIT &&
+                        result.mutation is EditorMutation.SplitClips &&
+                        lineage.sourceClipId in result.mutation.clipIds &&
+                        lineage.resultClipIds.size >= 2 &&
+                        lineage.resultClipIds.any { it in result.createdClipIds }
+                LegacyTimelineExecutionAdapter.LineageKind.DUPLICATE ->
+                    result.operation == LegacyTimelineExecutionAdapter.Operation.DUPLICATE &&
+                        result.mutation is EditorMutation.DuplicateClip &&
+                        lineage.sourceClipId == result.mutation.clipId &&
+                        result.createdClipIds.size == 1 &&
+                        lineage.resultClipIds == result.createdClipIds &&
+                        lineage.sourceClipId in afterIds
+            }
         }
     }
 
