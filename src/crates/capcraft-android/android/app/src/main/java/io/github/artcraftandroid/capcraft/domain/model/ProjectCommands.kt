@@ -33,6 +33,8 @@ sealed interface ProjectCommand {
     data class ReplaceTimelineState(
         val tracks: List<TimelineTrackSnapshot>,
         val properties: Map<String, ProjectValue>,
+        /** Explicitly permits one newly-created overlay lane for a validated overlay transfer. */
+        val allowSingleOverlayTrackCreation: Boolean = false,
         override val metadata: ProjectCommandMetadata = ProjectCommandMetadata(),
     ) : ProjectCommand
     /** Atomic clip transfer; source removal and destination insertion share one revision/history entry. */
@@ -130,8 +132,21 @@ object ProjectCommandProcessor {
                     require(command.tracks.map { it.order }.distinct().size == command.tracks.size) {
                         "Timeline track order values must be unique."
                     }
-                    require(command.tracks.map { it.id }.toSet() == project.tracks.map { it.id }.toSet()) {
-                        "Timeline reconciliation cannot add or remove tracks."
+                    val existingTrackIds = project.tracks.map { it.id }.toSet()
+                    val proposedTrackIds = command.tracks.map { it.id }.toSet()
+                    val addedTrackIds = proposedTrackIds - existingTrackIds
+                    val removedTrackIds = existingTrackIds - proposedTrackIds
+                    require(removedTrackIds.isEmpty()) {
+                        "Timeline reconciliation cannot remove tracks."
+                    }
+                    if (addedTrackIds.isNotEmpty()) {
+                        require(command.allowSingleOverlayTrackCreation && addedTrackIds.size == 1) {
+                            "Timeline reconciliation cannot add tracks for this command."
+                        }
+                        val added = command.tracks.single { it.id in addedTrackIds }
+                        require(added.kind == TrackKind.OVERLAY && added.clips.size == 1) {
+                            "Only one populated overlay track may be created by this reconciliation."
+                        }
                     }
                     val proposedById = command.tracks.associateBy { it.id }
                     project.tracks.forEach { existing ->
