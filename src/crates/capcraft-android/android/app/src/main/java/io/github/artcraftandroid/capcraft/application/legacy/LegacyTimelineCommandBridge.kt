@@ -121,10 +121,16 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
                 result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE_TO_MAIN &&
                     result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty() &&
                     result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds
-            is EditorMutation.MoveClipToOverlay ->
+            is EditorMutation.MoveClipToOverlay -> {
+                val destinationTracks = incoming.tracks.filter { track ->
+                    track.clips.any { it.id == ClipId(result.mutation.clipId) }
+                }
                 result.operation == LegacyTimelineExecutionAdapter.Operation.MOVE_TO_OVERLAY &&
                     result.createdClipIds.isEmpty() && result.removedClipIds.isEmpty() &&
-                    result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds
+                    result.mutation.clipId in beforeIds && result.mutation.clipId in afterIds &&
+                    destinationTracks.size == 1 &&
+                    destinationTracks.single().kind == TrackKind.OVERLAY
+            }
             else -> false
         }
     }
@@ -147,8 +153,14 @@ internal class LegacyTimelineCommandBridge(presentation: TimelinePresentation) {
         val incoming = presentation.toProjectSnapshot(nextTimebase)
         if (incoming.format != current.format) return false
 
+        val incomingTrackIdsInOrder = incoming.tracks.map { it.id }
+        val incomingTrackOrders = incoming.tracks.map { it.order }
+        if (incomingTrackIdsInOrder.toSet().size != incomingTrackIdsInOrder.size) return false
+        if (incomingTrackOrders.toSet().size != incomingTrackOrders.size) return false
+        if (incoming.tracks.any { it.order < 0 }) return false
+
         val currentTracks = current.tracks.associateBy { it.id }
-        val incomingTrackIds = incoming.tracks.map { it.id }.toSet()
+        val incomingTrackIds = incomingTrackIdsInOrder.toSet()
         val addedTrackIds = incomingTrackIds - currentTracks.keys
         val removedTrackIds = currentTracks.keys - incomingTrackIds
         if (removedTrackIds.isNotEmpty()) return false
