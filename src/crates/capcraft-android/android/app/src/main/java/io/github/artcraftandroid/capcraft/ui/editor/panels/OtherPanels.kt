@@ -556,12 +556,12 @@ private fun AnimGlyph(
 @Composable
 fun BackgroundPanel(vm: EditorViewModel, tab: Int) {
     var current by remember { mutableStateOf<JSONObject?>(null) }
-    val main = vm.timeline?.rows?.firstOrNull { it.kind == io.github.artcraftandroid.capcraft.core.RowKind.MAIN }
-    val target = vm.selectedClip?.takeIf { c -> main?.clips?.any { it.id == c.id } == true }
+    val main = vm.timelinePresentation?.rows?.firstOrNull { it.kind == TimelineLaneKind.MAIN }
+    val target = vm.selectedClipPresentation?.takeIf { c -> main?.clips?.any { it.id == c.id } == true }
         ?: main?.clips?.firstOrNull { vm.playhead >= it.startUs && vm.playhead < it.startUs + it.durationUs }
         ?: main?.clips?.lastOrNull()
     val targetId = target?.id
-    androidx.compose.runtime.LaunchedEffect(vm.timeline?.revision, targetId) {
+    androidx.compose.runtime.LaunchedEffect(vm.timelinePresentation?.revision, targetId) {
         current = runCatching {
             vm.readBackground(targetId)?.takeIf { it.isNotBlank() }?.let { JSONObject(it) }
         }.getOrNull()

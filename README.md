@@ -855,3 +855,8 @@ Clip JSON reads used by ViewModel helpers now go through `EditorCoordinator.read
 ### Phase 0 progress — audio and animation panel read models
 
 Audio Effects and Animation panels now use `TimelineClipPresentation` for selected-clip metadata, and animation loop classification uses `TimelineLaneKind` through the application timeline presentation. This removes another set of UI reads against legacy `ClipView` / `RowKind`; edit payloads continue through existing typed mutations and the coordinator metadata port.
+
+
+### Phase 0 progress — background panel read model
+
+BackgroundPanel now resolves its target clip and main lane from `TimelinePresentation` / `TimelineClipPresentation` and keys its background refresh to the presentation revision. This removes its remaining direct `TimelineView`, `ClipView`, and `RowKind` reads. Phase 0 remains in progress because EditorViewModel still owns legacy timeline mutation results and exposes several compatibility helpers; these require further boundary extraction before closure.
