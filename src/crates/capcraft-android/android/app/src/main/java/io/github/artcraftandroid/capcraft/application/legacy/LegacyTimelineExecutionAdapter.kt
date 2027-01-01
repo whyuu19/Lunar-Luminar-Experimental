@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
  * authoritative until command and history migration lands.
  */
 internal class LegacyTimelineExecutionAdapter {
-    enum class Operation { SPLIT, DUPLICATE, TRIM, MOVE, DELETE, REORDER_MAIN, MOVE_TO_MAIN }
+    enum class Operation { SPLIT, DUPLICATE, TRIM, MOVE, DELETE, REORDER_MAIN, MOVE_TO_MAIN, MOVE_TO_OVERLAY }
 
     enum class LineageKind { SPLIT, DUPLICATE }
 
@@ -90,6 +90,8 @@ internal class LegacyTimelineExecutionAdapter {
             }
             is EditorMutation.MoveClipToMain ->
                 Operation.MOVE_TO_MAIN to session.toMain(mutation.clipId)
+            is EditorMutation.MoveClipToOverlay ->
+                Operation.MOVE_TO_OVERLAY to session.toOverlay(mutation.clipId)
             else -> error("Unsupported timeline mutation: ${mutation::class.simpleName}")
         }
 
