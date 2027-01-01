@@ -1167,3 +1167,6 @@ Phase 2 closeout hardening: the complete editor UI Kotlin tree was source-scanne
 
 
 Canonical-history hardening: failed mutations that leave the native project unchanged now retain the existing canonical snapshot and Undo/Redo entries. Only observed partial native changes are committed as a new canonical state; no-op failures no longer reset history.
+
+
+Final receipt detail: clip/project background JSON and timeline-extra key/value pairs are now included in mutation evidence on the relevant success/failure paths. User-facing native exception formatting is retained in the application layer, keeping the UI independent of engine helpers.
