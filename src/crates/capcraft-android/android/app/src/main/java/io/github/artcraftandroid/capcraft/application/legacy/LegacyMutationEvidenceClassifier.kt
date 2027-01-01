@@ -32,7 +32,7 @@ private fun EditorMutation.legacyResourcePayloadDetails(): Map<String, io.github
     )
     is EditorMutation.SetTimelineExtra -> mapOf(
         "timelineExtraKey" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(key),
-        "timelineExtraValue" to value,
+        "timelineExtraValue" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(value?.toString() ?: "null"),
     )
     else -> emptyMap()
 }
