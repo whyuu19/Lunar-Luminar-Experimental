@@ -90,7 +90,7 @@ Source commits include `60be90b` (Outcome contract), `7634251` (SplitClips linea
 
 ## Import overlay recovery
 
-The successful upstream materialization exposed an exclusion gap: `rsync --delete` removed 24 Lunar-owned Kotlin files under the app's `application`, `domain`, and related source paths. Those files were restored from the pre-import commit `fc763686f965d5a8d63f94a14a7207884add22c2`. The import workflow now excludes Lunar-owned `application/**`, `domain/**`, `infrastructure/**`, `LunarLuminarApplication.kt`, and `NativeContext.kt`, as well as the patched native command/session files. The corrected workflow completed successfully in run `53127718524` (run #9), and source-level spot checks confirmed that the restored Kotlin adapter, bridge, domain editor, and native lineage changes remained present afterward.
+The successful upstream materialization exposed an exclusion gap: `rsync --delete` removed 24 Lunar-owned Kotlin files under the app's `application`, `domain`, and related source paths. Those files were restored from the pre-import commit `fc763686f965d5a8d63f94a14a7207884add22c2`. The import workflow now excludes Lunar-owned `application/**`, `domain/**`, `infrastructure/**`, `LunarLuminarApplication.kt`, and `NativeContext.kt`, as well as the patched native command/session files. The corrected workflow completed successfully in run `53127718524` (run #9), and 23/23 targeted source-level checks passed afterward, covering the adapter, bridge, coordinator, Rust outcome/batch propagation, UniFFI API, and import protections.
 
 ## Remaining Phase 2 work
 
