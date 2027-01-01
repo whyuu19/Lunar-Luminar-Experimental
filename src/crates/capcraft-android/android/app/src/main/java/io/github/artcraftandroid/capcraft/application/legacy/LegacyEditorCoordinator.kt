@@ -92,6 +92,9 @@ class LegacyEditorCoordinator(
     var legacyTimeline: TimelineView? = null
         private set
 
+    /** Long-lived canonical timeline workspace bridge for the active editor session. */
+    private var canonicalTimelineBridge: LegacyTimelineCommandBridge? = null
+
     /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
     fun createPreviewCoordinator(context: Context): PreviewCoordinator =
         LegacyPreviewCoordinator(context, sessionProvider = { legacySession })
@@ -111,6 +114,7 @@ class LegacyEditorCoordinator(
         legacySession = opened
         val initialTimeline = withContext(Threads.commands) { opened.view() }
         legacyTimeline = initialTimeline
+        canonicalTimelineBridge = LegacyTimelineCommandBridge(initialTimeline.toPresentation())
         mutableState.value = EditorWorkspaceState(
             isOpen = true,
             timeline = initialTimeline.toPresentation(),
@@ -161,9 +165,7 @@ class LegacyEditorCoordinator(
         val active = legacySession ?: error("No editor session is open.")
         // Timeline gestures pass through the frame-accurate domain engine before the transitional
         // adapter forwards the normalized command to the existing media/session backend.
-        val normalizedMutation = legacyTimeline?.let { timeline ->
-            LegacyTimelineCommandBridge(timeline.toPresentation()).normalize(mutation)
-        } ?: mutation
+        val normalizedMutation = canonicalTimelineBridge?.normalize(mutation) ?: mutation
         val updated = when (normalizedMutation) {
             is EditorMutation.UpdateClipProperties -> applyLegacyPayload(
                 active,
@@ -474,6 +476,7 @@ class LegacyEditorCoordinator(
             }
         }
         legacyTimeline = updated
+        canonicalTimelineBridge?.synchronize(updated.toPresentation())
         mutableState.value = mutableState.value.copy(
             timeline = updated.toPresentation(),
             canUndo = updated.canUndo,
@@ -514,6 +517,7 @@ class LegacyEditorCoordinator(
             name to updated
         }
         legacyTimeline = result.second
+        canonicalTimelineBridge?.synchronize(result.second.toPresentation())
         mutableState.value = mutableState.value.copy(
             timeline = result.second.toPresentation(),
             canUndo = result.second.canUndo,
@@ -545,6 +549,9 @@ class LegacyEditorCoordinator(
 
     fun publishLegacyTimeline(value: TimelineView?) {
         legacyTimeline = value
+        if (value == null) canonicalTimelineBridge = null
+        else if (canonicalTimelineBridge == null) canonicalTimelineBridge = LegacyTimelineCommandBridge(value.toPresentation())
+        else canonicalTimelineBridge?.synchronize(value.toPresentation())
         mutableState.value = mutableState.value.copy(
             timeline = value?.toPresentation(),
             canUndo = value?.canUndo ?: false,
@@ -1147,6 +1154,7 @@ class LegacyEditorCoordinator(
         runCatching { legacySession?.destroy() }
         legacySession = null
         legacyTimeline = null
+        canonicalTimelineBridge = null
         mutableState.value = EditorWorkspaceState()
     }
 
