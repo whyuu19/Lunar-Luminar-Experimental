@@ -221,7 +221,7 @@ class EditorMutationExecutionBoundary {
         intent = intent,
         origin = origin,
         historyGroup = historyGroup,
-        revisions = revisionsBefore.copy(
+        revisions = (failureEvidence?.revisionsBefore ?: revisionsBefore).copy(
             nativeAfter = failureEvidence?.nativeRevisionAfter,
             canonicalAfter = failureEvidence?.canonicalRevisionAfter,
         ),
