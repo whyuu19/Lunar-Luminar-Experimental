@@ -227,7 +227,7 @@ impl MobileSession {
             state.session.end_gesture();
         }
         state.names.after(&state.session, &label);
-        result.map_err(Into::into)
+        result
     }
 
     /// After an edit: a new revision, the sound handed to playback, the view.
