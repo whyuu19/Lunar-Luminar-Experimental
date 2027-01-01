@@ -138,3 +138,8 @@ The following source-level migration slices have now been committed to the confi
 **Current incremental result:** `EditorScreen` no longer reads `vm.session` or invokes native frame APIs; `BasicPanel` no longer reads `vm.session` or imports core/engine types; `PanelHost` no longer uses the three identified generic `vm.edit` blocks; the PlayBar no longer passes a generic edit lambda. All other UI call sites and ViewModel-owned legacy operations still require a full port inventory and migration.
 
 No source builds, tests, Gradle tasks, APK runs, benchmarks, device checks, or CI were performed. All executable verification remains reserved for Phase 11.
+### Follow-up — transform panel command ownership (2027-01-01)
+
+`BasicPanel` no longer builds `setClipKey`, `setClipTransform`, or reset-batch JSON itself. It calls `EditorViewModel.setTransformProperty()` and `resetClipTransform()`, which own the keyframe-vs-static decision and preserve the existing gesture label passed by the ruler. This removes the remaining raw `vm.command(JSONObject(...))` calls from `BasicPanel` for transform edits.
+
+This remains a transitional ViewModel-owned executor: the methods still call the legacy `command/apply` path and have not yet been dispatched as `EditorMutation.UpdateClipProperties` / `EditorMutation.SetClipKeyframes` through the active coordinator. The transaction boundary and canonical history ownership are therefore still not active for these gestures.
