@@ -35,6 +35,12 @@ internal class LegacyClipStateMutationExecutor {
                 .put("rotation", mutation.rotationDegrees)
                 .toString(),
         ) }
+        is EditorMutation.AddCutoutStroke -> withContext(Threads.commands) { active.apply(
+            org.json.JSONObject().put("op", "addCutoutStroke")
+                .put("clipId", mutation.clipId)
+                .put("stroke", org.json.JSONObject(mutation.strokeJson))
+                .toString(),
+        ) }
         else -> null
     }
 }
