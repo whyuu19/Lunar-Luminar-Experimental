@@ -1135,3 +1135,12 @@ The earlier progress notes above are historical; this section records the curren
 **Phase 2 remains IN PROGRESS.** The remaining blocker is exact lifecycle/rollback accounting for external files and derived assets that are not fully represented by the native project document, followed by a final source-level end-to-end audit. Full project snapshot restoration is implemented, but it is not proof that every external file is deleted or restored on Undo/Redo.
 
 No build, test, Gradle, APK, benchmark, device check, or CI was run. All executable verification remains deferred until Phase 11.
+
+
+### Phase 2 — timeline/resource boundary follow-up (2027-01-02)
+
+Timeline-native failure snapshots and partial track/clip evidence are now owned by LegacyTimelineMutationCoordinator; LegacyEditorCoordinator delegates the operation and retains the canonical full-project transaction boundary. Project-resource transaction records now include returned IDs/paths for imported media, looks, and fonts.
+
+The active panel paths for package catalogs, font metadata, auto-adjustment analysis, and effect preview no longer call core/native helpers directly. They use ViewModel/application ports and immutable presentation records. Local drawing, sound-effect, sticker, and font-file work uses coroutine dispatchers rather than engine worker dispatchers.
+
+The phase remains open for the final source audit and an explicit external-file retention/cleanup policy. Canonical Undo/Redo restores the complete native project document, but external files are intentionally not deleted on undo because redo and project reuse may still reference them. No build, test, Gradle, APK, benchmark, device check, or CI was run.
