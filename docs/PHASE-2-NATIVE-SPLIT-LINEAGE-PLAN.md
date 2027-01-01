@@ -37,3 +37,21 @@ The workflow now explicitly preserves `README.md`, `docs/**`, `UPSTREAM.md`, `.g
 - No multi-source lineage is claimed by the app.
 - No UI changes are required for this backend identity contract.
 - No build, test, APK run, benchmark, or CI was executed. All executable verification remains reserved for Phase 11.
+
+
+## Refined implementation boundary
+
+A tempting workaround is to call the existing single-source Split repeatedly under one gesture. Do **not** use that workaround. The current `MobileSession::apply_all` path also performs main-lane packing and cross-lane linkage after each call. Repeating it can therefore change the timeline between selected clips and alter the meaning of a shared absolute playhead time. A gesture alone does not make those intermediate side effects equivalent to one batch command.
+
+The safer native change is to preserve the existing one-command batch semantics:
+
+1. Extend the native command `Outcome` with an optional/list field for explicit split lineage records (source clip ID and newly minted tail ID). Keep `created_id` for existing callers and UI selection compatibility.
+2. In `Command::SplitClips`, append a lineage record immediately after minting each tail ID, using the current source clip ID and the exact new tail ID. Do not infer the source later from ordering or set differences.
+3. Preserve the existing single `Command::SplitClips` application, one revision, one undo step, and one pack/linkage pass.
+4. Add a dedicated UniFFI split-result record/API that returns the resulting `TimelineView` plus the full list of lineage records. Keep the existing `split` API available if compatibility requires it.
+5. Update Kotlin to consume the dedicated result and validate: unique source IDs, unique tail IDs, each source existed before, each tail is newly present after, no unexpected created IDs, and every actual split tail is accounted for.
+6. Keep no-op inputs absent from the lineage list; the native command's `applied` behavior and existing last-created-ID behavior remain unchanged.
+
+## Current repository boundary
+
+The current Lunar branch contains the Android/Kotlin application layer and import workflow, but does not contain the imported Rust workspace files at the pinned source paths. The upstream source was inspected at the pinned commit, but no Rust patch has been applied or claimed. The import workflow is the mechanism that materializes the upstream source tree; its protected exclusions now keep Lunar-owned docs and policy files intact. The actual native patch should be applied only after the imported source is present and the exact pinned files are available for a source-level patch review.
