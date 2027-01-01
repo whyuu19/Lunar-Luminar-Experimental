@@ -1214,6 +1214,12 @@ class LegacyEditorCoordinator(
     private suspend fun applyHistoryStep(undo: Boolean) {
         val active = legacySession ?: return
         val bridge = canonicalTimelineBridge ?: return
+        if (asyncMutationRegistry.hasPending()) {
+            mutableState.value = mutableState.value.copy(
+                userMessage = "Finish or cancel the active processing task before Undo or Redo.",
+            )
+            return
+        }
         if (if (undo) !bridge.canUndo else !bridge.canRedo) {
             mutableState.value = mutableState.value.copy(
                 userMessage = if (undo) "Nothing to undo" else "Nothing to redo",
