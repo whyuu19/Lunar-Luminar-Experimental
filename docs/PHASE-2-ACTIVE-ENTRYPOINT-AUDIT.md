@@ -297,3 +297,12 @@ The remaining source-level gaps identified during the final audit have been addr
 **External resource lifecycle policy:** Undo/Redo restores the canonical native project document but never deletes imported or generated project files. Files remain available for redo and project reuse for the lifetime of the project. Permanent project deletion removes the project directory; trashed projects retain their files until the existing 30-day trash purge. No per-undo orphan-file garbage collection is performed by design.
 
 **Implementation status: COMPLETE at source level.** Phase 2 executable verification remains deferred to Phase 11 as requested. No build, test, Gradle, APK, benchmark, device check, or CI run was performed in this phase.
+
+
+### Closeout hardening addendum
+
+A final scan covered all 49 Kotlin files in the editor UI tree and found no direct core/engine imports or references to native session types, ClipBox, or engine Threads dispatchers. Dock and background-panel stragglers were migrated to application presentation/ViewModel ports; cancellation actions now route through the ViewModel.
+
+Resource failure receipts now preserve source URI/path metadata for coordinator-level media, look, and font operations. Compound media receipts include source paths, and audio extraction records newly observed derived media IDs. Generated drawing, sticker, sound-effect, cover, and imported-media writes use temporary-file/rename patterns; failed voiceover recordings and look-import temporaries are cleaned up. Save and cover failures propagate to visible editor feedback.
+
+The source-level implementation closeout above remains authoritative. No executable verification was run.
