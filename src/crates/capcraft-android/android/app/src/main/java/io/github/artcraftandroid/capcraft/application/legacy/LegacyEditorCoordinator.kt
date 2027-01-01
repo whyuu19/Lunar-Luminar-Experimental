@@ -1093,7 +1093,11 @@ class LegacyEditorCoordinator(
         request
     }
 
-    private fun completeAsyncMutation(request: EditorMutationExecutionRequest, result: TimelineView?) {
+    private fun completeAsyncMutation(
+        request: EditorMutationExecutionRequest,
+        result: TimelineView?,
+        onPublished: () -> Unit,
+    ) {
         // Reserve the callback synchronously before returning to native code. Undo/Redo and new
         // mutations see the finishing request immediately, even while serialized reconciliation
         // is waiting for an already-running editor command to leave the mutation mutex.
@@ -1116,12 +1120,17 @@ class LegacyEditorCoordinator(
                         reservedClaim = terminalClaim,
                     )
                 }
+                onPublished()
             } catch (failure: Throwable) {
-                asyncMutationLifecycle.failClaimed(
-                    request = (terminalClaim as? LegacyAsyncMutationRegistry.TerminalClaim.Cancelled)?.request ?: request,
-                    reason = "Asynchronous callback could not enter the serialized mutation boundary: ${failure.message ?: failure::class.simpleName}",
-                )
-                asyncMutationRegistry.finishTerminal(request.transactionId)
+                try {
+                    asyncMutationLifecycle.failClaimed(
+                        request = (terminalClaim as? LegacyAsyncMutationRegistry.TerminalClaim.Cancelled)?.request ?: request,
+                        reason = "Asynchronous callback could not enter the serialized mutation boundary: ${failure.message ?: failure::class.simpleName}",
+                    )
+                } finally {
+                    asyncMutationRegistry.finishTerminal(request.transactionId)
+                }
+                onPublished()
             }
         }
     }
@@ -1204,7 +1213,11 @@ class LegacyEditorCoordinator(
         }
     }
 
-    private fun failAsyncMutation(request: EditorMutationExecutionRequest, message: String) {
+    private fun failAsyncMutation(
+        request: EditorMutationExecutionRequest,
+        message: String,
+        onPublished: () -> Unit,
+    ) {
         // Reserve the terminal failure before scheduling its snapshot reconciliation so new
         // mutations and Undo/Redo cannot overtake the callback.
         if (!asyncMutationRegistry.claimFailure(request.transactionId)) return
@@ -1226,11 +1239,16 @@ class LegacyEditorCoordinator(
                 )
             } finally {
                 asyncMutationRegistry.finishTerminal(request.transactionId)
+                onPublished()
             }
         }
     }
 
-    private fun cancelAsyncMutation(request: EditorMutationExecutionRequest, reason: String?) {
+    private fun cancelAsyncMutation(
+        request: EditorMutationExecutionRequest,
+        reason: String?,
+        onPublished: () -> Unit,
+    ) {
         if (!asyncMutationRegistry.claimCancellation(request)) return
         callbackScope.launch {
             if (!asyncMutationRegistry.isFinishing(request.transactionId)) return@launch
@@ -1250,6 +1268,7 @@ class LegacyEditorCoordinator(
                 )
             } finally {
                 asyncMutationRegistry.finishTerminal(request.transactionId)
+                onPublished()
             }
         }
     }
