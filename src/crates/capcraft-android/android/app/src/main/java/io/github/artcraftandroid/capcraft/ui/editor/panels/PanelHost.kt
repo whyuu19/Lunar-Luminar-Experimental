@@ -217,7 +217,15 @@ fun PanelFrame(
  * the speed riding above it while it moves. [position] is 0..1 along the track.
  */
 @Composable
-private fun SpeedRuler(position: Float, onStart: () -> Unit, onChange: (Float) -> Unit, onDone: () -> Unit, label: String, modifier: Modifier = Modifier) {
+private fun SpeedRuler(
+    position: Float,
+    onStart: () -> Unit,
+    onChange: (Float) -> Unit,
+    onDone: () -> Unit,
+    onCancel: () -> Unit = onDone,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
     var held by remember { mutableStateOf(false) }
     val marks = remember { listOf(0.1f, 1f, 2f, 5f, 10f, 16f).map(::speedToPos) }
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().height(44.dp)) {
@@ -240,17 +248,26 @@ private fun SpeedRuler(position: Float, onStart: () -> Unit, onChange: (Float) -
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         held = true
-                        onStart()
-                        onChange(at(down.position.x))
-                        while (true) {
-                            val e = awaitPointerEvent()
-                            val c = e.changes.first()
-                            if (!c.pressed) break
-                            onChange(at(c.position.x))
-                            c.consume()
+                        var started = false
+                        var completed = false
+                        try {
+                            started = true
+                            onStart()
+                            onChange(at(down.position.x))
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                val c = e.changes.first()
+                                if (!c.pressed) break
+                                onChange(at(c.position.x))
+                                c.consume()
+                            }
+                            completed = true
+                        } finally {
+                            held = false
+                            if (started) {
+                                if (completed) onDone() else onCancel()
+                            }
                         }
-                        held = false
-                        onDone()
                     }
                 },
         ) {
@@ -289,12 +306,13 @@ fun ValueSlider(
     track: androidx.compose.ui.graphics.Brush? = null,
     filled: Boolean = LocalSolidThumbs.current,
     onStart: () -> Unit = {},
+    onCancel: () -> Unit = onDone,
 ) {
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         title?.let {
             Text(it, style = Type.Small, modifier = Modifier.width(72.dp))
         }
-        CapSlider(value, range, label, onChange, onDone, Modifier.weight(1f), track, filled, onStart)
+        CapSlider(value, range, label, onChange, onDone, Modifier.weight(1f), track, filled, onStart, onCancel)
     }
 }
 
@@ -319,6 +337,7 @@ fun CapSlider(
     /** A solid white thumb rather than a ring, as the reference's Adjust and text sliders have. */
     filled: Boolean = LocalSolidThumbs.current,
     onStart: () -> Unit = {},
+    onCancel: () -> Unit = onDone,
 ) {
     val span = (range.endInclusive - range.start).takeIf { it > 0f } ?: 1f
     val fraction = ((value - range.start) / span).coerceIn(0f, 1f)
@@ -333,17 +352,18 @@ fun CapSlider(
             onStart()
         }
     }
-    fun finishGesture() {
+    fun finishGesture(cancelled: Boolean = false) {
         if (gestureActive) {
             gestureActive = false
-            onDone()
+            if (cancelled) onCancel() else onDone()
         }
     }
     LaunchedEffect(touch) {
         touch.interactions.collect { interaction ->
             when (interaction) {
                 is PressInteraction.Press -> startGesture()
-                is PressInteraction.Release, is PressInteraction.Cancel -> finishGesture()
+                is PressInteraction.Release -> finishGesture()
+                is PressInteraction.Cancel -> finishGesture(cancelled = true)
             }
         }
     }
@@ -377,7 +397,7 @@ fun CapSlider(
             Slider(
                 value = value,
                 onValueChange = onChange,
-                onValueChangeFinished = ::finishGesture,
+                onValueChangeFinished = { finishGesture() },
                 valueRange = range,
                 interactionSource = touch,
                 modifier = Modifier.fillMaxWidth().height(32.dp),
@@ -595,6 +615,7 @@ private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
                     vm.setClipSpeed(clip.id, speed.toDouble())
                 },
                 onDone = { vm.endGesture() },
+                onCancel = { vm.endGesture(cancelled = true) },
                 label = "%.1fx".format(speed),
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
@@ -749,7 +770,7 @@ private fun BlendPanel(vm: EditorViewModel) {
         ValueSlider(v, 0f..100f, { "${it.roundToInt()}" }, {
             v = it
             vm.patch(clip.id, JSONObject().put("opacity", it / 100.0), gesture = "blend-opacity")
-        }, { vm.endGesture() }, onStart = { vm.beginGesture("blend-opacity") })
+        }, { vm.endGesture() }, onStart = { vm.beginGesture("blend-opacity") }, onCancel = { vm.endGesture(cancelled = true) })
     }
 }
 
@@ -802,6 +823,7 @@ private fun VolumePanel(vm: EditorViewModel) {
                 onDone = { vm.endGesture() },
                 modifier = Modifier.weight(1f),
                 onStart = { vm.beginGesture("volume") },
+                onCancel = { vm.endGesture(cancelled = true) },
             )
             Spacer(Modifier.width(12.dp))
             Text("1000", style = Type.Body.copy(color = Palette.TextSecondary), modifier = Modifier.padding(bottom = 6.dp))
@@ -906,6 +928,7 @@ private fun OpacityPanel(vm: EditorViewModel) {
             },
             onDone = { vm.endGesture() },
             onStart = { vm.beginGesture("opacity") },
+            onCancel = { vm.endGesture(cancelled = true) },
         )
     }
 }
@@ -924,11 +947,11 @@ private fun FadePanel(vm: EditorViewModel) {
         ValueSlider(fadeIn, 0f..max, { "%.1fs".format(it) }, {
             fadeIn = it
             vm.patch(clip.id, JSONObject().put("fadeIn", it.toDouble()), gesture = "fadein")
-        }, { vm.endGesture() }, inset, title = "Fade in", onStart = { vm.beginGesture("fadein") })
+        }, { vm.endGesture() }, inset, title = "Fade in", onStart = { vm.beginGesture("fadein") }, onCancel = { vm.endGesture(cancelled = true) })
         ValueSlider(fadeOut, 0f..max, { "%.1fs".format(it) }, {
             fadeOut = it
             vm.patch(clip.id, JSONObject().put("fadeOut", it.toDouble()), gesture = "fadeout")
-        }, { vm.endGesture() }, inset, title = "Fade out", onStart = { vm.beginGesture("fadeout") })
+        }, { vm.endGesture() }, inset, title = "Fade out", onStart = { vm.beginGesture("fadeout") }, onCancel = { vm.endGesture(cancelled = true) })
     }
 }
 

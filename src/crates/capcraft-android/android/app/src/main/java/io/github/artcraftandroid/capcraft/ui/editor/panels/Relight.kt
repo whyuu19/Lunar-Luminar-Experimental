@@ -163,6 +163,7 @@ fun RelightPanel(vm: EditorViewModel) {
                         set(current, it, "relight-strength")
                     },
                     onDone = { vm.endGesture() },
+                    onCancel = { vm.endGesture(cancelled = true) },
                     filled = true,
                 )
             } else {

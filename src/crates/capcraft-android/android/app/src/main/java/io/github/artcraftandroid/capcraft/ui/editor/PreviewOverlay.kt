@@ -120,6 +120,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                         val reach0 = from.getDistance().coerceAtLeast(1f)
                         val angle0 = kotlin.math.atan2(from.y, from.x)
                         var turned = false
+                        var completed = false
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
@@ -144,8 +145,9 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                             push(next)
                                 change.consume()
                             }
+                            completed = true
                         } finally {
-                            if (turned) vm.endGesture("preview-transform")
+                            if (turned) vm.endGesture("preview-transform", cancelled = !completed)
                             live = null
                         }
                         return@awaitEachGesture
@@ -180,6 +182,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                     var moved = false
                     var twisted = false
                     var total = Offset.Zero
+                    var completed = false
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -228,8 +231,9 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                         push(shown)
                             event.changes.forEach { it.consume() }
                         }
+                        completed = true
                     } finally {
-                        if (moved) vm.endGesture("preview-transform")
+                        if (moved) vm.endGesture("preview-transform", cancelled = !completed)
                     }
                     val picker = vm.pickColor
                     if (!moved && picker != null) {

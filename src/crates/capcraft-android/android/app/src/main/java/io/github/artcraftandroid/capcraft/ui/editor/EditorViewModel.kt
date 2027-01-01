@@ -1184,6 +1184,30 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    private suspend fun cancelActiveGesturesForClose() {
+        val gestureIds = activeGestureIds.values.toList()
+        activeGestureIds.clear()
+        if (gestureIds.isEmpty()) {
+            editorCoordinator.dispatch(
+                EditorIntent.EndGesture(
+                    gestureId = null,
+                    closeNative = true,
+                    cancelled = true,
+                ),
+            )
+        } else {
+            gestureIds.forEachIndexed { index, gestureId ->
+                editorCoordinator.dispatch(
+                    EditorIntent.EndGesture(
+                        gestureId = gestureId,
+                        closeNative = index == gestureIds.lastIndex,
+                        cancelled = true,
+                    ),
+                )
+            }
+        }
+    }
+
     private fun dispatchGestureBegin(gestureId: String) {
         viewModelScope.launch {
             runCatching { editorCoordinator.dispatch(EditorIntent.BeginGesture(gestureId)) }
@@ -1595,6 +1619,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     suspend fun close() {
         saveJob?.cancel()
         playing = false
+        runCatching { cancelActiveGesturesForClose() }.onFailure(::fail)
         runCatching { editorCoordinator.close() }.onFailure(::fail)
     }
 

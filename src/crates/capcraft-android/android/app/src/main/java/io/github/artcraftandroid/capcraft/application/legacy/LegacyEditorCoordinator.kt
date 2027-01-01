@@ -99,6 +99,8 @@ class LegacyEditorCoordinator(
     private val mutationDispatchMutex = Mutex()
     private val activeMutationGestureIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val observedMutationGestureIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val lastMutationTransactionByGestureId =
+        java.util.concurrent.ConcurrentHashMap<String, EditorMutationTransaction>()
 
     private var ownedLegacySession: MobileSession? = null
     private var released = false
@@ -305,7 +307,7 @@ class LegacyEditorCoordinator(
 
         mutationExecutionBoundary.execute(
             request = request,
-            onTransaction = { lastMutationTransaction = it },
+            onTransaction = ::recordMutationTransaction,
         ) {
             executeLegacyMutation(mutation)
             val after = legacyTimeline ?: error("Legacy mutation completed without a timeline snapshot.")
@@ -332,17 +334,38 @@ class LegacyEditorCoordinator(
         }
     }
 
+    /** Retains the latest receipt for each active gesture, even when gestures overlap. */
+    private fun recordMutationTransaction(transaction: EditorMutationTransaction) {
+        lastMutationTransaction = transaction
+        val groupId = transaction.historyGroup.groupId
+        if (
+            groupId != null &&
+            transaction.historyGroup.boundary in setOf(
+                MutationHistoryBoundary.BEGIN,
+                MutationHistoryBoundary.CONTINUE,
+            )
+        ) {
+            lastMutationTransactionByGestureId[groupId] = transaction
+        }
+    }
+
     /** Closes a transaction gesture group without confusing it with native undo ownership. */
     private fun completeMutationGesture(gestureId: String?, cancelled: Boolean) {
-        val current = lastMutationTransaction
         val replacementBoundary = if (cancelled) {
             MutationHistoryBoundary.CANCEL
         } else {
             MutationHistoryBoundary.END
         }
-        if (gestureId == null) {
-            activeMutationGestureIds.clear()
-            observedMutationGestureIds.clear()
+        val closingIds = if (gestureId == null) {
+            activeMutationGestureIds.toList()
+        } else {
+            listOf(gestureId)
+        }
+        closingIds.forEach { id ->
+            activeMutationGestureIds.remove(id)
+            observedMutationGestureIds.remove(id)
+            val current = lastMutationTransactionByGestureId.remove(id)
+                ?: lastMutationTransaction?.takeIf { it.historyGroup.groupId == id }
             if (
                 current != null &&
                 current.historyGroup.boundary in setOf(
@@ -354,20 +377,10 @@ class LegacyEditorCoordinator(
                     historyGroup = current.historyGroup.copy(boundary = replacementBoundary),
                 )
             }
-            return
         }
-        activeMutationGestureIds.remove(gestureId)
-        observedMutationGestureIds.remove(gestureId)
-        if (
-            current?.historyGroup?.groupId == gestureId &&
-            current.historyGroup.boundary in setOf(
-                MutationHistoryBoundary.BEGIN,
-                MutationHistoryBoundary.CONTINUE,
-            )
-        ) {
-            lastMutationTransaction = current.copy(
-                historyGroup = current.historyGroup.copy(boundary = replacementBoundary),
-            )
+        if (gestureId == null) {
+            observedMutationGestureIds.clear()
+            lastMutationTransactionByGestureId.clear()
         }
     }
 
@@ -1458,7 +1471,9 @@ class LegacyEditorCoordinator(
         // Saving after close could recreate a project that close intentionally deleted.
         // Save only while the workspace is still open, but always release native playback/session resources.
         val shouldSave = mutableState.value.isOpen
+        completeMutationGesture(gestureId = null, cancelled = true)
         ownedLegacySession?.let { owned ->
+            runCatching { owned.endGesture() }
             if (shouldSave) runCatching { owned.save() }
             runCatching { clearPlayback() }
             runCatching { owned.destroy() }
