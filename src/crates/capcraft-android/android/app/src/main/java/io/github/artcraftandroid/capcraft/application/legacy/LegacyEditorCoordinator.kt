@@ -484,9 +484,17 @@ class LegacyEditorCoordinator(
 
 
 
-            is EditorMutation.SetClipKeyframes -> animationMutationExecutor.execute(active, normalizedMutation)
+            is EditorMutation.SetClipKeyframes -> animationMutationExecutor.execute(
+                active = active,
+                mutation = normalizedMutation,
+                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
+            )
                 ?: error("Keyframe mutation was not handled.")
-            is EditorMutation.SetClipSpeed -> animationMutationExecutor.execute(active, normalizedMutation)
+            is EditorMutation.SetClipSpeed -> animationMutationExecutor.execute(
+                active = active,
+                mutation = normalizedMutation,
+                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
+            )
                 ?: error("Clip speed mutation was not handled.")
 
 
@@ -511,7 +519,11 @@ class LegacyEditorCoordinator(
 
 
 
-            else -> animationMutationExecutor.execute(active, normalizedMutation)
+            else -> animationMutationExecutor.execute(
+                active = active,
+                mutation = normalizedMutation,
+                recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
+            )
                 ?: clipStateMutationExecutor.execute(
                     active = active,
                     mutation = normalizedMutation,
