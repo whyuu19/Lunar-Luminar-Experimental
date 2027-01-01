@@ -149,6 +149,11 @@ class ProjectHistory {
     fun record(entry: ProjectHistoryEntry) {
         require(entry.before.id == entry.after.id)
         require(entry.after.revision > entry.before.revision)
+        val existingProjectId = undoFrames.lastOrNull()?.entry?.after?.id
+            ?: redoFrames.lastOrNull()?.entry?.after?.id
+        require(existingProjectId == null || existingProjectId == entry.before.id) {
+            "A project history instance cannot contain entries from multiple projects."
+        }
         undoFrames += Frame(entry, entry.after.revision)
         redoFrames.clear()
     }

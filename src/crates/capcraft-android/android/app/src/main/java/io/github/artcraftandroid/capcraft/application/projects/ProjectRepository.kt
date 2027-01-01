@@ -145,6 +145,15 @@ class ProjectRepository(
         if (project.revision < current.revision) {
             return ProjectRepositoryOutcome.Rejected("project.revision.stale", "A snapshot older than the stored project cannot be saved.")
         }
+        if (project.revision == current.revision) {
+            if (project != current) {
+                return ProjectRepositoryOutcome.Rejected(
+                    "project.revision.not_advanced",
+                    "Changed project content must advance the project revision before saving.",
+                )
+            }
+            return ProjectRepositoryOutcome.Ready(project, stored.versionToken, ProjectRepositoryAction.SAVED)
+        }
         val document = runCatching { ProjectDocumentCodec.encode(project) }.getOrElse {
             return ProjectRepositoryOutcome.Rejected("project.serialize.failed", it.message ?: "Project cannot be serialized.")
         }

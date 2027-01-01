@@ -53,6 +53,10 @@ class ProjectWorkspace(initialSnapshot: ProjectSnapshot) {
         val validation = ProjectValidator.validate(snapshot)
         require(validation.isValid) { "Cannot install an invalid project snapshot." }
         require(snapshot.id == currentSnapshot.id) { "A workspace cannot change project identity." }
+        require(snapshot.revision >= currentSnapshot.revision) { "A workspace cannot move to an older revision." }
+        require(snapshot.revision != currentSnapshot.revision || snapshot == currentSnapshot) {
+            "Different project content cannot share the same revision."
+        }
         currentSnapshot = snapshot
         history.clear()
     }
