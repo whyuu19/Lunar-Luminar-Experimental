@@ -18,6 +18,7 @@ internal class LegacyAsyncMutationRegistry {
 
     private val active = LinkedHashMap<String, EditorMutationExecutionRequest>()
     private val finishing = LinkedHashMap<String, EditorMutationExecutionRequest>()
+    private val terminalClaimCounts = LinkedHashMap<String, Int>()
     private val cancelled = LinkedHashMap<String, EditorMutationExecutionRequest>()
     private var closed = false
 
@@ -26,6 +27,7 @@ internal class LegacyAsyncMutationRegistry {
     fun reopen() {
         active.clear()
         finishing.clear()
+        terminalClaimCounts.clear()
         cancelled.clear()
         closed = false
     }
@@ -43,12 +45,12 @@ internal class LegacyAsyncMutationRegistry {
     fun claimTerminal(transactionId: String): TerminalClaim {
         val activeRequest = active.remove(transactionId)
         if (activeRequest != null) {
-            finishing[transactionId] = activeRequest
+            beginFinishing(transactionId, activeRequest)
             return TerminalClaim.Active
         }
         val cancelledRequest = cancelled.remove(transactionId)
         return if (cancelledRequest != null) {
-            finishing[transactionId] = cancelledRequest
+            beginFinishing(transactionId, cancelledRequest)
             TerminalClaim.Cancelled(cancelledRequest)
         } else {
             TerminalClaim.Missing
@@ -58,30 +60,39 @@ internal class LegacyAsyncMutationRegistry {
     /** A terminal callback remains pending until its project snapshot and transaction are published. */
     @Synchronized
     fun finishTerminal(transactionId: String) {
-        finishing.remove(transactionId)
+        val remaining = (terminalClaimCounts[transactionId] ?: return) - 1
+        if (remaining <= 0) {
+            terminalClaimCounts.remove(transactionId)
+            finishing.remove(transactionId)
+        } else {
+            terminalClaimCounts[transactionId] = remaining
+        }
     }
 
     /** Undo/Redo must not race native work or a terminal callback that is still reconciling state. */
     @Synchronized
-    fun hasPending(): Boolean = active.isNotEmpty() || finishing.isNotEmpty()
+    fun hasPending(): Boolean = active.isNotEmpty() || terminalClaimCounts.isNotEmpty()
 
     /** Returns true only when this call claimed an active request. */
     @Synchronized
     fun claimFailure(transactionId: String): Boolean {
-        val request = active.remove(transactionId) ?: run {
-            cancelled.remove(transactionId)
-            return false
-        }
-        finishing[transactionId] = request
+        val request = active.remove(transactionId) ?: return false
+        beginFinishing(transactionId, request)
+        return true
+    }
+
+    /** Reserves a cancellation terminal while retaining the request to classify a late callback. */
+    @Synchronized
+    fun claimCancellation(request: EditorMutationExecutionRequest): Boolean {
+        if (active.remove(request.transactionId) != request) return false
+        retainCancelled(request)
+        beginFinishing(request.transactionId, request)
         return true
     }
 
     @Synchronized
-    fun cancel(request: EditorMutationExecutionRequest): Boolean {
-        if (active.remove(request.transactionId) != request) return false
-        retainCancelled(request)
-        return true
-    }
+    fun cancel(request: EditorMutationExecutionRequest): Boolean =
+        claimCancellation(request)
 
     @Synchronized
     fun cancelMatching(operationIds: Set<String>): List<EditorMutationExecutionRequest> {
@@ -92,6 +103,7 @@ internal class LegacyAsyncMutationRegistry {
                 active.remove(request.transactionId, request)
             ) {
                 retainCancelled(request)
+                beginFinishing(request.transactionId, request)
                 cancelledRequests += request
             }
         }
@@ -109,6 +121,14 @@ internal class LegacyAsyncMutationRegistry {
         active.clear()
         cancelled.clear()
         return pending
+    }
+
+    private fun beginFinishing(
+        transactionId: String,
+        request: EditorMutationExecutionRequest,
+    ) {
+        finishing[transactionId] = request
+        terminalClaimCounts[transactionId] = (terminalClaimCounts[transactionId] ?: 0) + 1
     }
 
     private fun retainCancelled(request: EditorMutationExecutionRequest) {
