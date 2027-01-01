@@ -93,6 +93,37 @@ class EditorMutationExecutionBoundary {
         )
     }
 
+    /** Records a completion that arrived after cancellation; the result may already be applied. */
+    fun <T> completePartially(
+        request: EditorMutationExecutionRequest,
+        completion: EditorMutationExecutionCompletion<T>,
+        reason: String,
+        onTransaction: (EditorMutationTransaction) -> Unit,
+    ) {
+        onTransaction(
+            EditorMutationTransaction(
+                transactionId = request.transactionId,
+                projectId = request.projectId,
+                intent = request.intent,
+                origin = request.origin,
+                historyGroup = request.historyGroup,
+                revisions = request.revisionsBefore.copy(
+                    nativeAfter = completion.nativeRevisionAfter,
+                    canonicalAfter = completion.canonicalRevisionAfter,
+                ),
+                evidence = completion.evidence,
+                identities = completion.identities,
+                sideEffects = completion.sideEffects + unknownAsyncSideEffect(
+                    "A terminal callback arrived after cancellation; backend side effects may have completed.",
+                ),
+                outcome = MutationOutcome.PartiallyApplied(
+                    reason.takeIf(String::isNotBlank)
+                        ?: "A late completion arrived after cancellation and the final native outcome is uncertain.",
+                ),
+            ),
+        )
+    }
+
     /** Records callback failure; without a backend rollback receipt partial application is possible. */
     fun fail(
         request: EditorMutationExecutionRequest,
