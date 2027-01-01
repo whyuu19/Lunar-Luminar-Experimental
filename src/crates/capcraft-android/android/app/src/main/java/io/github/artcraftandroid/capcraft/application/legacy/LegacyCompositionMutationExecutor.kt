@@ -109,6 +109,8 @@ internal class LegacyCompositionMutationExecutor {
                             details = mapOf("step" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("collage layout applied")),
                         )
                     }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw LegacyCompoundMutationCancellation("CreateCollageFromPaths", knownEffects, cancelled)
                 } catch (failure: Exception) {
                     throw LegacyCompoundMutationFailure("CreateCollageFromPaths", knownEffects, failure)
                 }
@@ -207,3 +209,16 @@ private class LegacyCompoundMutationFailure(
     cause: Exception,
 ) : Exception("$operation failed after ${knownSideEffects.size} evidenced sub-step(s): ${cause.message ?: cause::class.simpleName}", cause),
     io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence
+
+
+private class LegacyCompoundMutationCancellation(
+    operation: String,
+    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    cause: kotlinx.coroutines.CancellationException,
+) : kotlinx.coroutines.CancellationException(
+    "$operation was cancelled after ${knownSideEffects.size} evidenced sub-step(s): ${cause.message ?: "cancelled"}",
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+    init {
+        initCause(cause)
+    }
+}
