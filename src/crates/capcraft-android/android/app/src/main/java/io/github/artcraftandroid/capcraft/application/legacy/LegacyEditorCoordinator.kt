@@ -1791,6 +1791,16 @@ class LegacyEditorCoordinator(
     }
 
     override suspend fun close() {
+        // Stop accepting callback completions before taking the final save snapshot. Any work
+        // that may already have committed is captured as a partial canonical state transition.
+        asyncMutationRegistry.closeAndDrain().forEach { request ->
+            mutationExecutionBoundary.fail(
+                request = request,
+                reason = "The editor closed before asynchronous processing reached a terminal callback.",
+                onTransaction = ::recordMutationTransaction,
+                failureEvidence = captureAsyncPartialState(request),
+            )
+        }
         runCatching { ownedExportCoordinator?.cancel() }
         val active = legacySession
         // A borrowed coordinator may have had legacy edits applied outside its typed mutation
