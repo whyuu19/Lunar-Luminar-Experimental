@@ -913,8 +913,9 @@ class LegacyEditorCoordinator(
             currentProjectId = canonicalTimelineBridge?.projectId,
             hasActiveSession = legacySession != null,
             currentCanonicalRevision = { canonicalTimelineBridge?.canonicalRevision },
+            currentProjectSnapshot = { canonicalTimelineBridge?.snapshot },
             publishResult = ::publishLegacyTimeline,
-            currentTimeline = { legacyTimeline },
+            currentTimeline = { legacySession?.view() ?: legacyTimeline },
         )
 
     private val asyncMutationLifecycle = LegacyAsyncMutationLifecycle(
