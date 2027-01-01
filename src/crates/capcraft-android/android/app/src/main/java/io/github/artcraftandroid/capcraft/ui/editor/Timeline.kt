@@ -740,7 +740,7 @@ private fun dropClip(vm: EditorViewModel, rows: List<RowView>, d: Drag, pxPerUs:
     val trackId = rows.getOrNull(target)?.takeIf { it.kind == row.kind }?.trackId ?: ""
     val start = (clip.startUs + (d.shownDx / pxPerUs).toLong()).coerceAtLeast(0)
     if (start != clip.startUs || (trackId.isNotEmpty() && trackId != row.trackId)) {
-        vm.edit(select = { clip.id }) { moveClip(clip.id, trackId, start) }
+        vm.moveClip(clip.id, trackId, start)
     }
 }
 
