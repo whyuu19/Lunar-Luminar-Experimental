@@ -47,9 +47,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.ClipView
+import io.github.artcraftandroid.capcraft.ui.editor.ClipView
 import io.github.artcraftandroid.capcraft.core.PackageInfo
-import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.ui.editor.RowKind
 import io.github.artcraftandroid.capcraft.core.packages
 import io.github.artcraftandroid.capcraft.core.still
 import io.github.artcraftandroid.capcraft.engine.Threads
