@@ -997,6 +997,30 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         command(JSONObject().put("op", "batch").put("commands", batch))
     }
 
+    /** Applies a clip's effect chain and its project note as one compound transaction. */
+    fun applyVideoQualitySettings(
+        clipId: String,
+        videoEffects: JSONArray,
+        timelineExtraKey: String,
+        timelineExtraValue: JSONObject?,
+        gestureId: String? = null,
+    ) {
+        if (clipId.isBlank() || timelineExtraKey.isBlank()) return
+        val effects = EditorValue.ArrayValue(
+            (0 until videoEffects.length()).map { index -> videoEffects.opt(index).toEditorValue() },
+        )
+        val note = timelineExtraValue?.toEditorObjectValue() ?: EditorValue.NullValue
+        dispatchMutation(
+            EditorMutation.ApplyVideoQualitySettings(
+                clipId = clipId,
+                videoEffects = effects,
+                timelineExtraKey = timelineExtraKey,
+                timelineExtraValue = note,
+                gestureId = gestureId,
+            ),
+        )
+    }
+
     /**
      * Sends a semantic mutation through the workspace boundary. The coordinator publishes the
      * immutable TimelinePresentation to its state flow; this helper applies only panel selection
