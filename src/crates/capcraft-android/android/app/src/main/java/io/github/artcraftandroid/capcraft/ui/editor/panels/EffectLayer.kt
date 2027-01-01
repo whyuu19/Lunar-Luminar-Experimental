@@ -54,7 +54,7 @@ fun EffectObjectPanel(vm: EditorViewModel) {
     val picture = remember(bitmap) { bitmap?.asImageBitmap() }
 
     fun choose(every: Boolean) {
-        if (every != all) vm.edit(select = { clip.id }) { setReach(clip.id, every) }
+        if (every != all) vm.setLayerReach(clip.id, every)
     }
 
     PanelFrame("Object", vm, height = 200.dp) {
