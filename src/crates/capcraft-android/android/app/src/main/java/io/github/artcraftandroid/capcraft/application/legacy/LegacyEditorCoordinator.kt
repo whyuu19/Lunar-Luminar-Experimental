@@ -1897,28 +1897,3 @@ private fun LegacyTimelineExecutionAdapter.Result.toAppliedSideEffects(): List<i
 }
 
 
-private fun io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot.toMutationIdentityDelta(
-    after: io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot,
-): MutationIdentityDelta {
-    val beforeTracks = tracks.associateBy { it.id }
-    val afterTracks = after.tracks.associateBy { it.id }
-    val beforeClips = tracks.flatMap { it.clips }.associateBy { it.id }
-    val afterClips = after.tracks.flatMap { it.clips }.associateBy { it.id }
-    val beforeAssets = assets.associateBy { it.id }
-    val afterAssets = after.assets.associateBy { it.id }
-    return MutationIdentityDelta(
-        createdClips = afterClips.keys - beforeClips.keys,
-        removedClips = beforeClips.keys - afterClips.keys,
-        modifiedClips = (beforeClips.keys intersect afterClips.keys)
-            .filterTo(linkedSetOf()) { beforeClips[it] != afterClips[it] },
-        createdTracks = afterTracks.keys - beforeTracks.keys,
-        removedTracks = beforeTracks.keys - afterTracks.keys,
-        modifiedTracks = (beforeTracks.keys intersect afterTracks.keys)
-            .filterTo(linkedSetOf()) { beforeTracks[it] != afterTracks[it] },
-        createdAssets = afterAssets.keys - beforeAssets.keys,
-        removedAssets = beforeAssets.keys - afterAssets.keys,
-        modifiedAssets = (beforeAssets.keys intersect afterAssets.keys)
-            .filterTo(linkedSetOf()) { beforeAssets[it] != afterAssets[it] },
-        evidenceLevel = MutationIdentityEvidenceLevel.PARTIAL,
-    )
-}
