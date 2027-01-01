@@ -7,11 +7,22 @@ package io.github.artcraftandroid.capcraft.application.editor
  * snapshot-backed Undo/Redo; this journal retains the per-request evidence and gesture boundaries.
  */
 internal class EditorMutationJournal {
+    private companion object {
+        // This journal is diagnostic, not history authority. Transactions can retain complete
+        // native project snapshots, so keep a small recent window instead of growing with session
+        // duration. Canonical Undo/Redo is independently bounded by ProjectHistory.
+        const val MAX_RETAINED_TRANSACTIONS = 64
+    }
+
     private val lock = Any()
     private val entries = linkedMapOf<String, EditorMutationTransaction>()
 
     fun record(transaction: EditorMutationTransaction) = synchronized(lock) {
         entries[transaction.transactionId] = transaction
+        while (entries.size > MAX_RETAINED_TRANSACTIONS) {
+            val oldestId = entries.keys.firstOrNull() ?: break
+            entries.remove(oldestId)
+        }
     }
 
     /** Marks the last transaction in one gesture as its terminal END/CANCEL event. */
