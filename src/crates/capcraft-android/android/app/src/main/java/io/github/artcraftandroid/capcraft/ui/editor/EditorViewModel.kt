@@ -37,6 +37,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -407,6 +409,18 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     private var saveJob: Job? = null
 
+    /**
+     * Preserves invocation order for pointer begin, mutation updates, and end/cancel. Without one
+     * queue, independent ViewModel coroutines could let END overtake the final slider update.
+     */
+    private val editorIntentDispatchMutex = Mutex()
+
+    private suspend fun dispatchEditorIntent(intent: EditorIntent) {
+        editorIntentDispatchMutex.withLock {
+            editorCoordinator.dispatch(intent)
+        }
+    }
+
     /** Stable identity for each active UI gesture label until its release boundary. */
     private val activeGestureIds = mutableMapOf<String, String>()
 
@@ -566,7 +580,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     fun step(back: Boolean) {
         viewModelScope.launch {
             runCatching {
-                editorCoordinator.dispatch(if (back) EditorIntent.Undo else EditorIntent.Redo)
+                dispatchEditorIntent(if (back) EditorIntent.Undo else EditorIntent.Redo)
             }.onSuccess {
                 if (selected != null && clip(selected!!) == null) selected = null
                 scheduleSave()
@@ -1053,7 +1067,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         if (!editorCoordinator.hasActiveSession) return
         viewModelScope.launch {
             runCatching {
-                editorCoordinator.dispatch(EditorIntent.ApplyMutation(mutation))
+                dispatchEditorIntent(EditorIntent.ApplyMutation(mutation))
             }.onSuccess {
                 val view = editorCoordinator.state.value.timeline ?: timeline
                 if (view != null) {
@@ -1201,7 +1215,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             )
         } else {
             gestureIds.forEachIndexed { index, gestureId ->
-                editorCoordinator.dispatch(
+                dispatchEditorIntent(
                     EditorIntent.EndGesture(
                         gestureId = gestureId,
                         closeNative = index == gestureIds.lastIndex,
@@ -1214,7 +1228,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     private fun dispatchGestureBegin(gestureId: String) {
         viewModelScope.launch {
-            runCatching { editorCoordinator.dispatch(EditorIntent.BeginGesture(gestureId)) }
+            runCatching { dispatchEditorIntent(EditorIntent.BeginGesture(gestureId)) }
                 .onFailure(::fail)
         }
     }
