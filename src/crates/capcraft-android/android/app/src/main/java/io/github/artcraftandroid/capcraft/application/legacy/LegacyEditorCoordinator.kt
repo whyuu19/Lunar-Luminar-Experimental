@@ -574,6 +574,11 @@ class LegacyEditorCoordinator(
     override fun readTimelineExtra(key: String): String? =
         runCatching { legacySession?.extra(key) }.getOrNull()
 
+    override fun readClipJson(clipId: String): String? =
+        legacyTimeline?.rows?.firstNotNullOfOrNull { row ->
+            row.clips.firstOrNull { it.id == clipId }?.json
+        }
+
     override fun readCaptionCount(): Int =
         runCatching { legacySession?.captionCount()?.toInt() }.getOrDefault(0)
 

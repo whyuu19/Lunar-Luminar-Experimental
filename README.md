@@ -845,3 +845,8 @@ Beat detection and stabilization cancellation now cross the application coordina
 ### Phase 0 progress — project media import boundary
 
 The editor coordinator now owns URI-to-project media imports and `.cube` look staging/import. ViewModel no longer imports the engine `Media` helper for Collage, AutoCut, main-track import, audio/overlay add, look import, font import, clip replace, background image, or sticker import. The legacy adapter owns the project path, application context, content resolver access, safe-name handling, and engine file import. The UI-facing calls now pass a `Uri` through the coordinator and receive a project-owned path.
+
+
+### Phase 0 progress — clip metadata read boundary
+
+Clip JSON reads used by ViewModel helpers now go through `EditorCoordinator.readClipJson`; the legacy timeline lookup is contained in `LegacyEditorCoordinator`. This removes another direct ViewModel dependency on `ClipView.json` while preserving the existing metadata payload.

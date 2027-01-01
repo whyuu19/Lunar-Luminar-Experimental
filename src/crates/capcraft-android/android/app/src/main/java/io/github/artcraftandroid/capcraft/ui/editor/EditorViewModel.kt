@@ -1144,8 +1144,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         message = if (had) "$name off" else "$name on"
     }
 
-    /** The clip as the engine holds it. */
-    fun clipJson(id: String): JSONObject? = clip(id)?.json?.let { runCatching { JSONObject(it) }.getOrNull() }
+    /** Reads clip metadata through the application boundary; legacy JSON stays inside the adapter. */
+    fun clipJson(id: String): JSONObject? = editorCoordinator.readClipJson(id)
+        ?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     fun toggleMainSound() {
         val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return

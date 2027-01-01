@@ -25,6 +25,7 @@ interface EditorCoordinator {
     suspend fun dispatch(intent: EditorIntent)
     suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation>
     fun readTimelineExtra(key: String): String?
+    fun readClipJson(clipId: String): String?
     fun readCaptionCount(): Int
     fun readCollage(): CollagePresentation?
     fun readProjectFonts(): List<ProjectFontPresentation>
