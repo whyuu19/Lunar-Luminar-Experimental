@@ -14,7 +14,6 @@ import io.github.artcraftandroid.capcraft.core.TimelineView
 internal class LegacyEditorMutationDispatcher(
     private val batch: LegacyBatchMutationExecutor,
     private val animation: LegacyAnimationMutationExecutor,
-    private val settings: LegacySettingsMutationExecutor,
     private val clipState: LegacyClipStateMutationExecutor,
     private val clipStructure: LegacyClipStructureMutationExecutor,
     private val composition: LegacyCompositionMutationExecutor,
