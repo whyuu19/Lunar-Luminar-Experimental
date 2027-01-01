@@ -15,6 +15,7 @@ import io.github.artcraftandroid.capcraft.core.play
 import io.github.artcraftandroid.capcraft.core.positionUs
 import io.github.artcraftandroid.capcraft.core.seek
 import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
@@ -164,6 +165,74 @@ class LegacyEditorCoordinator(
             }
             is EditorMutation.ImportCaptions -> withContext(Threads.commands) {
                 active.importCaptions(mutation.contents)
+            }
+            is EditorMutation.CreateCollageFromPaths -> withContext(Threads.commands) {
+                require(mutation.sourcePaths.isNotEmpty()) { "Choose at least one photo for the collage." }
+                val media = mutation.sourcePaths.take(9).map { active.import(it) }
+                var view = active.addToMain(listOf(media.first().id), 0L)
+                val clipIds = mutableListOf(
+                    view.rows.first { it.kind == RowKind.MAIN }.clips.first().id,
+                )
+                // Match the existing collage workflow: make the canvas square before placing overlays.
+                view = active.setCanvas(1080u, 1080u)
+                media.drop(1).forEach { item ->
+                    view = active.addOverlay(item.id, 0L)
+                    clipIds += view.createdId
+                }
+                active.layCollage(view, clipIds, 0)
+            }
+            is EditorMutation.CreateAutoCutFromPaths -> withContext(Threads.commands) {
+                require(mutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
+                val mediaIds = mutation.sourcePaths.take(20).map { active.import(it).id }
+                var view = active.addToMain(mediaIds, 0L)
+                val mainOrder = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
+                mainOrder.forEachIndexed { index, clipId ->
+                    val clip = view.rows.asSequence().flatMap { it.clips.asSequence() }
+                        .firstOrNull { it.id == clipId } ?: return@forEachIndexed
+                    // Photos keep a 1.5 s moment; videos alternate between 2.0 s and 1.6 s.
+                    val wantedDurationUs = if (clip.kind == "image") {
+                        1_500_000L
+                    } else if (index % 2 == 0) {
+                        2_000_000L
+                    } else {
+                        1_600_000L
+                    }
+                    val spareUs = clip.durationUs - wantedDurationUs
+                    if (spareUs > 100_000L) {
+                        if (clip.kind != "image") {
+                            view = active.trim(clipId, true, spareUs / 2)
+                        }
+                        val current = view.rows.asSequence().flatMap { it.clips.asSequence() }
+                            .firstOrNull { it.id == clipId } ?: return@forEachIndexed
+                        view = active.trim(clipId, false, -(current.durationUs - wantedDurationUs))
+                    }
+                }
+                val transitionIds = listOf(
+                    "concat.dissolve",
+                    "concat.zoom-transition",
+                    "capcraft.fade-white",
+                    "concat.slide",
+                    "concat.blur-dissolve",
+                    "concat.push",
+                )
+                val batch = JSONArray()
+                view.rows.first { it.kind == RowKind.MAIN }.clips.drop(1).forEachIndexed { index, clip ->
+                    batch.put(
+                        JSONObject().put("op", "updateClip")
+                            .put("clipId", clip.id)
+                            .put(
+                                "patch",
+                                JSONObject().put(
+                                    "transitionIn",
+                                    JSONObject()
+                                        .put("id", transitionIds[index % transitionIds.size])
+                                        .put("duration", 0.4),
+                                ),
+                            ),
+                    )
+                }
+                if (batch.length() > 0) view = active.applyBatch(batch.toString())
+                view
             }
         }
         legacyTimeline = updated

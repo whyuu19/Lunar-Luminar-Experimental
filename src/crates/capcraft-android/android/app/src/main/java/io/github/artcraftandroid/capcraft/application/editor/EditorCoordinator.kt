@@ -80,6 +80,10 @@ sealed interface EditorMutation {
     data class SetBackgroundImage(val clipId: String?, val sourcePath: String) : EditorMutation
     data class SetCanvasSize(val width: Int, val height: Int) : EditorMutation
     data class ImportCaptions(val contents: String) : EditorMutation
+    /** Creates a layout-driven collage from prepared project-local media paths. */
+    data class CreateCollageFromPaths(val sourcePaths: List<String>) : EditorMutation
+    /** Builds an AutoCut sequence, trims its source clips, and applies alternating transitions. */
+    data class CreateAutoCutFromPaths(val sourcePaths: List<String>) : EditorMutation
 }
 
 /**

@@ -263,6 +263,21 @@ Extended `EditorMutation` with application-level operations for adding prepared 
 
 The ViewModel remains responsible for Android URI access and copying selected files into the project area. The coordinator owns importing those prepared paths into the editing session and performing the actual timeline mutations. Updated timeline presentation, selected clip IDs, busy feedback, and save scheduling continue through the existing ViewModel state surface.
 
-Remaining direct session access is now concentrated in collage/AutoCut orchestration, font import, caption export/readback, and panel-specific legacy editing blocks. Those flows are left for subsequent migration slices rather than being hidden behind a generic untyped call.
+Remaining direct session access is now concentrated in font import, caption export/readback, and panel-specific legacy editing blocks. Collage and AutoCut have been moved behind explicit composite mutations: the Android edge copies the selected URIs into project-local paths, while the coordinator adapter owns importing those paths, assembling the timeline, and applying the layout/trimming/transition sequence. These workflows are represented as named application operations rather than being hidden behind a generic untyped call.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 16. Composite Collage and AutoCut workflows
+
+Added explicit `EditorMutation.CreateCollageFromPaths` and `EditorMutation.CreateAutoCutFromPaths` operations to the application command contract.
+
+The `EditorViewModel` now performs only Android URI-to-project-file preparation, busy feedback, mutation dispatch, and feature-specific UI follow-up. It no longer borrows `MobileSession` for the collage or AutoCut sequence and no longer constructs AutoCut's legacy transition batch.
+
+`LegacyEditorCoordinator` owns the temporary backend translation and serialized execution:
+- Collage imports at most nine prepared paths, places the first image on the main track, sets the square canvas, adds remaining images as overlays, and invokes the existing layout operation.
+- AutoCut imports at most twenty prepared paths, adds them to the main track, applies the existing per-kind/per-position trim policy, and applies the existing alternating transition identifiers as one batch.
+
+The existing UI entry points, limits, success feedback, collage panel opening, photo-project behavior, transition sequence, and save scheduling are preserved. The operation boundary is explicit and can later be reimplemented against the new engine without exposing session or JSON types to the ViewModel.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

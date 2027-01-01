@@ -21,7 +21,6 @@ import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.editor.panels.autoAdjustments
-import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
@@ -319,34 +318,30 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * photos, it exports a photo.
      */
     private fun startCollage(uris: List<Uri>) {
-        val s = session ?: return
+        if (!hasSession || uris.isEmpty()) return
         viewModelScope.launch {
             busy = "Importing"
-            val result = withContext(Threads.commands) {
+            val sourcePaths = withContext(Threads.commands) {
                 runCatching {
-                    val media = uris.take(9).map { uri -> s.import(Media.importUri(getApplication(), path, uri).absolutePath) }
-                    var view = s.addToMain(listOf(media.first().id), 0L)
-                    val ids = mutableListOf(view.rows.first { it.kind == RowKind.MAIN }.clips.first().id)
-                    // square once the first is in: an empty project takes its first clip's shape
-                    view = s.setCanvas(1080u, 1080u)
-                    media.drop(1).forEach { m ->
-                        view = s.addOverlay(m.id, 0L)
-                        ids += view.createdId
+                    uris.take(9).map { uri ->
+                        Media.importUri(getApplication(), path, uri).absolutePath
                     }
-                    s.layCollage(view, ids, 0)
                 }
+            }.getOrElse {
+                busy = null
+                fail(it)
+                return@launch
             }
+            val updated = applyMutationNow(EditorMutation.CreateCollageFromPaths(sourcePaths))
             busy = null
-            result.onSuccess { v ->
-                timeline = v
-                scheduleSave()
-                if (v.rows.flatMap { it.clips }.all { it.kind == "image" }) {
+            if (updated != null) {
+                if (updated.rows.flatMap { it.clips }.all { it.kind == "image" }) {
                     markPhoto()
                     exportPhoto = true
                     exportGif = false
                 }
                 panel = Panel.Collage
-            }.onFailure { fail(it) }
+            }
         }
     }
 
@@ -362,43 +357,25 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * of a different kind into each.
      */
     private fun startAutoCut(uris: List<Uri>) {
-        val s = session ?: return
+        if (!hasSession || uris.isEmpty()) return
         viewModelScope.launch {
             busy = "Making your video"
-            val result = withContext(Threads.commands) {
+            val sourcePaths = withContext(Threads.commands) {
                 runCatching {
-                    val ids = uris.take(20).map { uri -> s.import(Media.importUri(getApplication(), path, uri).absolutePath).id }
-                    var view = s.addToMain(ids, 0L)
-                    val order = view.rows.first { it.kind == RowKind.MAIN }.clips.map { it.id }
-                    order.forEachIndexed { i, id ->
-                        val clip = view.rows.flatMap { it.clips }.firstOrNull { it.id == id } ?: return@forEachIndexed
-                        // a photo's moment, or a video's middle, the lengths alternating so the cuts do not tick
-                        val wanted = if (clip.kind == "image") 1_500_000L else if (i % 2 == 0) 2_000_000L else 1_600_000L
-                        val spare = clip.durationUs - wanted
-                        if (spare > 100_000L) {
-                            if (clip.kind != "image") view = s.trim(id, true, spare / 2)
-                            val now = view.rows.flatMap { it.clips }.firstOrNull { it.id == id } ?: return@forEachIndexed
-                            view = s.trim(id, false, -(now.durationUs - wanted))
-                        }
+                    uris.take(20).map { uri ->
+                        Media.importUri(getApplication(), path, uri).absolutePath
                     }
-                    val looks = listOf("concat.dissolve", "concat.zoom-transition", "capcraft.fade-white", "concat.slide", "concat.blur-dissolve", "concat.push")
-                    val batch = org.json.JSONArray()
-                    view.rows.first { it.kind == RowKind.MAIN }.clips.drop(1).forEachIndexed { i, c ->
-                        batch.put(
-                            JSONObject().put("op", "updateClip").put("clipId", c.id)
-                                .put("patch", JSONObject().put("transitionIn", JSONObject().put("id", looks[i % looks.size]).put("duration", 0.4))),
-                        )
-                    }
-                    if (batch.length() > 0) view = s.applyBatch(batch.toString())
-                    view
                 }
+            }.getOrElse {
+                busy = null
+                fail(it)
+                return@launch
             }
+            val updated = applyMutationNow(EditorMutation.CreateAutoCutFromPaths(sourcePaths))
             busy = null
-            result.onSuccess { v ->
-                timeline = v
-                scheduleSave()
+            if (updated != null) {
                 message = "Your video is ready - change anything you like"
-            }.onFailure { fail(it) }
+            }
         }
     }
 
