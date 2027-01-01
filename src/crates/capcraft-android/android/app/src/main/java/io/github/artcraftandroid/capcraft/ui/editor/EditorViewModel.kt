@@ -763,7 +763,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             )
         } else {
             dispatchMutation(
-                EditorMutation.UpdateClipProperties(
+                EditorMutation.SetClipTransform(
                     box.clipId,
                     EditorValue.ObjectValue(values.associate { (key, value) ->
                         key to EditorValue.NumberValue(value)
@@ -877,7 +877,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             )
         } else {
             dispatchMutation(
-                EditorMutation.UpdateClipProperties(
+                EditorMutation.SetClipTransform(
                     clipId,
                     EditorValue.ObjectValue(mapOf(property to EditorValue.NumberValue(value))),
                     gestureId,
@@ -901,7 +901,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             )
         } else {
             dispatchMutation(
-                EditorMutation.UpdateClipProperties(
+                EditorMutation.SetClipTransform(
                     clipId,
                     EditorValue.ObjectValue(
                         mapOf(
