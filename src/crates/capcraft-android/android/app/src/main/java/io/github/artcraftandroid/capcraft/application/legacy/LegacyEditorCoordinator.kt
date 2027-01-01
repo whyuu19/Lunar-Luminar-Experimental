@@ -371,6 +371,42 @@ class LegacyEditorCoordinator(
 
 
 
+            is EditorMutation.SetClipKeyframes -> animationMutationExecutor.execute(active, normalizedMutation)
+                ?: error("Keyframe mutation was not handled.")
+            is EditorMutation.SetClipSpeed -> animationMutationExecutor.execute(active, normalizedMutation)
+                ?: error("Clip speed mutation was not handled.")
+            is EditorMutation.SetClipSpeedCurve -> applyLegacyPayload(
+                active,
+                JSONObject().put("op", "setClipSpeedCurve")
+                    .put("clipId", normalizedMutation.clipId)
+                    .put("curve", normalizedMutation.curve.toJsonValue()),
+                normalizedMutation.gestureId,
+            )
+            is EditorMutation.ApplyClipAnimation -> withContext(Threads.commands) {
+                val batch = JSONArray()
+                normalizedMutation.clearKeyProperties.forEach { property ->
+                    batch.put(JSONObject().put("op", "clearClipKeys")
+                        .put("clipId", normalizedMutation.clipId).put("property", property))
+                }
+                normalizedMutation.keyframes.forEach { update ->
+                    val command = JSONObject().put("op", "setClipKey")
+                        .put("clipId", update.clipId)
+                        .put("property", update.property)
+                        .put("at", update.at)
+                        .put("value", update.value)
+                    update.ease?.let { command.put("ease", JSONArray(it)) }
+                    batch.put(command)
+                }
+                normalizedMutation.clipProperties?.let { properties ->
+                    batch.put(JSONObject().put("op", "updateClip")
+                        .put("clipId", normalizedMutation.clipId)
+                        .put("patch", properties.toJsonObject()))
+                }
+                batch.put(JSONObject().put("op", "setTimelineExtra")
+                    .put("key", normalizedMutation.timelineExtraKey)
+                    .put("value", normalizedMutation.timelineExtraValue.toJsonValue()))
+                active.applyBatch(batch.toString())
+            }
             is EditorMutation.ReattachAudio -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "reattachAudio").put("clipId", normalizedMutation.clipId),
@@ -419,12 +455,8 @@ class LegacyEditorCoordinator(
 
 
 
-            else -> animationMutationExecutor.execute(
-                active = active,
-                mutation = normalizedMutation,
-                toJsonValue = { it.toJsonValue() },
-                toJsonObject = { it.toJsonObject() },
-            ) ?: clipStructureMutationExecutor.execute(active, normalizedMutation)
+            else -> animationMutationExecutor.execute(active, normalizedMutation)
+                ?: clipStructureMutationExecutor.execute(active, normalizedMutation)
                 ?: compositionMutationExecutor.execute(
                     active = active,
                     mutation = normalizedMutation,
