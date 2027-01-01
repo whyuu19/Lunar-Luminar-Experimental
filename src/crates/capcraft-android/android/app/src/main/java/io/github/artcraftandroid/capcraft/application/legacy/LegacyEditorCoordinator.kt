@@ -112,6 +112,9 @@ class LegacyEditorCoordinator(
 
     /** Native timeline execution receipts retained for the next canonical reconciliation step. */
     private var lastTimelineExecutionResult: LegacyTimelineExecutionAdapter.Result? = null
+    /** Exact or explicitly uncertain effects returned by the current composition executor call. */
+    private var lastCompositionMutationSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> =
+        emptyList()
     private val timelineMutationCoordinator = LegacyTimelineMutationCoordinator()
     private val mutationExecutionBoundary = EditorMutationExecutionBoundary()
     private val playbackCoordinator = LegacyPlaybackCoordinator()
@@ -297,7 +300,9 @@ class LegacyEditorCoordinator(
                     },
                 ),
                 identities = acceptedReceipt?.toMutationIdentityDelta() ?: MutationIdentityDelta(),
-                sideEffects = mutation.legacyUnverifiedSideEffects(),
+                sideEffects = lastCompositionMutationSideEffects.ifEmpty {
+                    mutation.legacyUnverifiedSideEffects()
+                },
             )
         }
     }
@@ -379,6 +384,7 @@ class LegacyEditorCoordinator(
         val active = legacySession ?: error("No editor session is open.")
         // A receipt belongs only to the mutation currently being dispatched.
         lastTimelineExecutionResult = null
+        lastCompositionMutationSideEffects = emptyList()
         // Timeline gestures pass through the frame-accurate domain engine before the transitional
         // adapter forwards the normalized command to the existing media/session backend.
         val normalizedMutation = canonicalTimelineBridge?.normalize(mutation) ?: mutation
@@ -437,6 +443,7 @@ class LegacyEditorCoordinator(
                     active = active,
                     mutation = normalizedMutation,
                     readTimeline = { legacyTimeline },
+                    recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
                 ) ?: error("Unsupported editor mutation: ${normalizedMutation::class.simpleName}")
 
         }
