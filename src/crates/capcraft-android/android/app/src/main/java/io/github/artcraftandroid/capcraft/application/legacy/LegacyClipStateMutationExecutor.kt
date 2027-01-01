@@ -3,6 +3,8 @@ package io.github.artcraftandroid.capcraft.application.legacy
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.engine.Threads
+import kotlinx.coroutines.withContext
 
 /**
  * Executes small clip-state operations that do not belong to timeline structure or animation.
@@ -15,24 +17,24 @@ internal class LegacyClipStateMutationExecutor {
         active: MobileSession,
         mutation: EditorMutation,
     ): TimelineView? = when (mutation) {
-        is EditorMutation.SetTrackMuted -> active.apply(
+        is EditorMutation.SetTrackMuted -> withContext(Threads.commands) { active.apply(
             org.json.JSONObject().put("op", "setTrackFlag")
                 .put("trackId", mutation.trackId)
                 .put("flag", "muted")
                 .put("value", mutation.muted)
                 .toString(),
-        )
-        is EditorMutation.ReattachAudio -> active.apply(
+        ) }
+        is EditorMutation.ReattachAudio -> withContext(Threads.commands) { active.apply(
             org.json.JSONObject().put("op", "reattachAudio")
                 .put("clipId", mutation.clipId)
                 .toString(),
-        )
-        is EditorMutation.SetClipRotation -> active.apply(
+        ) }
+        is EditorMutation.SetClipRotation -> withContext(Threads.commands) { active.apply(
             org.json.JSONObject().put("op", "setClipTransform")
                 .put("clipId", mutation.clipId)
                 .put("rotation", mutation.rotationDegrees)
                 .toString(),
-        )
+        ) }
         else -> null
     }
 }
