@@ -549,7 +549,8 @@ class LegacyEditorCoordinator(
         // Timeline gestures pass through the frame-accurate domain engine before the transitional
         // adapter forwards the normalized command to the existing media/session backend.
         val normalizedMutation = canonicalTimelineBridge?.normalize(mutation) ?: mutation
-        val updated = when (normalizedMutation) {
+        val updated = try {
+            when (normalizedMutation) {
             is EditorMutation.UpdateClipProperties ->
                 batchMutationExecutor.execute(active, normalizedMutation)
 
@@ -607,6 +608,25 @@ class LegacyEditorCoordinator(
                     recordSideEffects = { effects -> lastCompositionMutationSideEffects = effects },
                 ) ?: error("Unsupported editor mutation: ${normalizedMutation::class.simpleName}")
 
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (cancelled is io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence) {
+                throw cancelled
+            }
+            throw LegacyMutationDispatchCancellation(
+                mutation = normalizedMutation,
+                knownSideEffects = normalizedMutation.legacyUnverifiedSideEffects(),
+                cause = cancelled,
+            )
+        } catch (failure: Exception) {
+            if (failure is io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence) {
+                throw failure
+            }
+            throw LegacyMutationDispatchFailure(
+                mutation = normalizedMutation,
+                knownSideEffects = normalizedMutation.legacyUnverifiedSideEffects(),
+                cause = failure,
+            )
         }
         legacyTimeline = updated
         // Accepted timeline receipts have already updated the canonical mirror atomically.
@@ -1700,6 +1720,28 @@ private class LegacyTimelineMutationCancellation(
     cause: kotlinx.coroutines.CancellationException,
 ) : kotlinx.coroutines.CancellationException(
     "$operation was cancelled after ${knownSideEffects.size} observed side effect(s): ${cause.message ?: "cancelled"}",
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+    init {
+        initCause(cause)
+    }
+}
+
+
+private class LegacyMutationDispatchFailure(
+    mutation: io.github.artcraftandroid.capcraft.application.editor.EditorMutation,
+    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    cause: Exception,
+) : Exception(
+    "${mutation::class.simpleName} failed; ${knownSideEffects.size} unverified side effect(s) recorded: ${cause.message ?: cause::class.simpleName}",
+    cause,
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence
+
+private class LegacyMutationDispatchCancellation(
+    mutation: io.github.artcraftandroid.capcraft.application.editor.EditorMutation,
+    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    cause: kotlinx.coroutines.CancellationException,
+) : kotlinx.coroutines.CancellationException(
+    "${mutation::class.simpleName} was cancelled; ${knownSideEffects.size} unverified side effect(s) recorded",
 ), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
     init {
         initCause(cause)
