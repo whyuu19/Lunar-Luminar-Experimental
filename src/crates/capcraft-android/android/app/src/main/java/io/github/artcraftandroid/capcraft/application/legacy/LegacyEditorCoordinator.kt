@@ -1227,18 +1227,18 @@ class LegacyEditorCoordinator(
     }
 
     private fun cancelAsyncMutation(request: EditorMutationExecutionRequest, reason: String?) {
-        if (!asyncMutationRegistry.claimFailure(request.transactionId)) return
+        if (!asyncMutationRegistry.claimCancellation(request)) return
         callbackScope.launch {
             try {
                 mutationDispatchMutex.withLock {
-                    asyncMutationLifecycle.failClaimed(
+                    asyncMutationLifecycle.cancelClaimed(
                         request,
                         reason ?: "Asynchronous processing was cancelled.",
                         captureAsyncPartialState(request),
                     )
                 }
             } catch (failure: Throwable) {
-                asyncMutationLifecycle.failClaimed(
+                asyncMutationLifecycle.cancelClaimed(
                     request,
                     "Asynchronous cancellation snapshot capture failed: ${failure.message ?: failure::class.simpleName}",
                 )
