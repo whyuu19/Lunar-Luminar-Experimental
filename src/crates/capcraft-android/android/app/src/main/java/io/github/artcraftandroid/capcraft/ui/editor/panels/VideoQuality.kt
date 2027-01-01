@@ -267,7 +267,13 @@ internal fun ColumnScope.QualityContent(vm: EditorViewModel) {
         val batch = JSONArray()
             .put(JSONObject().put("op", "updateClip").put("clipId", c.id).put("patch", JSONObject().put("videoEffects", next)))
             .put(JSONObject().put("op", "setTimelineExtra").put("key", QUALITY).put("value", if (all.length() == 0) JSONObject.NULL else all))
-        vm.command(JSONObject().put("op", "batch").put("commands", batch), gesture)
+        vm.applyVideoQualitySettings(
+            c.id,
+            next,
+            QUALITY,
+            all.takeIf { it.length() > 0 },
+            gesture,
+        )
     }
 
     /** What the one-tap tool now on wrote, taken back out. */
