@@ -357,6 +357,7 @@ class LegacyEditorCoordinator(
         } else {
             MutationHistoryBoundary.END
         }
+        val latestTransactionId = lastMutationTransaction?.transactionId
         val closingIds = if (gestureId == null) {
             activeMutationGestureIds.toList()
         } else {
@@ -372,7 +373,8 @@ class LegacyEditorCoordinator(
                 current.historyGroup.boundary in setOf(
                     MutationHistoryBoundary.BEGIN,
                     MutationHistoryBoundary.CONTINUE,
-                )
+                ) &&
+                current.transactionId == latestTransactionId
             ) {
                 lastMutationTransaction = current.copy(
                     historyGroup = current.historyGroup.copy(boundary = replacementBoundary),
