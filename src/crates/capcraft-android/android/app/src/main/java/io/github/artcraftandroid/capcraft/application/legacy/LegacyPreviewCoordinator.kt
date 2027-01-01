@@ -59,7 +59,7 @@ class LegacyPreviewCoordinator(
     }
 
     override suspend fun saveCoverBitmap(projectPath: String, bitmap: Bitmap) {
-        withContext(Threads.preview) { runCatching { Media.saveCover(projectPath, bitmap) } }
+        withContext(Threads.preview) { Media.saveCover(projectPath, bitmap) }
     }
 
     override suspend fun saveCover(projectPath: String, atMicroseconds: Long, width: Int, height: Int) {
