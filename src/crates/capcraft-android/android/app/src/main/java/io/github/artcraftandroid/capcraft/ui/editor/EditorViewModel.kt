@@ -130,8 +130,7 @@ private const val LINKAGE_EXTRA = "capcraftLinkage"
 const val PHOTO_MARK = "photo.txt"
 
 class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app) {
-    var session: MobileSession? by mutableStateOf(null)
-        private set
+    private var session: MobileSession? by mutableStateOf(null)
     var timeline: TimelineView? by mutableStateOf(null)
         private set
 
@@ -399,7 +398,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /** Runs an edit on the engine's thread and shows the result. */
-    fun edit(select: ((TimelineView) -> String?)? = null, block: MobileSession.() -> TimelineView) {
+    private fun edit(select: ((TimelineView) -> String?)? = null, block: MobileSession.() -> TimelineView) {
         val s = session ?: return
         viewModelScope.launch {
             val result = withContext(Threads.commands) { runCatching { s.block() } }
