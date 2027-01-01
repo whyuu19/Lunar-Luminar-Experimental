@@ -1,6 +1,6 @@
 # Native multi-clip split lineage — integration plan
 
-**Status:** Investigation complete; backend API change not yet applied  
+**Status:** Native lineage contract implemented in Rust; Kotlin consumer integration and Phase 11 verification remain pending  
 **Related phase:** Phase 2 — Timeline Engine  
 **Pinned upstream:** `bearcraft-studios/capcraft-android` at `31b4109dbee216612c5416eb400532e4d01a8a16`
 
@@ -54,7 +54,7 @@ The safer native change is to preserve the existing one-command batch semantics:
 
 ## Current repository boundary
 
-The current Lunar branch contains the Android/Kotlin application layer and import workflow, but does not contain the imported Rust workspace files at the pinned source paths. The upstream source was inspected at the pinned commit, but no Rust patch has been applied or claimed. The import workflow is the mechanism that materializes the upstream source tree; its protected exclusions now keep Lunar-owned docs and policy files intact. The actual native patch should be applied only after the imported source is present and the exact pinned files are available for a source-level patch review.
+The pinned upstream source is now materialized in the Lunar working tree by the import workflow. The workflow completed successfully (run `53125092638`) and the three required Rust files are present. The native patch described below has since been applied to the imported source. The Kotlin consumer is not yet connected to the new result API; the current Android editor calls `MobileSession` directly, so the application-layer integration point still needs to be wired and reviewed.
 
 
 ## Import workflow hardening update
@@ -67,3 +67,23 @@ The pinned-source import workflow has been hardened before materialization:
 - It exits cleanly when the imported snapshot produces no staged changes, avoiding a failing empty commit.
 
 The workflow update was committed as `fc763686f965d5a8d63f94a14a7207884add22c2`. A workflow run has not yet been observed, so source materialization is **pending**, not complete. The native patch remains unapplied until the Rust files are visible in the Lunar working tree and can be reviewed. No build, test, APK run, benchmark, or CI verification was started.
+
+
+## Native implementation applied
+
+The pinned Rust source now carries explicit split lineage through the full native command path:
+
+- Added serializable `SplitLineage { source_clip_id, created_tail_clip_id }` and a defaulted `Outcome.split_lineage` field. Existing command outcome literals initialize the new field through `Outcome::default()`, preserving their behavior and old serialized documents.
+- `Command::SplitClips` records the source ID and exact tail ID immediately after `IdMint::next("c")`; it does not infer relationships from order or ID deltas.
+- `Command::Batch` accumulates lineage records from its child outcomes.
+- Added `MobileSession::split_with_lineage`, returning a UniFFI `SplitResult` containing the resulting `TimelineView` and every explicit source-to-tail mapping. The existing `split` API and `TimelineView.created_id` remain available.
+- Added `apply_all_with_outcome` so the new method retains the same single native command, pack/linkage pass, revision, and undo-step behavior while exposing the full outcome.
+
+Source commits include `60be90b` (Outcome contract), `7634251` (SplitClips lineage), `b7a1d21` / `8ee3b02` (MobileSession result API), and `5190361` (public re-export), plus default-initializer updates across command modules.
+
+## Remaining integration work
+
+- Wire the generated UniFFI `splitWithLineage` method into the Android application-layer timeline mutation path and pass its mappings to the strict bridge validator. The Kotlin binding is generated during the Android build; no generated binding was hand-edited.
+- Ensure the bridge validates every actual created tail exactly once, with a unique source, and rejects missing, duplicate, stale, or unexpected mappings.
+- Preserve existing UI and undo/redo ownership; no visual UI change is part of this identity-contract patch.
+- No build, test, APK run, benchmark, or CI verification was run. Executable verification remains reserved for Phase 11.
