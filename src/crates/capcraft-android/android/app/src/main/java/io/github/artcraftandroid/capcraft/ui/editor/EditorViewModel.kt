@@ -19,6 +19,9 @@ import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.application.editor.ClipPropertiesUpdate
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.editor.EditorTimelineReadCoordinator
+import io.github.artcraftandroid.capcraft.application.export.ExportCallbacks
+import io.github.artcraftandroid.capcraft.application.export.ExportDimensions
+import io.github.artcraftandroid.capcraft.application.export.ExportRunRequest
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
@@ -192,6 +195,24 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Saves a user-selected Bitmap through the same preview/cover persistence port. */
     suspend fun saveCoverBitmap(bitmap: Bitmap) {
         previewCoordinator.saveCoverBitmap(path, bitmap)
+    }
+
+    /** Export configuration and execution stay behind the workspace export port. */
+    fun exportOutputDimensions(canvasWidth: Int, canvasHeight: Int, resolution: Int): ExportDimensions =
+        editorWorkspace.export.outputDimensions(canvasWidth, canvasHeight, resolution)
+
+    fun suggestedExportBitrateKbps(width: Int, height: Int, framesPerSecond: Int): Int =
+        editorWorkspace.export.suggestedBitrateKbps(width, height, framesPerSecond)
+
+    suspend fun renderExportStillFrame(atMicroseconds: Long, width: Int, height: Int): Bitmap? =
+        editorWorkspace.export.renderStillFrame(atMicroseconds, width, height)
+
+    suspend fun startExport(request: ExportRunRequest, callbacks: ExportCallbacks) {
+        editorWorkspace.export.start(request, callbacks)
+    }
+
+    fun cancelExport() {
+        editorWorkspace.export.cancel()
     }
 
     /** The time under the playhead, in microseconds. */
