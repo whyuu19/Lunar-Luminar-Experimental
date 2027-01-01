@@ -33,11 +33,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.core.SpeechListener
 import io.github.artcraftandroid.capcraft.core.SpeechModel
-import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.Voice
-import io.github.artcraftandroid.capcraft.core.cancelSpeech
 import io.github.artcraftandroid.capcraft.core.captionModels
 import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
 import io.github.artcraftandroid.capcraft.core.voiceModels
@@ -102,9 +101,9 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
             voiceList = v
         }
     }
-    DisposableEffect(Unit) { onDispose { if (job is Job.Running) runCatching { cancelSpeech() } } }
+    DisposableEffect(Unit) { onDispose { if (job is Job.Running) vm.cancelSpeech() } }
 
-    val listener = remember {
+    val downloadListener = remember(captions) {
         object : SpeechListener {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) {
@@ -118,25 +117,38 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
                     job = Job.Running(label, fraction)
                 }
             }
+            override fun onDone(result: io.github.artcraftandroid.capcraft.core.TimelineView?) {
+                scope.launch(Dispatchers.Main) { job = Job.Idle; refresh++ }
+            }
+            override fun onFailed(message: String) {
+                scope.launch(Dispatchers.Main) { job = Job.Idle; vm.message = message }
+            }
+        }
+    }
 
-            override fun onDone(result: TimelineView?) {
+    val processingCallbacks = remember(captions) {
+        object : EditorProcessingCallbacks {
+            override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) {
-                    job = Job.Idle
-                    if (result != null) {
-                        vm.applyView(result)
-                        vm.panel = null
-                        vm.message = if (captions) "Captions added" else "Speech added"
-                    } else {
-                        refresh++
+                    val label = when (stage) {
+                        "download" -> "Downloading"
+                        "unpack" -> "Unpacking"
+                        "read" -> "Reading the sound"
+                        "load" -> "Loading"
+                        else -> if (captions) "Recognizing" else "Generating"
                     }
+                    job = Job.Running(label, fraction)
                 }
             }
-
-            override fun onFailed(message: String) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) {
                     job = Job.Idle
-                    vm.message = message
+                    vm.panel = null
+                    vm.message = if (captions) "Captions added" else "Speech added"
                 }
+            }
+            override fun onFailed(message: String) {
+                scope.launch(Dispatchers.Main) { job = Job.Idle; vm.message = message }
             }
         }
     }
@@ -218,27 +230,20 @@ fun SpeechPanel(vm: EditorViewModel, captions: Boolean, clipId: String?) {
                                 val target = m ?: return@clickable
                                 if (!target.downloaded) {
                                     job = Job.Running("Downloading", 0f)
-                                    runCatching { downloadSpeechModel(target.id, target.family, listener) }
+                                    runCatching { downloadSpeechModel(target.id, target.family, downloadListener) }
                                         .onFailure { job = Job.Idle; vm.message = it.userMessage }
                                     return@clickable
                                 }
-                                val s = vm.session ?: return@clickable
                                 if (captions) {
                                     job = Job.Running("Reading the sound", 0f)
-                                    scope.launch(Threads.commands) {
-                                        runCatching { s.autoCaptions(target.id, replace && existing > 0, listener) }
-                                            .onFailure { e -> launch(Dispatchers.Main) { job = Job.Idle; vm.message = e.userMessage } }
-                                    }
+                                    vm.autoCaptions(target.id, replace && existing > 0, processingCallbacks)
                                 } else {
                                     val v = voice ?: return@clickable
                                     if (typed && words.isBlank()) return@clickable
                                     job = Job.Running("Generating", 0f)
                                     val at = vm.playhead
-                                    scope.launch(Threads.commands) {
-                                        runCatching {
-                                            if (clipId == null) s.speakText(words, at, target.id, v, listener) else s.textToSpeech(clipId, target.id, v, listener)
-                                        }.onFailure { e -> launch(Dispatchers.Main) { job = Job.Idle; vm.message = e.userMessage } }
-                                    }
+                                    if (clipId == null) vm.speakText(words, at, target.id, v, processingCallbacks)
+                                    else vm.textToSpeech(clipId, target.id, v, processingCallbacks)
                                 }
                             },
                         contentAlignment = Alignment.Center,

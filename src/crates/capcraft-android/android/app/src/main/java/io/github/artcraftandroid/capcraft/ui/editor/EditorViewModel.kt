@@ -223,6 +223,31 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    fun autoCaptions(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.autoCaptions(modelId, replaceExisting, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not generate captions") }
+        }
+    }
+
+    fun speakText(text: String, atMicroseconds: Long, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.speakText(text, atMicroseconds, modelId, voiceIndex, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not generate speech") }
+        }
+    }
+
+    fun textToSpeech(clipId: String, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.textToSpeech(clipId, modelId, voiceIndex, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not generate speech") }
+        }
+    }
+
+    fun cancelSpeech() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelSpeech() }.onFailure { fail(it) } }
+    }
+
     fun removeBackground(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.removeBackground(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
