@@ -165,3 +165,6 @@ The project-scoped direct coordinator operations now pass through the applicatio
 The asynchronous route inventory is now instrumented at the callback lifecycle for smooth slow motion, flicker removal, auto reframe, stabilization, background removal, automatic captions/lyrics, speech generation, spoken captions, smart-stroke processing, body effects, voice isolation, motion blur, enhancement, tracking, and camera tracking. Corresponding native cancellation APIs close matching transactions. Transcription, beat detection, and catalog reads remain non-mutating operations.
 
 The transaction record distinguishes `InProgress`, `Applied`, `PartiallyApplied`, and `Cancelled`. Late callback handling and session identity checks are implemented. These records still do not constitute complete project snapshots, full resource/asset deltas, native side-effect receipts, rollback proof, or mapped gesture groups.
+
+
+Speech-model downloads also use a SYSTEM-origin asynchronous transaction when an editor project session is active. They remain resource operations rather than canonical project-edit commands; calls without an active project session do not receive a fabricated project identity.
