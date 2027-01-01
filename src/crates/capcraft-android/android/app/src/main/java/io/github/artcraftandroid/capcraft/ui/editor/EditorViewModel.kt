@@ -823,7 +823,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                                 ease = ease,
                             ),
                         ),
-                        gesture,
+                        transactionGesture,
                     )
                 }
             }
@@ -887,6 +887,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         points: List<Pair<Double, Double>>?,
         gestureId: String? = null,
     ) {
+        val transactionGesture = gestureId?.let(::gestureTransactionId)
         val curve: EditorValue = points?.let { values ->
             EditorValue.ArrayValue(values.map { (at, speed) ->
                 EditorValue.ObjectValue(
@@ -897,7 +898,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 )
             })
         } ?: EditorValue.NullValue
-        dispatchMutation(EditorMutation.SetClipSpeedCurve(clipId, curve, gestureId))
+        dispatchMutation(EditorMutation.SetClipSpeedCurve(clipId, curve, transactionGesture))
     }
 
     /** Changes the project canvas and reapplies the existing collage layout as one legacy edit flow. */
