@@ -564,10 +564,7 @@ private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
                     // stick to 1x and the round marks
                     for (mark in floatArrayOf(1f, 2f, 5f, 10f)) if (abs(s - mark) / mark < 0.04f) s = mark
                     speed = (s * 10).roundToInt() / 10f
-                    vm.command(
-                        JSONObject().put("op", "setClipSpeed").put("clipId", clip.id).put("speed", speed.toDouble()),
-                        gesture = "speed",
-                    )
+                    vm.setClipSpeed(clip.id, speed.toDouble())
                 },
                 onDone = { vm.endGesture() },
                 label = "%.1fx".format(speed),
@@ -603,10 +600,7 @@ private fun SpeedPanel(vm: EditorViewModel, curve: Boolean) {
                                 editing = true
                                 return@ChoiceTile
                             }
-                            val curve: Any = c.points?.let { pts ->
-                                JSONArray().apply { pts.forEach { (at, s) -> put(JSONObject().put("at", at).put("speed", s)) } }
-                            } ?: JSONObject.NULL
-                            vm.command(JSONObject().put("op", "setClipSpeedCurve").put("clipId", clip.id).put("curve", curve))
+                            vm.setClipSpeedCurve(clip.id, c.points)
                             if (c.name == "Custom") editing = true
                         }) {
                             CurveGlyph(c.points)
