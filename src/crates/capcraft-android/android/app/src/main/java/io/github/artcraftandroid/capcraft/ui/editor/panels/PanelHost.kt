@@ -59,7 +59,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.RowKind
+import io.github.artcraftandroid.capcraft.ui.editor.RowKind
+import io.github.artcraftandroid.capcraft.ui.editor.ClipView
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -987,7 +988,7 @@ private fun originalFrame(vm: EditorViewModel): Pair<Int, Int> {
 private val TRANSITION_ORDER = listOf("Basic", "Dissolve", "Slide", "Wipe", "Zoom", "Spin", "Light", "Glitch")
 
 /** A frame of a clip for a transition tile: its last when [end], else its first. */
-internal fun cutFrame(c: io.github.artcraftandroid.capcraft.core.ClipView, end: Boolean): android.graphics.Bitmap? = when (c.kind) {
+internal fun cutFrame(c: io.github.artcraftandroid.capcraft.ui.editor.ClipView, end: Boolean): android.graphics.Bitmap? = when (c.kind) {
     "video" -> {
         val at = if (end) c.sourceStartUs + (c.durationUs * c.speed).toLong() - 50_000 else c.sourceStartUs
         Thumbs.still(c.path, at.coerceIn(c.sourceStartUs, maxOf(c.sourceStartUs, c.mediaDurationUs - 50_000)), 240)
