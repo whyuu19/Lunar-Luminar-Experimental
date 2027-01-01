@@ -156,3 +156,12 @@ This is a **contract-only increment**. No dispatcher, executor, coordinator, or 
 The sealed `EditorMutation` dispatcher is now wrapped by the application-owned `EditorMutationExecutionBoundary`. This centralizes transaction identity, intent, origin, revision metadata, evidence quality, and failure/cancellation recording while leaving the current legacy switch in place.
 
 This does **not** mean all catalogue entries have complete receipts. Split, Duplicate, Trim, Move, and Delete still have the only accepted native timeline receipts, and those feed partial identity deltas. Other typed mutations provide only timeline-projection evidence with identity evidence unavailable. Direct coordinator methods outside the sealed dispatcher and asynchronous callbacks are not yet routed through the boundary. See `docs/PHASE-2-MUTATION-HISTORY-AUDIT.md` for the integration limits and next migration work.
+
+
+## Direct coordinator and callback mutation routes — updated status
+
+The project-scoped direct coordinator operations now pass through the application transaction boundary: linkage/mute settings, media URI import, look import/removal, font import, and transcript-pause removal. Calls that are global catalog operations made without an active project session remain unscoped rather than using a fabricated project identity.
+
+The asynchronous route inventory is now instrumented at the callback lifecycle for smooth slow motion, flicker removal, auto reframe, stabilization, background removal, automatic captions/lyrics, speech generation, spoken captions, smart-stroke processing, body effects, voice isolation, motion blur, enhancement, tracking, and camera tracking. Corresponding native cancellation APIs close matching transactions. Transcription, beat detection, and catalog reads remain non-mutating operations.
+
+The transaction record distinguishes `InProgress`, `Applied`, `PartiallyApplied`, and `Cancelled`. Late callback handling and session identity checks are implemented. These records still do not constitute complete project snapshots, full resource/asset deltas, native side-effect receipts, rollback proof, or mapped gesture groups.
