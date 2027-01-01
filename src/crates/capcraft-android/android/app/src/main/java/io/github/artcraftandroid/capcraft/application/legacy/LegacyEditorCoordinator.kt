@@ -440,10 +440,24 @@ class LegacyEditorCoordinator(
                     clipLineage = acceptedReceipt?.toMutationIdentityDelta()?.clipLineage.orEmpty(),
                 )
                 .withObservedAssetEffects(lastCompositionMutationSideEffects)
-            val successSideEffects = when {
-                lastCompositionMutationSideEffects.isNotEmpty() -> lastCompositionMutationSideEffects
-                acceptedReceipt != null -> acceptedReceipt.toAppliedSideEffects()
-                else -> mutation.legacyAppliedSideEffects(identityDelta)
+            val successSideEffects = if (canonicalSnapshot == beforeCanonicalSnapshot) {
+                listOf(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.SKIPPED,
+                        details = mapOf(
+                            "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                                "The typed command completed without changing the canonical project snapshot.",
+                            ),
+                        ),
+                    ),
+                )
+            } else {
+                when {
+                    lastCompositionMutationSideEffects.isNotEmpty() -> lastCompositionMutationSideEffects
+                    acceptedReceipt != null -> acceptedReceipt.toAppliedSideEffects()
+                    else -> mutation.legacyAppliedSideEffects(identityDelta)
+                }
             }
             EditorMutationExecutionCompletion(
                 value = Unit,
@@ -939,6 +953,11 @@ class LegacyEditorCoordinator(
                         identityDelta.removedAssets.map { it.value } +
                         identityDelta.modifiedAssets.map { it.value }
                     ).toSet()
+                val sideEffectStatus = if (afterSnapshot == beforeSnapshot) {
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.SKIPPED
+                } else {
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED
+                }
                 EditorMutationExecutionCompletion(
                     value = value,
                     nativeRevisionAfter = presentation.revision,
@@ -951,12 +970,16 @@ class LegacyEditorCoordinator(
                     sideEffects = listOf(
                         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
                             kind = sideEffectKind,
-                            status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                            status = sideEffectStatus,
                             affectedIds = affectedIds,
                             details = mapOf(
                                 "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(operationId),
                                 "snapshot" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
-                                    "The complete native project snapshot was captured after the operation.",
+                                    if (sideEffectStatus == io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED) {
+                                        "The complete native project snapshot changed after the operation."
+                                    } else {
+                                        "The operation completed without changing the complete native project snapshot."
+                                    },
                                 ),
                             ),
                         ),
