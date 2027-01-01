@@ -26,6 +26,7 @@ internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcra
         is EditorMutation.UpdateClipProperties -> setOf(clipId)
         is EditorMutation.UpdateClipPropertiesBatch -> updates.map { it.clipId }.toSet()
         is EditorMutation.DeleteClips -> clipIds.toSet()
+        is EditorMutation.ReplaceClipMedia -> setOf(clipId)
         is EditorMutation.RestackClip -> setOf(clipId)
         is EditorMutation.SetClipBackground -> setOf(clipId)
         is EditorMutation.SetClipLoudnessMatch -> setOf(clipId)
@@ -51,7 +52,8 @@ internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcra
         is EditorMutation.AddAudioFromPath,
         is EditorMutation.AddStickerFromPath,
         is EditorMutation.CreateCollageFromPaths,
-        is EditorMutation.CreateAutoCutFromPaths -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED
+        is EditorMutation.CreateAutoCutFromPaths,
+        is EditorMutation.ReplaceClipMedia -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED
 
         is EditorMutation.ReverseClip,
         is EditorMutation.ExtractAudio,
@@ -121,7 +123,8 @@ internal fun EditorMutation.legacyAppliedSideEffects(
         is EditorMutation.AddAudioFromPath,
         is EditorMutation.AddStickerFromPath,
         is EditorMutation.CreateCollageFromPaths,
-        is EditorMutation.CreateAutoCutFromPaths -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED
+        is EditorMutation.CreateAutoCutFromPaths,
+        is EditorMutation.ReplaceClipMedia -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED
 
         is EditorMutation.ReverseClip,
         is EditorMutation.ExtractAudio,
