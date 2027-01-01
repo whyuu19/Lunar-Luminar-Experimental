@@ -69,6 +69,14 @@ internal class LegacyCompositionMutationExecutor {
                             setOf(view.createdId),
                             "overlay clip created",
                         )
+                        val createdTrackIds = view.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        if (createdTrackIds.isNotEmpty()) {
+                            knownEffects += compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
+                                createdTrackIds,
+                                "new timeline lane identities created for the media placement",
+                            )
+                        }
                         recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -95,6 +103,14 @@ internal class LegacyCompositionMutationExecutor {
                             setOf(view.createdId),
                             "audio clip created",
                         )
+                        val createdTrackIds = view.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        if (createdTrackIds.isNotEmpty()) {
+                            knownEffects += compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
+                                createdTrackIds,
+                                "new timeline lane identities created for the media placement",
+                            )
+                        }
                         recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -121,6 +137,14 @@ internal class LegacyCompositionMutationExecutor {
                             setOf(view.createdId),
                             "sticker clip created",
                         )
+                        val createdTrackIds = view.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        if (createdTrackIds.isNotEmpty()) {
+                            knownEffects += compoundEffect(
+                                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
+                                createdTrackIds,
+                                "new timeline lane identities created for the media placement",
+                            )
+                        }
                         recordSideEffects(knownEffects.toList())
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
