@@ -804,9 +804,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     var gifFps by mutableStateOf(10)
 
     /**
-     * Converts known editor command shapes into semantic application mutations. Unknown or
-     * compound legacy commands temporarily retain the adapter path until their full typed
-     * representation is introduced; no native session or receiver lambda crosses the UI boundary.
+     * Converts supported compatibility payloads into semantic application mutations.
+     * Unsupported or partially mapped payloads fail explicitly; no generic native-session
+     * command fallback or receiver lambda crosses the UI boundary.
      */
     fun command(json: JSONObject, gesture: String? = null) {
         val clipId = json.optString("clipId")
