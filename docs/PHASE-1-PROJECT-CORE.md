@@ -1,6 +1,6 @@
 # Phase 1 — Project Core
 
-**Status:** In Progress  
+**Status:** Complete (source-level)  
 **Started:** 2027-01-01  
 **Branch:** `main`  
 **Depends on:** Phase 0 architecture foundation  
@@ -96,14 +96,25 @@ This keeps the domain independent from Android files and lets Phase 9 provide st
 | Timeline algorithms and UI integration | Phase 2 |
 | Build/test/CI/device verification | Deferred to Phase 11 |
 
-## 8. Remaining Phase 1 work
+## 8. Phase 1 closure
 
-1. Finish source/API review across the Project Core files and verify every result path is explicit and non-destructive.
-2. Reconcile command coverage and immutable snapshot semantics with the editor/application integration boundary.
-3. Define the handoff contract from `EditorEngine` session snapshots to `ProjectSnapshot` without exposing storage or runtime objects to the domain.
-4. Keep persistent storage implementation in Phase 9; Phase 1 only defines the atomic repository contract.
-5. Finish the source-level contract review between `ProjectWorkspace`, `ProjectEditorCommand`, `EditorSession.snapshot()`, and `ProjectRepository` before considering Phase 1 closed.
+Phase 1 is **Complete at source level**. Its stated completion criteria are met:
+- a blank canonical project can be created with stable identity and a valid main-video track;
+- the snapshot has deterministic JSON serialization and can be decoded/reopened from a document;
+- structural and referential issues are surfaced as validation results without deleting source records;
+- the domain has no Android, Compose, native engine, or coroutine runtime dependencies;
+- typed commands produce revisioned immutable snapshots and history entries; undo/redo restores content while revisions keep increasing;
+- the application repository and engine session command handoff contracts are defined.
+
+The source/API review reconciled `ProjectWorkspace`, `ProjectEditorCommand`, `EditorSession.snapshot()`, `ProjectRepository`, and the atomic document-store port. No Phase 1 blocker remains.
+
+### Explicitly deferred to later phases
+
+- Timeline-specific editing algorithms and UI integration (split, trim, move, snapping, overlap policy): Phase 2.
+- Durable Android file storage, atomic filesystem replacement, autosave, journaling, crash recovery, and backup strategy: Phase 9.
+- Concrete engine session implementation and feature-specific command execution: Phases 2–8.
+- Compilation, unit/integration tests, APK/device checks, benchmarks, and CI: Phase 11.
 
 ## 9. Verification record
 
-Source review only. No Kotlin compilation, Gradle build, unit test, integration test, APK execution, device test, benchmark, or CI workflow was run. This follows the project rule that all executable verification is reserved for Phase 11.
+Source-level review only. No Kotlin compilation, Gradle build, unit test, integration test, APK execution, device test, benchmark, or CI workflow was run. This is a source-level architecture/implementation completion, not a runtime quality certification. All executable verification remains reserved for Phase 11.

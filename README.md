@@ -418,7 +418,7 @@ The first Project Core implementation slice is now in `domain/model`:
 - Project factory and application repository use cases define create/open/save over an atomic compare-and-swap document-store port.
 - `ProjectWorkspace` is the single-owner aggregate for the current snapshot, command dispatch, and undo/redo; engine API commands wrap typed Project Core commands without making the domain depend on the engine API.
 
-Phase 1 remains **In Progress**. The durable platform store is intentionally left as a storage-phase adapter; the application store contract already requires atomic create/update semantics. Source review and documentation continue, but executable verification remains reserved for Phase 11. See `docs/PHASE-1-PROJECT-CORE.md`.
+Phase 1 is **Complete at source level**. The durable platform store is intentionally left to Phase 9; the Project Core can already create a canonical snapshot, serialize it, decode/reopen it, validate it, and apply reversible commands through its workspace/history contracts. No executable verification was performed; that remains reserved for Phase 11. See `docs/PHASE-1-PROJECT-CORE.md`.
 
 **Completion criteria**
 - A project can be created, serialized, reopened, and validated.
@@ -697,8 +697,8 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 - **Architecture direction:** agreed.
 - **README roadmap:** this document.
-- **Implementation roadmap:** Phase 0 — Complete; Phase 1 — In Progress (canonical domain model, validation, document codec, commands/history, and repository contract).
-- **New engine modules:** not yet implemented as a complete replacement. Phase 1 Project Core primitives and application repository contracts are under implementation.
+- **Implementation roadmap:** Phase 0 — Complete; Phase 1 — Complete (source-level Project Core); Phase 2 is next.
+- **New engine modules:** not yet implemented as a complete replacement. The canonical Project Core and session-command handoff contracts are established; engine implementations follow in Phases 2–8.
 - **Legacy UI coupling:** the UI package has zero direct imports/references to `capcraft.core` or `capcraft.engine` in the 57-file source scan. `EditorViewModel` exposes immutable application presentation values and semantic ports; application composition selects the transitional adapters. `LegacyEditorCoordinator`, `LegacyProjectLibraryAdapter`, `LegacyPreviewCoordinator`, `LegacyExportCoordinator`, and related adapters remain intentionally transitional implementation details under `application/legacy`, ready to be replaced by the new modules.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
@@ -707,7 +707,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Architecture foundation and legacy decoupling | **Complete** — app-owned presentation/ports, UI legacy dependency scan clean (57 Kotlin files), session/catalog/media/preview/export adapters isolated, and close/release/cancellation ownership documented |
-| 1 | Project Core | **In Progress** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, workspace aggregate, engine command adapter, factory, and atomic document-store repository contract; source review and remaining application integration pending |
+| 1 | Project Core | **Complete** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, workspace aggregate, engine command adapter, project factory, and atomic document-store repository contract; durable platform storage remains Phase 9 |
 | 2 | Timeline Engine | Planned |
 | 3 | Media Engine | Planned |
 | 4 | Animation Engine | Planned |
@@ -914,4 +914,4 @@ Added `ProjectSnapshot` with typed stable IDs, project format, tracks, clips, me
 
 `ProjectDocumentCodec` provides deterministic JSON output, strict parsing, schema version checks, and sequential migration hooks. `ProjectFactory` creates a blank project with a stable main-video track. `ProjectRepository` defines create/open/save use cases over an atomic compare-and-swap document-store port. `ProjectWorkspace` owns one active snapshot and serializes command/history transitions, while `ProjectEditorCommand` bridges the domain command into the engine session contract. A durable platform store is not implemented in this phase; filesystem safety, recovery, and crash consistency belong to Phase 9.
 
-Phase 1 remains **In Progress** pending the final source/API review and completion of the application integration contract. No build, test, APK execution, benchmark, or CI was run.
+Phase 1 is **Complete at source level**. The domain source imports only its own domain/time contracts and JDK types; it has no Android, Compose, native engine, or coroutine runtime dependency. The application repository and engine-session command handoff contracts are documented. Durable storage remains Phase 9, and executable verification remains Phase 11. No build, test, APK execution, benchmark, or CI was run.
