@@ -40,6 +40,7 @@ import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -408,24 +409,12 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     private var saveJob: Job? = null
 
     fun open(incoming: List<Uri>, then: String? = null) {
-        if (session != null) return
+        if (editorCoordinator.hasActiveSession) return
         viewModelScope.launch {
-            val opened = withContext(Threads.commands) { runCatching { MobileSession.open(path) } }
+            val opened = runCatching { editorCoordinator.open(OpenEditorWorkspace(path)) }
             opened.onFailure { fail(it); return@launch }
-            val s = opened.getOrThrow()
-            session = s
-            timeline = withContext(Threads.commands) { s.view() }
-            val attached = runCatching { editorCoordinator.open(OpenEditorWorkspace(path)) }
-            if (attached.isFailure) {
-                runCatching { s.destroy() }
-                session = null
-                fail(attached.exceptionOrNull() ?: IllegalStateException("Could not attach editor coordinator."))
-                return@launch
-            }
-            // Apply the persisted global linkage setting through the same application boundary
-            // used by the visible switch; application startup itself does not call the native API.
             runCatching { editorCoordinator.setLinkage(linkageOn) }.onFailure(::fail)
-            // a photo project opened again exports a picture, as it did when it was made
+            // A photo project opened again exports a picture, as it did when it was made.
             if (java.io.File(path, PHOTO_MARK).exists()) {
                 photoTab = true
                 exportPhoto = true
@@ -563,31 +552,14 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    /** Runs an edit on the engine's thread and shows the result. */
-    private fun edit(select: ((TimelineView) -> String?)? = null, block: MobileSession.() -> TimelineView) {
-        val s = session ?: return
-        viewModelScope.launch {
-            val result = withContext(Threads.commands) { runCatching { s.block() } }
-            result.onSuccess { v ->
-                timeline = v
-                if (select != null) selected = select(v)
-                if (selected != null && clip(selected!!) == null) selected = null
-                scheduleSave()
-            }.onFailure { fail(it) }
-        }
-    }
 
-    /** Routes Undo/Redo through the coordinator while native MobileSession remains history authority. */
+
+    /** Routes Undo/Redo through the coordinator; its state flow supplies the new snapshot. */
     fun step(back: Boolean) {
-        val active = session ?: return
         viewModelScope.launch {
-            val result = runCatching {
+            runCatching {
                 editorCoordinator.dispatch(if (back) EditorIntent.Undo else EditorIntent.Redo)
-                withContext(Threads.commands) { active.view() }
-            }
-            if (session !== active) return@launch
-            result.onSuccess { view ->
-                timeline = view
+            }.onSuccess {
                 if (selected != null && clip(selected!!) == null) selected = null
                 scheduleSave()
                 editorCoordinator.state.value.userMessage?.let { message = it }
@@ -620,10 +592,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val result = runCatching {
                 val file = withContext(Threads.commands) { Media.importUri(getApplication(), path, uri) }
                 val family = editorCoordinator.addFontFromPath(file.absolutePath)
-                session?.let { active ->
-                    withContext(Threads.commands) { active.view() }.also { timeline = it }
-                    scheduleSave()
-                }
+                scheduleSave()
                 family
             }
             result.onSuccess(then).onFailure(::fail)
@@ -891,7 +860,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             }
             else -> null
         }
-        if (mutation != null) dispatchMutation(mutation) else edit { apply(json.toString(), gesture) }
+        if (mutation != null) {
+            dispatchMutation(mutation)
+        } else {
+            fail(IllegalArgumentException("This editor command has not been mapped to an application mutation yet: ${json.optString("op")}"))
+        }
     }
 
     /** Routes loudness-match changes through the active typed mutation boundary. */
@@ -1009,9 +982,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     }
 
     /**
-     * Sends a semantic mutation through the active application coordinator, then refreshes the
-     * compatibility TimelineView from the same borrowed session for panels not yet migrated.
-     * The coordinator's transaction/reconciliation boundary runs before this UI refresh.
+     * Sends a semantic mutation through the workspace boundary. The coordinator publishes the
+     * immutable TimelinePresentation to its state flow; this helper applies only panel selection
+     * and completion behavior required by existing UI call sites.
      */
     private fun dispatchMutation(
         mutation: EditorMutation,
@@ -1019,19 +992,19 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         onApplied: ((TimelineView) -> Unit)? = null,
         onFailed: ((Throwable) -> Unit)? = null,
     ) {
-        val active = session ?: return
+        if (!editorCoordinator.hasActiveSession) return
         viewModelScope.launch {
-            val result = runCatching {
+            runCatching {
                 editorCoordinator.dispatch(EditorIntent.ApplyMutation(mutation))
-                withContext(Threads.commands) { active.view() }
-            }
-            if (session !== active) return@launch
-            result.onSuccess { view ->
-                timeline = view
-                if (selectCreated != null) selected = selectCreated(view)
-                if (selected != null && clip(selected!!) == null) selected = null
+            }.onSuccess {
+                val view = editorCoordinator.state.value.timeline ?: timeline
+                if (view != null) {
+                    timeline = view
+                    if (selectCreated != null) selected = selectCreated(view)
+                    if (selected != null && clip(selected!!) == null) selected = null
+                    onApplied?.invoke(view)
+                }
                 scheduleSave()
-                onApplied?.invoke(view)
             }.onFailure { error ->
                 onFailed?.invoke(error)
                 fail(error)
@@ -1515,13 +1488,22 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         runCatching { editorCoordinator.close() }.onFailure(::fail)
     }
 
+    init {
+        viewModelScope.launch {
+            editorCoordinator.state.collect { state ->
+                if (state.isOpen || state.timeline != null) timeline = state.timeline
+                playhead = state.playheadUs
+                playing = state.isPlaying
+                state.selectedClipId?.let { selected = it }
+                state.userMessage?.let { message = it }
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
-        // The coordinator's borrowed-session release does not destroy this ViewModel-owned session.
+        // The workspace coordinator owns the one native session and releases its native resources.
         runCatching { editorCoordinator.release() }
-        runCatching { session?.save() }
-        runCatching { clearPlayback() }
-        session?.destroy()
     }
 
     class Factory(private val app: Application, private val path: String) : ViewModelProvider.Factory {
