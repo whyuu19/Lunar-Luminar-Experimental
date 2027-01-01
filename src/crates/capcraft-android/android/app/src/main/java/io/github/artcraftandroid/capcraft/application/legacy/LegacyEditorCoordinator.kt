@@ -1276,6 +1276,8 @@ class LegacyEditorCoordinator(
         }
 
     fun publishLegacyTimeline(value: TimelineView?) {
+        var publishedTimeline = value
+        var historyWarning: String? = null
         if (value == null) {
             legacyTimeline = null
             canonicalTimelineBridge = null
@@ -1286,6 +1288,7 @@ class LegacyEditorCoordinator(
                 runCatching { session.projectSnapshot() }.getOrNull()
             }
             val currentTimeline = nativeSnapshot?.timeline ?: value
+            publishedTimeline = currentTimeline
             legacyTimeline = currentTimeline
             val nativeProjectJson = nativeSnapshot?.projectJson
             if (nativeProjectJson != null) {
@@ -1296,21 +1299,31 @@ class LegacyEditorCoordinator(
                 } else {
                     // Async callbacks and direct legacy-backed resource operations enter the same
                     // canonical full-project history, not a destructive timeline-only resnapshot.
-                    bridge.recordNativeMutation(
-                        presentation = presentation,
-                        nativeProjectJson = nativeProjectJson,
-                        historyGroupId = null,
-                    )
+                    if (
+                        bridge.recordNativeMutation(
+                            presentation = presentation,
+                            nativeProjectJson = nativeProjectJson,
+                            historyGroupId = null,
+                        ) == null
+                    ) {
+                        // A rejected canonical snapshot must never leave Undo pointing at stale
+                        // native data. Disable the invalid history stack and surface the reason.
+                        bridge.clearHistory()
+                        historyWarning = "Undo history was cleared because the latest project state could not be recorded."
+                    }
                 }
                 active.clearNativeHistory()
+            } else if (active != null) {
+                historyWarning = "The latest project state could not be captured for Undo history."
             }
         }
         val bridge = canonicalTimelineBridge
         mutableState.value = mutableState.value.copy(
-            timeline = value?.toPresentation(),
-            canUndo = bridge?.canUndo ?: value?.canUndo ?: false,
-            canRedo = bridge?.canRedo ?: value?.canRedo ?: false,
-            isOpen = value != null || legacySession != null,
+            timeline = publishedTimeline?.toPresentation(),
+            canUndo = bridge?.canUndo ?: publishedTimeline?.canUndo ?: false,
+            canRedo = bridge?.canRedo ?: publishedTimeline?.canRedo ?: false,
+            isOpen = publishedTimeline != null || legacySession != null,
+            userMessage = historyWarning ?: mutableState.value.userMessage,
         )
     }
 
