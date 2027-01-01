@@ -730,7 +730,7 @@ fun VoiceoverPanel(vm: EditorViewModel) {
     PanelFrame("Record", vm, height = if (choosingVoice) 270.dp else 220.dp, titleOnTop = true) {
         if (choosingVoice) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (listOf<PackageInfo?>(null) + voices).forEach { p ->
+                (listOf<PackagePresentation?>(null) + voices).forEach { p ->
                     val on = voice?.id == p?.id
                     Text(
                         p?.name ?: "None",

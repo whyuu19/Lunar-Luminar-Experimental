@@ -96,8 +96,12 @@ class LegacyEditorCoordinator(
     fun createPreviewCoordinator(context: Context): PreviewCoordinator =
         LegacyPreviewCoordinator(context, sessionProvider = { legacySession })
 
+    private var ownedExportCoordinator: ExportCoordinator? = null
+
     fun createExportCoordinator(context: Context): ExportCoordinator =
-        LegacyExportCoordinator(context, sessionProvider = { legacySession })
+        LegacyExportCoordinator(context, sessionProvider = { legacySession }).also {
+            ownedExportCoordinator = it
+        }
 
     override suspend fun open(request: OpenEditorWorkspace) {
         check(legacySession == null) { "An editor session is already open." }
@@ -1118,6 +1122,7 @@ class LegacyEditorCoordinator(
     }
 
     override suspend fun close() {
+        runCatching { ownedExportCoordinator?.cancel() }
         val empty = legacyTimeline?.rows?.all { it.clips.isEmpty() } ?: false
         withContext(Threads.commands) {
             runCatching { pause() }
@@ -1130,6 +1135,8 @@ class LegacyEditorCoordinator(
 
     /** Non-suspending ViewModel cleanup; session and native resource destruction stay here. */
     override fun release() {
+        runCatching { ownedExportCoordinator?.cancel() }
+        ownedExportCoordinator = null
         runCatching { legacySession?.save() }
         runCatching { clearPlayback() }
         runCatching { legacySession?.destroy() }
