@@ -1540,6 +1540,11 @@ class LegacyEditorCoordinator(
             operationId = "editor.resources.importLookFromUri",
             origin = MutationOrigin.PROJECT_RESOURCE,
             sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+            sideEffectDetails = { resourceId ->
+                mapOf(
+                    "importedLookId" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(resourceId),
+                )
+            },
         ) {
             withContext(Threads.commands) {
                 val name = Media.displayName(applicationContext.contentResolver, uri)
@@ -1564,6 +1569,11 @@ class LegacyEditorCoordinator(
             operationId = "editor.resources.importLook",
             origin = MutationOrigin.PROJECT_RESOURCE,
             sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+            sideEffectDetails = { resourceId ->
+                mapOf(
+                    "importedLookId" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(resourceId),
+                )
+            },
         ) {
             withContext(Threads.commands) { legacyImportLook(sourcePath) }
         }
@@ -2120,6 +2130,12 @@ class LegacyEditorCoordinator(
             operationId = "editor.resources.addFontFromPath",
             origin = MutationOrigin.PROJECT_RESOURCE,
             sideEffectKind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+            sideEffectDetails = { family ->
+                mapOf(
+                    "fontFamily" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(family),
+                    "sourcePath" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(sourcePath),
+                )
+            },
         ) {
             val active = legacySession ?: error("No editor session is open.")
             val (family, updated) = withContext(Threads.commands) {
