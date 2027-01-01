@@ -1,6 +1,7 @@
 package io.github.artcraftandroid.capcraft.application.legacy
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionBoundary
+import io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionCompletion
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionRequest
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationTransaction
@@ -140,23 +141,45 @@ internal class LegacyAsyncMutationLifecycle(
         }
     }
 
-    fun fail(request: EditorMutationExecutionRequest, reason: String) {
+    fun fail(
+        request: EditorMutationExecutionRequest,
+        reason: String,
+        failureEvidence: MutationFailureEvidence? = null,
+    ) {
         if (!registry.claimFailure(request.transactionId)) return
-        boundary.fail(request = request, reason = reason, onTransaction = onTransaction)
+        boundary.fail(
+            request = request,
+            reason = reason,
+            onTransaction = onTransaction,
+            failureEvidence = failureEvidence,
+        )
     }
 
-    fun cancel(request: EditorMutationExecutionRequest, reason: String?) {
+    fun cancel(
+        request: EditorMutationExecutionRequest,
+        reason: String?,
+        failureEvidence: MutationFailureEvidence? = null,
+    ) {
         if (!registry.cancel(request)) return
-        boundary.cancel(request = request, reason = reason, onTransaction = onTransaction)
+        boundary.cancel(
+            request = request,
+            reason = reason,
+            onTransaction = onTransaction,
+            failureEvidence = failureEvidence,
+        )
     }
 
     /** Called only after the corresponding native cancellation operation has completed. */
-    fun cancelMatching(operationIds: Set<String>) {
+    fun cancelMatching(
+        operationIds: Set<String>,
+        failureEvidence: (EditorMutationExecutionRequest) -> MutationFailureEvidence? = { null },
+    ) {
         registry.cancelMatching(operationIds).forEach { request ->
             boundary.cancel(
                 request = request,
                 reason = "The corresponding native cancellation operation completed.",
                 onTransaction = onTransaction,
+                failureEvidence = failureEvidence(request),
             )
         }
     }
