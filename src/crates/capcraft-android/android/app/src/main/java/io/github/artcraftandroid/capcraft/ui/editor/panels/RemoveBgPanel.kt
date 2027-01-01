@@ -42,8 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.ClipView
-import io.github.artcraftandroid.capcraft.core.SpeechListener
-import io.github.artcraftandroid.capcraft.core.TimelineView
+import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.userMessage
 import io.github.artcraftandroid.capcraft.ui.Glyph
@@ -135,22 +134,20 @@ fun RemoveBgPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<Pair<String, Float>?>("Removing the background" to 0f) }
-    val listener = remember {
-        object : SpeechListener {
+    val callbacks = remember {
+        object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) {
                     progress = (if (stage == "download") "Downloading the model" else "Removing the background") to fraction
                 }
             }
-
-            override fun onDone(result: TimelineView?) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) {
                     progress = null
-                    result?.let { vm.applyView(it) }
                     vm.panel = null
+                    if (wasOn) vm.message = "Background restored"
                 }
             }
-
             override fun onFailed(message: String) {
                 scope.launch(Dispatchers.Main) {
                     progress = null
@@ -162,15 +159,10 @@ fun RemoveBgPanel(vm: EditorViewModel) {
     }
     val wasOn = remember(clip.id) { cutoutOn(vm, clip) }
     LaunchedEffect(clip.id) {
-        val s = vm.session ?: return@LaunchedEffect
-        withContext(Threads.commands) {
-            runCatching { s.removeBackground(clip.id, !wasOn, listener) }
-                .onFailure { e -> withContext(Dispatchers.Main) { vm.message = e.userMessage; vm.panel = null } }
-        }
-        if (wasOn) vm.message = "Background restored"
+        vm.runBackgroundRemoval(clip.id, !wasOn, callbacks)
     }
     fun stop() {
-        vm.session?.let { s -> scope.launch(Threads.commands) { runCatching { s.cancelBackground() } } }
+        vm.cancelBackgroundRemoval()
         vm.panel = null
     }
     PanelFrame("Auto removal", vm, height = 150.dp, onDone = ::stop) {
