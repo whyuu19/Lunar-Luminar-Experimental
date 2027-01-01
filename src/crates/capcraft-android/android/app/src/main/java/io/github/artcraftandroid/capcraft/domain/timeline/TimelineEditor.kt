@@ -141,6 +141,32 @@ class TimelineEditor(private val workspace: ProjectWorkspace) {
             setOf(clipId), overlapPolicy, metadata, snapped)
     }
 
+    /** Moves a clip between tracks with one atomic project command and one history entry. */
+    fun moveClipToTrack(
+        sourceTrackId: TrackId,
+        destinationTrackId: TrackId,
+        clipId: ClipId,
+        newStart: FramePosition,
+        metadata: ProjectCommandMetadata = currentMetadata(),
+    ): TimelineEditOutcome {
+        if (sourceTrackId == destinationTrackId) {
+            return moveClip(sourceTrackId, clipId, newStart, metadata = metadata)
+        }
+        val source = editableTrack(sourceTrackId) ?: return trackFailure(sourceTrackId)
+        val destination = editableTrack(destinationTrackId) ?: return trackFailure(destinationTrackId)
+        val original = source.clips.firstOrNull { it.id == clipId }
+            ?: return rejected("timeline.clip.not_found", "The clip does not exist on the source track.")
+        val moved = original.copy(timelineStart = newStart)
+        return when (val outcome = workspace.dispatch(
+            ProjectCommand.TransferClip(sourceTrackId, destinationTrackId, moved, metadata),
+        )) {
+            is ProjectCommandOutcome.Applied -> TimelineEditOutcome.Applied(
+                outcome.snapshot, listOf(clipId),
+            )
+            is ProjectCommandOutcome.Rejected -> TimelineEditOutcome.Rejected(outcome.code, outcome.message)
+        }
+    }
+
     fun trimClip(
         trackId: TrackId,
         clipId: ClipId,
