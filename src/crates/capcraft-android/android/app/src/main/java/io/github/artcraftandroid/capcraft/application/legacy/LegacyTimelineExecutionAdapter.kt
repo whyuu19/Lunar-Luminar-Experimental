@@ -83,8 +83,11 @@ internal class LegacyTimelineExecutionAdapter {
                 require(mutation.clipIds.isNotEmpty()) { "Choose at least one clip to delete." }
                 Operation.DELETE to session.delete(mutation.clipIds)
             }
-            is EditorMutation.ReorderMainClip ->
+            is EditorMutation.ReorderMainClip -> {
+                require(mutation.clipId.isNotBlank()) { "Choose a clip to reorder." }
+                require(mutation.targetIndex >= 0) { "The destination index cannot be negative." }
                 Operation.REORDER_MAIN to session.reorderMain(mutation.clipId, mutation.targetIndex.toUInt())
+            }
             else -> error("Unsupported timeline mutation: ${mutation::class.simpleName}")
         }
 
