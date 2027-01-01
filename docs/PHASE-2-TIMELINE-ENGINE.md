@@ -131,3 +131,12 @@ The pinned backend's current `created_id` field is insufficient for a batch Spli
 The upstream import workflow previously used `rsync --delete` without protecting Lunar-owned documentation. Its exclusion list now preserves README, phase documentation, upstream metadata, repository policy, and license/notice files during a future upstream refresh. This is an import-safety fix only; it does not patch native source or claim multi-source lineage support.
 
 No build, test, APK run, benchmark, or CI was executed. Executable verification remains reserved for Phase 11.
+
+
+### Latest integration status — native multi-source Split lineage
+
+The earlier note that multi-source Split remained unresolved is superseded. The pinned Rust backend now emits one explicit source-to-tail record per successfully split clip through `Outcome.split_lineage`, preserves the mapping across `Command::Batch`, and exposes it through UniFFI `MobileSession.splitWithLineage`. The Kotlin execution adapter consumes those records, and the bridge validates that every created tail is mapped exactly once to a requested source. The legacy `createdId` remains only a selection hint for the last created clip.
+
+The upstream import's `rsync --delete` initially removed 24 Lunar-owned Kotlin architecture files. They have been restored from the pre-import source commit. The import workflow now protects Lunar-owned `application`, `domain`, and `infrastructure` overlays, the Lunar application context files, and the native files carrying the lineage patch.
+
+The accepted execution receipt is still only retained as transitional reconciliation evidence; canonical ProjectWorkspace mutation/history ownership has not yet replaced native session ownership. UI is unchanged. No build, tests, APK run, benchmarks, or CI have been run; executable verification remains reserved for Phase 11.
