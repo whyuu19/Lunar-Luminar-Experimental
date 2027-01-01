@@ -81,11 +81,11 @@ fun BasicPanel(vm: EditorViewModel) {
         Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Center) {
             when (tab) {
                 0 -> {
-                    RulerRow("X axis", (x * 100).toFloat(), -300f..300f, { set("offsetX", it / 100.0, "basic-x") }, { vm.endGesture("basic-x") }, onStart = { vm.beginGesture("basic-x") }, onCancel = { vm.endGesture(cancelled = true) })
-                    RulerRow("Y axis", (-y * 100).toFloat(), -300f..300f, { set("offsetY", -it / 100.0, "basic-y") }, { vm.endGesture("basic-y") }, onStart = { vm.beginGesture("basic-y") }, onCancel = { vm.endGesture(cancelled = true) })
+                    RulerRow("X axis", (x * 100).toFloat(), -300f..300f, { set("offsetX", it / 100.0, "basic-x") }, { vm.endGesture("basic-x") }, onStart = { vm.beginGesture("basic-x") }, onCancel = { vm.endGesture("basic-x", cancelled = true) })
+                    RulerRow("Y axis", (-y * 100).toFloat(), -300f..300f, { set("offsetY", -it / 100.0, "basic-y") }, { vm.endGesture("basic-y") }, onStart = { vm.beginGesture("basic-y") }, onCancel = { vm.endGesture("basic-y", cancelled = true) })
                 }
-                1 -> RulerRow(null, (scale * 100).toFloat(), 5f..800f, { set("scale", it / 100.0, "basic-zoom") }, { vm.endGesture("basic-zoom") }, unit = "%", onStart = { vm.beginGesture("basic-zoom") }, onCancel = { vm.endGesture(cancelled = true) })
-                else -> RulerRow(null, rotation.toFloat(), -180f..180f, { set("rotation", it.toDouble(), "basic-rotate") }, { vm.endGesture("basic-rotate") }, unit = "°", onStart = { vm.beginGesture("basic-rotate") }, onCancel = { vm.endGesture(cancelled = true) })
+                1 -> RulerRow(null, (scale * 100).toFloat(), 5f..800f, { set("scale", it / 100.0, "basic-zoom") }, { vm.endGesture("basic-zoom") }, unit = "%", onStart = { vm.beginGesture("basic-zoom") }, onCancel = { vm.endGesture("basic-zoom", cancelled = true) })
+                else -> RulerRow(null, rotation.toFloat(), -180f..180f, { set("rotation", it.toDouble(), "basic-rotate") }, { vm.endGesture("basic-rotate") }, unit = "°", onStart = { vm.beginGesture("basic-rotate") }, onCancel = { vm.endGesture("basic-rotate", cancelled = true) })
             }
         }
     }
