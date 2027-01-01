@@ -978,6 +978,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         dispatchMutation(EditorMutation.RestackClip(clipId, amount))
     }
 
+    fun arrangeClip(movingClipId: String, targetClipId: String, above: Boolean) {
+        if (movingClipId.isBlank() || targetClipId.isBlank() || movingClipId == targetClipId) return
+        dispatchMutation(EditorMutation.ArrangeClip(movingClipId, targetClipId, above))
+    }
+
     /** Applies prepared clip updates through the shared typed-batch translator where supported. */
     fun applyTimelineBatch(batch: JSONArray) {
         if (batch.length() == 0) return
