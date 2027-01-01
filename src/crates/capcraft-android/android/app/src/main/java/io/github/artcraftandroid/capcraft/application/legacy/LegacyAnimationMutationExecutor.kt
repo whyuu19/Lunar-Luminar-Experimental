@@ -16,11 +16,37 @@ import org.json.JSONObject
  * for session lifetime, canonical reconciliation, and publishing the returned timeline.
  */
 internal class LegacyAnimationMutationExecutor {
+    private suspend fun executeWithFailureEvidence(
+        operation: String,
+        affectedClipIds: Set<String>,
+        timelineExtraKey: String? = null,
+        block: suspend () -> TimelineView,
+    ): TimelineView = withContext(Threads.commands) {
+        try {
+            block()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw LegacyAnimationMutationCancellation(
+                operation,
+                animationFailureEffects(affectedClipIds, timelineExtraKey),
+                cancelled,
+            )
+        } catch (failure: Exception) {
+            throw LegacyAnimationMutationFailure(
+                operation,
+                animationFailureEffects(affectedClipIds, timelineExtraKey),
+                failure,
+            )
+        }
+    }
+
     suspend fun execute(
         active: MobileSession,
         mutation: EditorMutation,
     ): TimelineView? = when (mutation) {
-        is EditorMutation.SetClipKeyframes -> withContext(Threads.commands) {
+        is EditorMutation.SetClipKeyframes -> executeWithFailureEvidence(
+            operation = "SetClipKeyframes",
+            affectedClipIds = mutation.updates.map { it.clipId }.toSet(),
+        ) {
             require(mutation.updates.isNotEmpty()) { "At least one keyframe update is required." }
             val batch = JSONArray()
             mutation.updates.forEach { update ->
@@ -34,7 +60,10 @@ internal class LegacyAnimationMutationExecutor {
             }
             active.apply(batch.toString(), mutation.gestureId)
         }
-        is EditorMutation.SetClipSpeed -> withContext(Threads.commands) {
+        is EditorMutation.SetClipSpeed -> executeWithFailureEvidence(
+            operation = "SetClipSpeed",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
             active.apply(
                 JSONObject().put("op", "setClipSpeed")
                     .put("clipId", mutation.clipId)
@@ -43,7 +72,10 @@ internal class LegacyAnimationMutationExecutor {
                 mutation.gestureId,
             )
         }
-        is EditorMutation.SetClipSpeedCurve -> withContext(Threads.commands) {
+        is EditorMutation.SetClipSpeedCurve -> executeWithFailureEvidence(
+            operation = "SetClipSpeedCurve",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
             active.apply(
                 JSONObject().put("op", "setClipSpeedCurve")
                     .put("clipId", mutation.clipId)
@@ -52,7 +84,10 @@ internal class LegacyAnimationMutationExecutor {
                 mutation.gestureId,
             )
         }
-        is EditorMutation.SetClipTransform -> withContext(Threads.commands) {
+        is EditorMutation.SetClipTransform -> executeWithFailureEvidence(
+            operation = "SetClipTransform",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
             val payload = JSONObject().put("op", "setClipTransform")
                 .put("clipId", mutation.clipId)
             mutation.properties.fields.forEach { (key, value) ->
@@ -60,7 +95,11 @@ internal class LegacyAnimationMutationExecutor {
             }
             active.apply(payload.toString(), mutation.gestureId)
         }
-        is EditorMutation.ApplyClipAnimation -> withContext(Threads.commands) {
+        is EditorMutation.ApplyClipAnimation -> executeWithFailureEvidence(
+            operation = "ApplyClipAnimation",
+            affectedClipIds = setOf(mutation.clipId),
+            timelineExtraKey = mutation.timelineExtraKey,
+        ) {
             val batch = JSONArray()
             mutation.clearKeyProperties.forEach { property ->
                 batch.put(JSONObject().put("op", "clearClipKeys")
@@ -104,4 +143,68 @@ internal class LegacyAnimationMutationExecutor {
         is EditorValue.BooleanValue -> value
         EditorValue.NullValue -> JSONObject.NULL
     }
+}
+
+private fun animationFailureEffects(
+    affectedClipIds: Set<String>,
+    timelineExtraKey: String?,
+): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
+    val effects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+    if (affectedClipIds.isNotEmpty()) {
+        effects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+            kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+            status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+            affectedIds = affectedClipIds,
+            details = mapOf(
+                "animationFailure" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                    "Animation or keyframe commands may have partially applied before failure.",
+                ),
+            ),
+        )
+    }
+    if (timelineExtraKey != null) {
+        effects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+            kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+            status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+            affectedIds = emptySet(),
+            details = mapOf(
+                "timelineExtraKey" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(timelineExtraKey),
+                "animationFailure" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                    "The timeline-level animation resource may have partially applied.",
+                ),
+            ),
+        )
+    }
+    if (effects.isEmpty()) {
+        effects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+            kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+            status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.UNKNOWN,
+            affectedIds = emptySet(),
+            details = mapOf(
+                "animationFailure" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
+                    "The animation operation failed without an identified target.",
+                ),
+            ),
+        )
+    }
+    return effects
+}
+
+private class LegacyAnimationMutationFailure(
+    operation: String,
+    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    cause: Exception,
+) : Exception(
+    "$operation failed; ${knownSideEffects.size} possible partial side effect(s) recorded: ${cause.message ?: cause::class.simpleName}",
+    cause,
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence
+
+private class LegacyAnimationMutationCancellation(
+    operation: String,
+    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    cause: kotlinx.coroutines.CancellationException,
+) : kotlinx.coroutines.CancellationException(
+    "$operation was cancelled; ${knownSideEffects.size} possible partial side effect(s) recorded",
+), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
+    init { initCause(cause) }
 }
