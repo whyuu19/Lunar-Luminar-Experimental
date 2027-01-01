@@ -408,6 +408,17 @@ The first architecture-contract slice has been added:
 5. Add command-based mutation and snapshot/read-model strategy.
 6. Define undo/redo command representation.
 
+**Current execution status (2027-01-01)**
+
+The first Project Core implementation slice is now in `domain/model`:
+- Canonical typed project/track/clip/asset identifiers, rational project format, 2D transform, and JSON-compatible extensible properties.
+- A cross-record validator reports duplicate IDs/orders, dangling asset references, incompatible media kinds, source-range violations, and warnings without repairing or deleting data.
+- Immutable revision-aware project commands cover project names/properties, tracks, assets, clips, and clip transforms. Snapshot-backed undo/redo restores prior content while revisions continue increasing.
+- A deterministic strict JSON document codec supports schema version 1, round-trip serialization/deserialization, and sequential one-version migration hooks.
+- Project factory and application repository use cases define create/open/save over an atomic compare-and-swap document-store port.
+
+Phase 1 remains **In Progress**. The durable platform store is intentionally left as a storage-phase adapter; the application store contract already requires atomic create/update semantics. Source review and documentation continue, but executable verification remains reserved for Phase 11. See `docs/PHASE-1-PROJECT-CORE.md`.
+
 **Completion criteria**
 - A project can be created, serialized, reopened, and validated.
 - Invalid references are reported without silently deleting data.
@@ -685,8 +696,8 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 - **Architecture direction:** agreed.
 - **README roadmap:** this document.
-- **Implementation roadmap:** Phase 0 — Complete (source-level architecture and legacy decoupling); Phase 1 is next.
-- **New engine modules:** not yet implemented as a complete replacement.
+- **Implementation roadmap:** Phase 0 — Complete; Phase 1 — In Progress (canonical domain model, validation, document codec, commands/history, and repository contract).
+- **New engine modules:** not yet implemented as a complete replacement. Phase 1 Project Core primitives and application repository contracts are under implementation.
 - **Legacy UI coupling:** the UI package has zero direct imports/references to `capcraft.core` or `capcraft.engine` in the 57-file source scan. `EditorViewModel` exposes immutable application presentation values and semantic ports; application composition selects the transitional adapters. `LegacyEditorCoordinator`, `LegacyProjectLibraryAdapter`, `LegacyPreviewCoordinator`, `LegacyExportCoordinator`, and related adapters remain intentionally transitional implementation details under `application/legacy`, ready to be replaced by the new modules.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
@@ -695,7 +706,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Architecture foundation and legacy decoupling | **Complete** — app-owned presentation/ports, UI legacy dependency scan clean (57 Kotlin files), session/catalog/media/preview/export adapters isolated, and close/release/cancellation ownership documented |
-| 1 | Project Core | Planned |
+| 1 | Project Core | **In Progress** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, factory, and atomic document-store repository contract; source review and remaining application integration pending |
 | 2 | Timeline Engine | Planned |
 | 3 | Media Engine | Planned |
 | 4 | Animation Engine | Planned |
@@ -895,3 +906,11 @@ Phase 0 is **Complete** at the architecture-foundation and legacy-decoupling lev
 - Legacy adapters still call the previous implementation by design. Their continued presence is not a UI dependency; replacing them is work for the upcoming engine/application implementation phases.
 
 **Scope guard:** Phase 0 completion does not mean the new engine is already implemented, nor does it certify compilation, test success, APK behavior, device performance, or CI status. No build, test, APK run, benchmark, or CI was executed. All executable verification remains reserved for Phase 11.
+
+### Phase 1 progress — canonical Project Core foundation
+
+Added `ProjectSnapshot` with typed stable IDs, project format, tracks, clips, media assets, 2D transforms, and extensible JSON-compatible properties. `ProjectValidator` performs cross-record integrity checks and preserves invalid source documents for explicit reporting. `ProjectCommandProcessor` applies immutable, revision-aware commands and returns history entries; `ProjectHistory` provides snapshot-backed undo/redo without moving revision numbers backwards.
+
+`ProjectDocumentCodec` provides deterministic JSON output, strict parsing, schema version checks, and sequential migration hooks. `ProjectFactory` creates a blank project with a stable main-video track. `ProjectRepository` defines create/open/save use cases over an atomic compare-and-swap document-store port. A durable platform store is not implemented in this phase; filesystem safety, recovery, and crash consistency belong to Phase 9.
+
+Phase 1 remains **In Progress** pending the final source/API review and completion of the application integration contract. No build, test, APK execution, benchmark, or CI was run.
