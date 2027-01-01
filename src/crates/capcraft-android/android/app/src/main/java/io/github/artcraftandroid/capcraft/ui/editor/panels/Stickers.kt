@@ -292,7 +292,7 @@ fun StickersPanel(vm: EditorViewModel) {
                 } else {
                     val picture by produceState<Bitmap?>(ShapeTiles.get(s.key), s.key) {
                         // a reused tile may still hold another shape's picture: always this one's
-                        value = ShapeTiles.get(s.key) ?: withContext(Threads.thumbnails) {
+                        value = ShapeTiles.get(s.key) ?: withContext(Dispatchers.Default) {
                             s.badge?.let { drawBadge(it, 160) } ?: drawShape(s.shape!!, 160)
                         }.also { ShapeTiles.put(s.key, it) }
                     }
