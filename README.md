@@ -455,7 +455,7 @@ The source-level Timeline Engine core is implemented:
 - ALLOW, REJECT, and RIPPLE_FORWARD overlap policies are available.
 - Each successful edit dispatches one atomic `ReplaceTrackClips` command through `ProjectWorkspace`, preserving canonical state and the existing undo/redo history.
 
-The UI layout was not changed. Move, Trim, Split, Duplicate, and Delete intents now pass through a frame-based compatibility bridge before the existing session adapter executes them; the refreshed legacy presentation is then published to the UI. The legacy backend still owns physical mutations and undo/redo, and cross-track moves still need an atomic domain command. Phase 2 remains open until canonical backend/history ownership is completed. See `docs/PHASE-2-TIMELINE-ENGINE.md`.
+The UI layout was not changed. Move, Trim, Split, Duplicate, and Delete intents now pass through a frame-based compatibility bridge before the existing session adapter executes them; the refreshed legacy presentation is then published to the UI. Cross-track moves now use an atomic `TransferClip` project command: source removal and destination insertion share one revision and history entry, and the compatibility bridge routes cross-track move intents through `TimelineEditor`. The legacy backend still owns physical mutations and UI-facing undo/redo, while the bridge still reconstructs a temporary workspace rather than retaining a persistent canonical workspace. Phase 2 remains open until canonical backend/history ownership is completed. See `docs/PHASE-2-TIMELINE-ENGINE.md`.
 
 ### Phase 3 — Media Engine
 
