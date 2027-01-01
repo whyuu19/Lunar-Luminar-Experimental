@@ -612,6 +612,16 @@ class LegacyEditorCoordinator(
     }
 
     /** Executes the unchanged typed mutation switch against the temporary legacy backend. */
+    private val mutationDispatcher by lazy {
+        LegacyEditorMutationDispatcher(
+            batch = batchMutationExecutor,
+            animation = animationMutationExecutor,
+            clipState = clipStateMutationExecutor,
+            clipStructure = clipStructureMutationExecutor,
+            composition = compositionMutationExecutor,
+        )
+    }
+
     private suspend fun executeLegacyMutation(mutation: EditorMutation) {
         val active = legacySession ?: error("No editor session is open.")
         // A receipt belongs only to the mutation currently being dispatched.
@@ -621,13 +631,7 @@ class LegacyEditorCoordinator(
         // adapter forwards the normalized command to the existing media/session backend.
         val normalizedMutation = canonicalTimelineBridge?.normalize(mutation) ?: mutation
         val updated = try {
-            LegacyEditorMutationDispatcher(
-                batch = batchMutationExecutor,
-                animation = animationMutationExecutor,
-                clipState = clipStateMutationExecutor,
-                clipStructure = clipStructureMutationExecutor,
-                composition = compositionMutationExecutor,
-            ).execute(
+            mutationDispatcher.execute(
                 active = active,
                 mutation = normalizedMutation,
                 executeTimelineMutation = ::executeTimelineMutation,
