@@ -211,3 +211,9 @@ sealed interface MutationOutcome {
         init { require(reason.isNotBlank()) }
     }
 }
+
+
+/** Optional evidence carried by a compound executor when a later step fails. */
+interface MutationFailureEvidence {
+    val knownSideEffects: List<MutationSideEffect>
+}
