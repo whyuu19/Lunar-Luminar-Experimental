@@ -254,7 +254,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
             close()
         }
         // a main-track clip is marked by a quiet border; anything above it gets the white frame and corners
-        if (vm.selectedRow == io.github.artcraftandroid.capcraft.core.RowKind.MAIN) {
+        if (vm.selectedRow == io.github.artcraftandroid.capcraft.ui.editor.RowKind.MAIN) {
             drawPath(path, Color(0xCC7A8082), style = Stroke(2.dp.toPx()))
         } else {
             drawPath(path, Color.White, style = Stroke(1.5.dp.toPx()))
