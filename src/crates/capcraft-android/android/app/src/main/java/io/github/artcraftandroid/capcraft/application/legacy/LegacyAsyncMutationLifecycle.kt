@@ -85,29 +85,48 @@ internal class LegacyAsyncMutationLifecycle(
                 "The asynchronous callback reported completion without a timeline snapshot.",
             )
         }
-        val completion = EditorMutationExecutionCompletion(
-            value = Unit,
-            nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
-            canonicalRevisionAfter = currentCanonicalRevision(),
-            evidence = fullProjectEvidence,
-            identities = if (beforeProject != null && afterProject != null) {
-                beforeProject.toMutationIdentityDelta(afterProject)
-            } else {
-                MutationIdentityDelta(
-                    evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
-                )
-            },
-            sideEffects = listOf(
+        val identities = if (beforeProject != null && afterProject != null) {
+            beforeProject.toMutationIdentityDelta(afterProject)
+        } else {
+            MutationIdentityDelta(
+                evidenceLevel = MutationIdentityEvidenceLevel.UNAVAILABLE,
+            )
+        }
+        val sideEffects = if (beforeProject != null && afterProject != null) {
+            listOf(
+                MutationSideEffect(
+                    kind = MutationSideEffectKind.OTHER,
+                    status = MutationSideEffectStatus.APPLIED,
+                    affectedIds = (
+                        identities.createdClips + identities.removedClips + identities.modifiedClips
+                    ).map { it.value }.toSet(),
+                    details = mapOf(
+                        "callback" to ProjectValue.StringValue(
+                            "The callback completed and its full native project state was captured.",
+                        ),
+                    ),
+                ),
+            )
+        } else {
+            listOf(
                 MutationSideEffect(
                     kind = MutationSideEffectKind.OTHER,
                     status = MutationSideEffectStatus.UNKNOWN,
                     details = mapOf(
                         "callback" to ProjectValue.StringValue(
-                            "The callback completed, but the native processing side-effect set was not enumerated.",
+                            "The callback completed, but the complete native project state was unavailable.",
                         ),
                     ),
                 ),
-            ),
+            )
+        }
+        val completion = EditorMutationExecutionCompletion(
+            value = Unit,
+            nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
+            canonicalRevisionAfter = currentCanonicalRevision(),
+            evidence = fullProjectEvidence,
+            identities = identities,
+            sideEffects = sideEffects,
         )
         if (wasActive) {
             boundary.complete(request, completion, onTransaction)
