@@ -25,17 +25,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.ClipBox
-import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.ui.Palette
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** A box's four corners in the preview's pixels, rotated about its centre. */
-private fun corners(b: ClipBox, w: Float, h: Float): List<Offset> {
+private fun corners(b: PreviewOverlayBoxPresentation, w: Float, h: Float): List<Offset> {
     val cx = (b.cx * w).toFloat()
     val cy = (b.cy * h).toFloat()
     val hw = (b.width * w / 2).toFloat()
@@ -47,7 +45,7 @@ private fun corners(b: ClipBox, w: Float, h: Float): List<Offset> {
 }
 
 /** Whether [p] lies inside box [b] (on a preview [w] by [h]). */
-private fun inside(b: ClipBox, p: Offset, w: Float, h: Float): Boolean {
+private fun inside(b: PreviewOverlayBoxPresentation, p: Offset, w: Float, h: Float): Boolean {
     val cx = (b.cx * w).toFloat()
     val cy = (b.cy * h).toFloat()
     val r = -Math.toRadians(b.rotation)
@@ -70,22 +68,22 @@ private fun cornerAt(pts: List<Offset>, p: Offset, reach: Float): Int = pts.inde
  */
 @Composable
 fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
-    val session = vm.session
+    val hasOpenSession = vm.hasOpenSession
     val revision = vm.timeline?.revision ?: 0L
     val playhead = vm.playhead
     val playing = vm.playing
     val touchSlop = LocalViewConfiguration.current.touchSlop
     /** A transform being dragged, shown before the engine has it. */
-    var live by remember { mutableStateOf<ClipBox?>(null) }
+    var live by remember { mutableStateOf<PreviewOverlayBoxPresentation?>(null) }
     /** The frame's middle lines the dragged picture is caught on, shown as guides: up and down, across. */
     var guides by remember { mutableStateOf(false to false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val boxes by produceState(emptyList<ClipBox>(), session, revision, playhead, playing) {
-        if (session == null || playing) {
+    val boxes by produceState(emptyList<PreviewOverlayBoxPresentation>(), hasOpenSession, revision, playhead, playing) {
+        if (!hasOpenSession || playing) {
             value = emptyList()
             return@produceState
         }
-        value = withContext(Threads.commands) { runCatching { session.clipBoxes(playhead) }.getOrDefault(emptyList()) }
+        value = vm.readPreviewOverlayBoxes(playhead)
     }
     val selected = vm.selected
     // read inside the gesture, which must not restart when an edit brings new boxes
@@ -96,36 +94,15 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
     val turnIcon = androidx.compose.ui.graphics.vector.rememberVectorPainter(io.github.artcraftandroid.capcraft.ui.LucideIcons.RotateCwSquare)
     val copyIcon = androidx.compose.ui.graphics.vector.rememberVectorPainter(io.github.artcraftandroid.capcraft.ui.LucideIcons.Copy)
 
-    /** Sends a transform to the engine: a keyed clip by its key at the playhead, added there if missing. */
-    fun push(next: ClipBox) {
-        val clip = vm.clip(next.clipId)
-        if (clip != null && clip.keysUs.isNotEmpty()) {
-            val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-            val batch = org.json.JSONArray()
-            for ((property, value) in listOf(
-                "offsetX" to next.offsetX, "offsetY" to next.offsetY,
-                "scale" to next.scale, "rotation" to normalise(next.rotation),
-            )) {
-                batch.put(
-                    JSONObject().put("op", "setClipKey").put("clipId", next.clipId).put("property", property)
-                        .put("at", at).put("value", value),
-                )
-            }
-            vm.command(JSONObject().put("op", "batch").put("commands", batch), gesture = "preview-transform")
-        } else {
-            vm.command(
-                JSONObject().put("op", "setClipTransform").put("clipId", next.clipId)
-                    .put("offsetX", next.offsetX).put("offsetY", next.offsetY)
-                    .put("scale", next.scale).put("rotation", normalise(next.rotation)),
-                gesture = "preview-transform",
-            )
-        }
+    /** Sends the complete transform through the ViewModel's named edit action. */
+    fun push(next: PreviewOverlayBoxPresentation) {
+        vm.setPreviewTransform(next, gestureId = "preview-transform")
     }
 
     Canvas(
         modifier
             .fillMaxSize()
-            .pointerInput(session) {
+            .pointerInput(hasOpenSession) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val boxes = currentBoxes
@@ -181,11 +158,11 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                             val text = vm.clip(id)?.kind == "text"
                             when (button) {
                                 0 -> {
-                                    vm.edit { delete(listOf(id)) }
+                                    vm.deleteClips(listOf(id))
                                     vm.select(null)
                                 }
                                 1 -> if (text) vm.panel = Panel.Text(id) else if (sticker(vm, id)) vm.panel = Panel.Animation
-                                3 -> vm.edit(select = { it.createdId.ifEmpty { null } }) { duplicate(id) }
+                                3 -> vm.duplicateClip(id)
                             }
                         }
                         return@awaitEachGesture
