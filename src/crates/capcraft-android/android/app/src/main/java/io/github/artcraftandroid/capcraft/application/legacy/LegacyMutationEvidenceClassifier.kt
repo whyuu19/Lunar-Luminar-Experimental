@@ -93,6 +93,132 @@ internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcra
 
 
 
+internal fun EditorMutation.legacyAppliedSideEffects(
+    identities: io.github.artcraftandroid.capcraft.application.editor.MutationIdentityDelta,
+): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
+    val kind = when (this) {
+        is EditorMutation.AddMediaToMain,
+        is EditorMutation.AddOverlayFromPath,
+        is EditorMutation.AddAudioFromPath,
+        is EditorMutation.AddStickerFromPath,
+        is EditorMutation.CreateCollageFromPaths,
+        is EditorMutation.CreateAutoCutFromPaths -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED
+
+        is EditorMutation.ReverseClip,
+        is EditorMutation.ExtractAudio,
+        is EditorMutation.FreezeClip -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED
+
+        is EditorMutation.SetBackgroundImage,
+        is EditorMutation.SetCanvasSize,
+        is EditorMutation.SetCollageLayout,
+        is EditorMutation.SetProjectBackground,
+        is EditorMutation.SetTimelineExtra -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED
+
+        is EditorMutation.UpdateClipProperties,
+        is EditorMutation.UpdateClipPropertiesBatch,
+        is EditorMutation.DeleteClips,
+        is EditorMutation.RestackClip,
+        is EditorMutation.SetClipBackground,
+        is EditorMutation.SetClipLoudnessMatch,
+        is EditorMutation.AddCutoutStroke,
+        is EditorMutation.SetClipKeyframes,
+        is EditorMutation.ToggleClipKeyframe,
+        is EditorMutation.SetClipSpeed,
+        is EditorMutation.SetClipSpeedCurve,
+        is EditorMutation.SetClipTransform,
+        is EditorMutation.SetClipRotation,
+        is EditorMutation.ApplyClipAnimation,
+        is EditorMutation.ApplyVideoQualitySettings,
+        is EditorMutation.SetLayerReach,
+        is EditorMutation.SetLastingText,
+        is EditorMutation.AutoSplitText,
+        is EditorMutation.ArrangeClip,
+        is EditorMutation.ReattachAudio,
+        is EditorMutation.SetMainClipsFill -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED
+
+        else -> io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER
+    }
+
+    val explicitTargets = when (this) {
+        is EditorMutation.UpdateClipProperties -> setOf(clipId)
+        is EditorMutation.UpdateClipPropertiesBatch -> updates.map { it.clipId }.toSet()
+        is EditorMutation.DeleteClips -> clipIds.toSet()
+        is EditorMutation.RestackClip -> setOf(clipId)
+        is EditorMutation.SetClipBackground -> setOf(clipId)
+        is EditorMutation.SetClipLoudnessMatch -> setOf(clipId)
+        is EditorMutation.AddCutoutStroke -> setOf(clipId)
+        is EditorMutation.SetClipKeyframes -> updates.map { it.clipId }.toSet()
+        is EditorMutation.ToggleClipKeyframe -> setOf(clipId)
+        is EditorMutation.SetClipSpeed -> setOf(clipId)
+        is EditorMutation.SetClipSpeedCurve -> setOf(clipId)
+        is EditorMutation.SetClipTransform -> setOf(clipId)
+        is EditorMutation.SetClipRotation -> setOf(clipId)
+        is EditorMutation.ApplyClipAnimation -> setOf(clipId)
+        is EditorMutation.ApplyVideoQualitySettings -> setOf(clipId)
+        is EditorMutation.SetLayerReach -> setOf(clipId)
+        is EditorMutation.SetLastingText -> setOf(clipId)
+        is EditorMutation.AutoSplitText -> setOf(clipId)
+        is EditorMutation.ArrangeClip -> setOf(clipId, targetClipId)
+        is EditorMutation.ReattachAudio -> setOf(clipId)
+        is EditorMutation.ReverseClip -> setOf(clipId)
+        is EditorMutation.ExtractAudio -> setOf(clipId)
+        is EditorMutation.FreezeClip -> setOf(clipId)
+        is EditorMutation.ReplaceClipMedia -> setOf(clipId)
+        is EditorMutation.MoveClip -> setOf(clipId)
+        is EditorMutation.TrimClip -> setOf(clipId)
+        is EditorMutation.DuplicateClip -> setOf(clipId)
+        is EditorMutation.SplitClips -> clipIds.toSet()
+        is EditorMutation.ReorderMainClip -> setOf(clipId)
+        is EditorMutation.MoveClipToMain -> setOf(clipId)
+        is EditorMutation.MoveClipToOverlay -> setOf(clipId)
+        is EditorMutation.SetBackgroundImage -> clipId?.let { setOf(it) } ?: emptySet()
+        else -> emptySet()
+    }
+
+    val affectedIds = when (kind) {
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED ->
+            (explicitTargets + identities.createdAssets.map { it.value }).toSet()
+
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED ->
+            (explicitTargets + identities.modifiedClips.map { it.value } + identities.createdClips.map { it.value }).toSet()
+
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED ->
+            (explicitTargets + identities.modifiedTracks.map { it.value }).toSet()
+
+        else -> (
+            explicitTargets +
+                identities.createdClips.map { it.value } +
+                identities.removedClips.map { it.value } +
+                identities.createdTracks.map { it.value } +
+                identities.removedTracks.map { it.value }
+            ).toSet()
+    }
+
+    val description = when (kind) {
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED ->
+            "The native operation completed; the full project snapshot was captured and any projected new asset identities are listed."
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_DERIVED ->
+            "The native derived-media operation completed; the full project snapshot was captured and projected new asset identities are listed."
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED ->
+            "The project-resource operation completed; its full native document state is retained in the canonical snapshot."
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED ->
+            "The clip operation completed; the full native document state is retained in the canonical snapshot."
+        else ->
+            "The operation completed; the resulting full native project state is retained in the canonical snapshot."
+    }
+    return listOf(
+        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+            kind = kind,
+            status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+            affectedIds = affectedIds,
+            details = mapOf(
+                "canonicalSnapshot" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(description),
+            ),
+        ),
+    )
+}
+
 internal fun io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot.toMutationIdentityDelta(
     after: io.github.artcraftandroid.capcraft.domain.model.ProjectSnapshot,
 ): io.github.artcraftandroid.capcraft.application.editor.MutationIdentityDelta {
