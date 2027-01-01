@@ -2,6 +2,7 @@ package io.github.artcraftandroid.capcraft.ui.editor
 
 import android.app.Application
 import android.net.Uri
+import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import io.github.artcraftandroid.capcraft.CapCraftApplication
+import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
+import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
 import io.github.artcraftandroid.capcraft.core.ClipView
 import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.RowKind
@@ -122,6 +126,35 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         private set
     var timeline: TimelineView? by mutableStateOf(null)
         private set
+
+    /**
+     * Preview work is routed through the application-facing port. The provider borrows this
+     * ViewModel's one existing session; it never opens or owns a second session.
+     */
+    private val previewCoordinator: PreviewCoordinator =
+        (app as CapCraftApplication).createPreviewCoordinator { session }
+
+    val hasOpenSession: Boolean
+        get() = session != null
+
+    suspend fun renderPreviewFrame(
+        atMicroseconds: Long,
+        width: Int,
+        height: Int,
+        motion: PreviewMotion,
+        reusableBitmap: Bitmap? = null,
+    ): Bitmap? = previewCoordinator.renderFrame(
+        atMicroseconds = atMicroseconds,
+        width = width,
+        height = height,
+        motion = motion,
+        reusableBitmap = reusableBitmap,
+    )
+
+    suspend fun saveCoverFrame(atMicroseconds: Long, width: Int, height: Int) {
+        previewCoordinator.saveCover(path, atMicroseconds, width, height)
+    }
+
     /** The time under the playhead, in microseconds. */
     var playhead by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
