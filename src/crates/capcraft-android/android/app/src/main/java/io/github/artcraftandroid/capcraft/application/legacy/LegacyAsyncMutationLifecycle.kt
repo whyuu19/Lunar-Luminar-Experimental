@@ -118,8 +118,16 @@ internal class LegacyAsyncMutationLifecycle(
                         MutationSideEffectStatus.APPLIED
                     },
                     affectedIds = (
-                        identities.createdClips + identities.removedClips + identities.modifiedClips
-                    ).map { it.value }.toSet() + identities.createdAssets.map { it.value },
+                        identities.createdClips.map { it.value } +
+                            identities.removedClips.map { it.value } +
+                            identities.modifiedClips.map { it.value } +
+                            identities.createdTracks.map { it.value } +
+                            identities.removedTracks.map { it.value } +
+                            identities.modifiedTracks.map { it.value } +
+                            identities.createdAssets.map { it.value } +
+                            identities.removedAssets.map { it.value } +
+                            identities.modifiedAssets.map { it.value }
+                    ).toSet(),
                     details = mapOf(
                         "callback" to ProjectValue.StringValue(
                             if (beforeProject == afterProject) {
