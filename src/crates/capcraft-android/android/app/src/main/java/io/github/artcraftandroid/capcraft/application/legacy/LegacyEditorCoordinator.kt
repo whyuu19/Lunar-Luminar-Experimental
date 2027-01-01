@@ -119,6 +119,7 @@ class LegacyEditorCoordinator(
     private val historyCoordinator = LegacyHistoryCoordinator()
     private val compositionMutationExecutor = LegacyCompositionMutationExecutor()
     private val clipStructureMutationExecutor = LegacyClipStructureMutationExecutor()
+    private val animationMutationExecutor = LegacyAnimationMutationExecutor()
 
     /** Latest typed mutation transaction; evidence completeness is carried by the transaction itself. */
     internal var lastMutationTransaction: EditorMutationTransaction? = null
@@ -366,59 +367,10 @@ class LegacyEditorCoordinator(
 
 
 
-            is EditorMutation.SetClipKeyframes -> withContext(Threads.commands) {
-                require(normalizedMutation.updates.isNotEmpty()) { "At least one keyframe update is required." }
-                val batch = JSONArray()
-                normalizedMutation.updates.forEach { update ->
-                    val command = JSONObject().put("op", "setClipKey")
-                        .put("clipId", update.clipId)
-                        .put("property", update.property)
-                        .put("at", update.at)
-                        .put("value", update.value)
-                    update.ease?.let { command.put("ease", JSONArray(it)) }
-                    batch.put(command)
-                }
-                active.apply(batch.toString(), normalizedMutation.gestureId)
-            }
-            is EditorMutation.SetClipSpeed -> applyLegacyPayload(
-                active,
-                JSONObject().put("op", "setClipSpeed")
-                    .put("clipId", normalizedMutation.clipId)
-                    .put("speed", normalizedMutation.speed),
-                normalizedMutation.gestureId,
-            )
-            is EditorMutation.SetClipSpeedCurve -> applyLegacyPayload(
-                active,
-                JSONObject().put("op", "setClipSpeedCurve")
-                    .put("clipId", normalizedMutation.clipId)
-                    .put("curve", normalizedMutation.curve.toJsonValue()),
-                normalizedMutation.gestureId,
-            )
-            is EditorMutation.ApplyClipAnimation -> withContext(Threads.commands) {
-                val batch = JSONArray()
-                normalizedMutation.clearKeyProperties.forEach { property ->
-                    batch.put(JSONObject().put("op", "clearClipKeys")
-                        .put("clipId", normalizedMutation.clipId).put("property", property))
-                }
-                normalizedMutation.keyframes.forEach { update ->
-                    val command = JSONObject().put("op", "setClipKey")
-                        .put("clipId", update.clipId)
-                        .put("property", update.property)
-                        .put("at", update.at)
-                        .put("value", update.value)
-                    update.ease?.let { command.put("ease", JSONArray(it)) }
-                    batch.put(command)
-                }
-                normalizedMutation.clipProperties?.let { properties ->
-                    batch.put(JSONObject().put("op", "updateClip")
-                        .put("clipId", normalizedMutation.clipId)
-                        .put("patch", properties.toJsonObject()))
-                }
-                batch.put(JSONObject().put("op", "setTimelineExtra")
-                    .put("key", normalizedMutation.timelineExtraKey)
-                    .put("value", normalizedMutation.timelineExtraValue.toJsonValue()))
-                active.applyBatch(batch.toString())
-            }
+
+
+
+
             is EditorMutation.ReattachAudio -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "reattachAudio").put("clipId", normalizedMutation.clipId),
@@ -467,7 +419,12 @@ class LegacyEditorCoordinator(
 
 
 
-            else -> clipStructureMutationExecutor.execute(active, normalizedMutation)
+            else -> animationMutationExecutor.execute(
+                active = active,
+                mutation = normalizedMutation,
+                toJsonValue = { it.toJsonValue() },
+                toJsonObject = { it.toJsonObject() },
+            ) ?: clipStructureMutationExecutor.execute(active, normalizedMutation)
                 ?: compositionMutationExecutor.execute(
                     active = active,
                     mutation = normalizedMutation,
