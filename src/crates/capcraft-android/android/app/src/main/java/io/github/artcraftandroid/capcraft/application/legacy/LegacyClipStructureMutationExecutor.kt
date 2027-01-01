@@ -17,6 +17,7 @@ internal class LegacyClipStructureMutationExecutor {
         active: MobileSession,
         operation: String,
         affectedClipIds: Set<String>,
+        failureDetails: Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue> = emptyMap(),
         block: suspend () -> TimelineView,
     ): TimelineView = withContext(Threads.commands) {
         val before = active.view()
@@ -25,7 +26,7 @@ internal class LegacyClipStructureMutationExecutor {
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw LegacyClipStructureCancellation(
                 operation = operation,
-                knownSideEffects = observeFailureSideEffects(before, active, affectedClipIds),
+                knownSideEffects = observeFailureSideEffects(before, active, affectedClipIds, failureDetails),
                 cause = cancelled,
             )
         } catch (failure: Exception) {
@@ -41,6 +42,7 @@ internal class LegacyClipStructureMutationExecutor {
         before: TimelineView,
         active: MobileSession,
         affectedClipIds: Set<String>,
+        failureDetails: Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue>,
     ): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
         val after = runCatching { active.view() }.getOrNull()
         val effects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
@@ -56,7 +58,7 @@ internal class LegacyClipStructureMutationExecutor {
                 affectedIds = ids,
                 details = mapOf(
                     "nativeSnapshotEvidence" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(detail),
-                ),
+                ) + failureDetails,
             )
         }
         if (after != null) {
@@ -188,6 +190,9 @@ internal class LegacyClipStructureMutationExecutor {
             active = active,
             operation = "SetClipBackground",
             affectedClipIds = setOf(mutation.clipId),
+            failureDetails = mapOf(
+                "backgroundJson" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.backgroundJson),
+            ),
         ) {
             active.setClipBackground(mutation.clipId, mutation.backgroundJson)
         }
@@ -195,6 +200,9 @@ internal class LegacyClipStructureMutationExecutor {
             active = active,
             operation = "SetProjectBackground",
             affectedClipIds = emptySet(),
+            failureDetails = mapOf(
+                "backgroundJson" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.backgroundJson),
+            ),
         ) {
             active.setBackground(mutation.backgroundJson)
         }
@@ -217,13 +225,14 @@ private fun clipStructureAppliedSideEffects(
         kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
         ids: Set<String>,
         operation: String,
+        details: Map<String, io.github.artcraftandroid.capcraft.domain.model.ProjectValue> = emptyMap(),
     ) = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
         kind = kind,
         status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
         affectedIds = ids,
         details = mapOf(
             "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(operation),
-        ),
+        ) + details,
     )
     return when (mutation) {
         is EditorMutation.ReorderMainClip -> listOf(
@@ -287,6 +296,9 @@ private fun clipStructureAppliedSideEffects(
                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
                 setOf(mutation.clipId),
                 "clip background applied",
+                details = mapOf(
+                    "backgroundJson" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.backgroundJson),
+                ),
             ),
         )
         is EditorMutation.SetProjectBackground -> listOf(
@@ -294,6 +306,9 @@ private fun clipStructureAppliedSideEffects(
                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
                 emptySet(),
                 "project background applied",
+                details = mapOf(
+                    "backgroundJson" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(mutation.backgroundJson),
+                ),
             ),
         )
         is EditorMutation.SetClipLoudnessMatch -> listOf(
