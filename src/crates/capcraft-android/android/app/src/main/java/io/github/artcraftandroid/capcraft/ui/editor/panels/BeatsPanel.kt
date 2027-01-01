@@ -36,9 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.artcraftandroid.capcraft.core.ClipView
-import io.github.artcraftandroid.capcraft.core.detectBeats
-import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -59,7 +57,7 @@ private const val DP_PER_SECOND = 50f
  */
 @Composable
 fun BeatsPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     var finding by remember { mutableStateOf(false) }
     val marks = vm.beats[clip.mediaId].orEmpty()
@@ -75,15 +73,12 @@ fun BeatsPanel(vm: EditorViewModel) {
         if (!vm.hasSession) return
         finding = true
         scope.launch {
-            val end = if (clip.mediaDurationUs > 0) clip.mediaDurationUs else clip.sourceStartUs + (clip.durationUs * speed).toLong()
-            val found = withContext(Threads.commands) {
-                runCatching { detectBeats(clip.path, vm.path, 0, end, dense) }.getOrNull()
-            }
+            val found = runCatching { vm.detectBeats(clip.id, dense) }.getOrNull()
             finding = false
             when {
                 found == null -> vm.message = "Could not read the sound"
                 found.isEmpty() -> vm.message = "No beats found"
-                else -> vm.setBeats(clip.mediaId, found.map { it / 1e6 })
+                else -> vm.setBeats(clip.mediaId, found)
             }
         }
     }
@@ -147,7 +142,7 @@ fun BeatsPanel(vm: EditorViewModel) {
  * as yellow dots; dragging it moves the playhead as the timeline does.
  */
 @Composable
-private fun BeatStrip(vm: EditorViewModel, clip: ClipView) {
+private fun BeatStrip(vm: EditorViewModel, clip: TimelineClipPresentation) {
     val version = Thumbs.version.intValue
     val playhead by rememberUpdatedState(vm.playhead)
     val speed = clip.speed.takeIf { it > 0 } ?: 1.0
@@ -196,7 +191,7 @@ private fun BeatStrip(vm: EditorViewModel, clip: ClipView) {
                 line.lineTo(x1, base)
             }
             drawPath(line, Palette.Accent, style = Stroke(2.dp.toPx()))
-            vm.beatTimes(clip).forEach { t ->
+            vm.timelineBeatTimes(clip).forEach { t ->
                 drawCircle(Palette.Beat, 3.dp.toPx(), Offset(mid + (t - vm.playhead) * pxPerUs, top + h - 10.dp.toPx()))
             }
         }

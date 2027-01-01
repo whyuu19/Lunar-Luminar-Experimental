@@ -34,6 +34,8 @@ interface EditorCoordinator {
     suspend fun removeFlicker(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun autoReframe(clipId: String, canvasWidth: Int, canvasHeight: Int, callbacks: EditorProcessingCallbacks)
     suspend fun stabilize(clipId: String, level: Int, callbacks: EditorProcessingCallbacks)
+    suspend fun cancelStabilize()
+    suspend fun detectBeats(clipId: String, dense: Boolean): List<Double>
     suspend fun removeBackground(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun cancelBackground()
     suspend fun bodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks)

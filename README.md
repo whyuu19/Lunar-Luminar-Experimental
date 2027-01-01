@@ -835,3 +835,8 @@ Arrange Layers, Effect Layer, Layer Panel, and Transition now consume `TimelineC
 ### Phase 0 progress — speech catalog and model download boundary
 
 Caption/voice model catalogs, available voice metadata, and speech model downloads now flow through `EditorCoordinator`. The app contract exposes immutable `SpeechModelPresentation` / `VoicePresentation` values and progress callbacks; `LegacyEditorCoordinator` contains the previous core model/voice/download calls. Auto Captions, Enter Captions, Speech, and Transcript panels no longer call speech catalog/download APIs or depend on legacy `SpeechListener`/`TimelineView` callbacks.
+
+
+### Phase 0 progress — beat detection and stabilization cancellation
+
+Beat detection and stabilization cancellation now cross the application coordinator. `LegacyEditorCoordinator` resolves the selected media internally, runs native beat detection and returns seconds as application values; the Beats panel now consumes `TimelineClipPresentation` and no longer imports core clip/detection APIs or engine dispatchers. Stabilize cancellation is a ViewModel/coordinator operation instead of a direct native global call from the panel.

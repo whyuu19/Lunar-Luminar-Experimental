@@ -535,3 +535,12 @@ Added `SpeechModelCatalog`, `SpeechModelPresentation`, and `VoicePresentation` t
 Migrated Auto Captions, Enter Captions, Speech, and Transcript panels to the application catalog and download APIs. Those panels no longer import `SpeechListener`, `TimelineView`, native speech catalog/download functions, or engine dispatchers. Cancellation continues through `EditorViewModel.cancelSpeech()` and the coordinator. The model choices, filtering, voice ordering, progress labels, and follow-on generation behavior are preserved.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 44. Beat detection and stabilization cancellation boundary
+
+Added `EditorCoordinator.detectBeats(clipId, dense)` and `cancelStabilize()`. The legacy adapter resolves the selected clip from its owned timeline, preserves the original playback/source-end calculation (including the 1.0 fallback for invalid speed), executes native beat detection on the serialized command dispatcher, and maps beat positions into seconds before returning them. The Beats panel now reads the selected clip from `TimelineClipPresentation`, uses `timelineBeatTimes`, and calls the coordinator-backed detector. It no longer imports `ClipView`, `detectBeats`, or `Threads`.
+
+Added coordinator-backed stabilization cancellation; StabilizePanel now asks the ViewModel to cancel rather than importing and calling the legacy native cancellation function directly. The existing progress labels, controls, and user-facing panel layout remain unchanged.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

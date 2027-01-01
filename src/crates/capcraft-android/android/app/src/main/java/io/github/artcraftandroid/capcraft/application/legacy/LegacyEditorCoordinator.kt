@@ -37,6 +37,8 @@ import io.github.artcraftandroid.capcraft.core.cancelSpeech as legacyCancelSpeec
 import io.github.artcraftandroid.capcraft.core.cancelIsolateVoice as legacyCancelIsolateVoice
 import io.github.artcraftandroid.capcraft.core.cancelMotionBlur as legacyCancelMotionBlur
 import io.github.artcraftandroid.capcraft.core.cancelEnhance as legacyCancelEnhance
+import io.github.artcraftandroid.capcraft.core.cancelStabilize as legacyCancelStabilize
+import io.github.artcraftandroid.capcraft.core.detectBeats as legacyDetectBeats
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.clearPlayback
 import io.github.artcraftandroid.capcraft.core.deleteProject
@@ -649,6 +651,21 @@ class LegacyEditorCoordinator(
 
                 override fun onFailed(message: String) = callbacks.onFailed(message)
             })
+        }
+    }
+
+    override suspend fun cancelStabilize() {
+        withContext(Threads.commands) { legacyCancelStabilize() }
+    }
+
+    override suspend fun detectBeats(clipId: String, dense: Boolean): List<Double> {
+        val clip = legacyTimeline?.rows?.firstNotNullOfOrNull { row -> row.clips.firstOrNull { it.id == clipId } }
+            ?: error("The selected clip is no longer available.")
+        val speed = clip.speed.takeIf { it > 0.0 } ?: 1.0
+        val end = if (clip.mediaDurationUs > 0L) clip.mediaDurationUs
+        else clip.sourceStartUs + (clip.durationUs * speed).toLong()
+        return withContext(Threads.commands) {
+            legacyDetectBeats(clip.path, projectPath, 0L, end, dense).map { it.toDouble() / 1_000_000.0 }
         }
     }
 

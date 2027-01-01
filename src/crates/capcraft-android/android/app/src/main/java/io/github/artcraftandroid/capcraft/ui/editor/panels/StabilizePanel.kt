@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
-import io.github.artcraftandroid.capcraft.core.cancelStabilize
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
@@ -109,7 +108,7 @@ fun StabilizePanel(vm: EditorViewModel) {
                 Text(
                     "Cancel",
                     style = Type.Small.copy(color = Palette.Text),
-                    modifier = Modifier.clickable { runCatching { cancelStabilize() } }.padding(8.dp),
+                    modifier = Modifier.clickable { vm.cancelStabilize() }.padding(8.dp),
                 )
             }
         }

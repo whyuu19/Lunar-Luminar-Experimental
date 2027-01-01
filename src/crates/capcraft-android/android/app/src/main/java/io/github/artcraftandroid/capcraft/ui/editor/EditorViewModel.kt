@@ -220,6 +220,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    fun cancelStabilize() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelStabilize() }.onFailure { fail(it) } }
+    }
+
+    suspend fun detectBeats(clipId: String, dense: Boolean): List<Double> =
+        editorCoordinator.detectBeats(clipId, dense)
+
     fun autoCaptions(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.autoCaptions(modelId, replaceExisting, bridgeProcessingCallbacks(callbacks)) }
