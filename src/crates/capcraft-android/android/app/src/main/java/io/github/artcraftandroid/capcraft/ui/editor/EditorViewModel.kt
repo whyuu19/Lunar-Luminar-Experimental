@@ -878,7 +878,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Sets playback speed while preserving the native speed gesture grouping key. */
     fun setClipSpeed(clipId: String, speed: Double) {
         require(speed > 0.0 && speed.isFinite())
-        dispatchMutation(EditorMutation.SetClipSpeed(clipId, speed, gestureId = gestureTransactionId("speed"))
+        dispatchMutation(EditorMutation.SetClipSpeed(clipId, speed, gestureId = gestureTransactionId("speed")))
     }
 
     /** Stores or clears a speed curve from immutable points; JSON encoding stays in the ViewModel. */
