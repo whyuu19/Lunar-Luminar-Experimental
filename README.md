@@ -850,3 +850,8 @@ The editor coordinator now owns URI-to-project media imports and `.cube` look st
 ### Phase 0 progress — clip metadata read boundary
 
 Clip JSON reads used by ViewModel helpers now go through `EditorCoordinator.readClipJson`; the legacy timeline lookup is contained in `LegacyEditorCoordinator`. This removes another direct ViewModel dependency on `ClipView.json` while preserving the existing metadata payload.
+
+
+### Phase 0 progress — audio and animation panel read models
+
+Audio Effects and Animation panels now use `TimelineClipPresentation` for selected-clip metadata, and animation loop classification uses `TimelineLaneKind` through the application timeline presentation. This removes another set of UI reads against legacy `ClipView` / `RowKind`; edit payloads continue through existing typed mutations and the coordinator metadata port.

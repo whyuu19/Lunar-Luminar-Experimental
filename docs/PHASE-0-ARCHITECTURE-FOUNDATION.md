@@ -560,3 +560,10 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Added `EditorCoordinator.readClipJson(clipId)` and implemented it inside `LegacyEditorCoordinator` against its owned legacy timeline snapshot. `EditorViewModel.clipJson` now parses the returned string through the application port rather than reaching into `ClipView.json`. This keeps the legacy JSON representation behind the adapter for existing panel helpers while preserving their current behavior.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 44. Audio and animation panel read-model migration
+
+AudioEffectsPanel now selects its clip through `selectedClipPresentation` and keys filter-chain UI state by stable clip ID rather than the legacy JSON object. AnimationPanel and AnimationChoices now consume `TimelineClipPresentation`; title/sticker loop classification uses `timelineRowOf` and `TimelineLaneKind`. This removes these panels' direct dependency on legacy `ClipView` and `RowKind` without changing controls or animation behavior.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

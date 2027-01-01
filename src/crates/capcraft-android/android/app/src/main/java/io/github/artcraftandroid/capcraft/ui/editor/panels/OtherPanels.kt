@@ -59,6 +59,7 @@ import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
+import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineLaneKind
 import java.io.File
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -194,7 +195,7 @@ private val WORD_INS = listOf(
 private val WORD_NAMES = WORD_INS.map { it.name }.toSet()
 
 /** Whether [clipId] is a title or sticker, which loop where a picture has combos. */
-private fun loops(vm: EditorViewModel, clipId: String) = vm.rowOf(clipId)?.kind == io.github.artcraftandroid.capcraft.core.RowKind.TEXT
+private fun loops(vm: EditorViewModel, clipId: String) = vm.timelineRowOf(clipId)?.kind == TimelineLaneKind.TEXT
 
 /** Where the timeline keeps each clip's chosen animations, by clip id. */
 private const val ANIMATIONS = "capcraftAnimations"
@@ -209,7 +210,7 @@ private data class Chosen(val name: String, val seconds: Float)
  */
 @Composable
 fun AnimationPanel(vm: EditorViewModel) {
-    val clip = vm.selectedClip ?: run { vm.panel = null; return }
+    val clip = vm.selectedClipPresentation ?: run { vm.panel = null; return }
     var tab by remember { mutableIntStateOf(0) }
     val third = if (loops(vm, clip.id)) "Loop" else "Combo"
     // a search and the kept ones ahead of the tabs, as the reference's bar has them
@@ -282,7 +283,7 @@ private val SAMPLE_WORDS: androidx.compose.ui.graphics.ImageBitmap by lazy {
 fun AnimationChoices(vm: EditorViewModel, clipId: String, fixedTab: Int? = null, query: String = "", kept: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val keptSet = remember(Favorites.version.intValue) { Favorites.of(context, "animation") }
-    val clip = vm.clip(clipId) ?: return
+    val clip = vm.timelineClip(clipId) ?: return
     var own by remember { mutableIntStateOf(0) }
     // the Animations panel shows the tabs in its bar; the text panel's tab shows them here
     val tab = fixedTab ?: own
