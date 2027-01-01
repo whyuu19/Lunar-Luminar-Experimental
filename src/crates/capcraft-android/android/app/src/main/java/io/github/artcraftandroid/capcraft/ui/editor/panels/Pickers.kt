@@ -75,11 +75,11 @@ fun rememberPackages(vm: EditorViewModel, kind: String): List<PackagePresentatio
 }
 
 private object PackageCache {
-    private val map = HashMap<String, List<PackageInfo>>()
+    private val map = HashMap<String, List<PackagePresentation>>()
     /** Bumped when a kind's packages change (a look imported or removed), so its lists read them again. */
     val version = mutableIntStateOf(0)
     @Synchronized fun get(kind: String) = map[kind]
-    @Synchronized fun put(kind: String, list: List<PackageInfo>) { map[kind] = list }
+    @Synchronized fun put(kind: String, list: List<PackagePresentation>) { map[kind] = list }
     fun changed(kind: String) {
         synchronized(this) { map.remove(kind) }
         version.intValue++
@@ -168,7 +168,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     val keepable = kind == "effect" || kind == "filter"
     var keptTab by remember { mutableStateOf(false) }
     val kept = remember(Favorites.version.intValue, kind) { if (keepable) Favorites.of(context, kind) else emptySet() }
-    fun keep(p: PackageInfo) {
+    fun keep(p: PackagePresentation) {
         vm.message = if (Favorites.toggle(context, kind, p.id)) "Added to favorites" else "Removed from favorites"
     }
     val shown = when {
@@ -177,7 +177,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
         category == 0 -> all
         else -> all.filter { it.category == categories.getOrNull(category) }
     }
-    val clip = vm.selectedClipPresentation
+    val clip = vm.selectedClipPresentationPresentation
     val layerSelected = clip?.kind == "layer"
     val onClip = target == Panel.Target.Clip && clip != null && !layerSelected
     val ids = remember(all) { all.map { it.id }.toSet() }
@@ -197,11 +197,11 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     val importLook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importLook(uri) { id -> PackageCache.changed(kind); importedLook = id }
     }
-    var removing by remember { mutableStateOf<PackageInfo?>(null) }
+    var removing by remember { mutableStateOf<PackagePresentation?>(null) }
     // the chosen effect's own settings, opened by tapping its tile again
     var adjusting by remember(clip?.id) { mutableStateOf(false) }
 
-    fun apply(p: PackageInfo?) {
+    fun apply(p: PackagePresentation?) {
         if (onClip && clip != null) {
             val key = if (kind == "audio") "filters" else "videoEffects"
             val json = vm.clipJson(clip.id)
@@ -413,7 +413,7 @@ private fun BoxScope.KeptMark() {
 }
 
 /** The settings of [p] a slider can set: numbers with a range, not colours. */
-internal fun adjustable(p: PackageInfo) = p.params.filter { it.max > it.min && it.max < 1e6 }.take(4)
+internal fun adjustable(p: PackagePresentation) = p.params.filter { it.max > it.min && it.max < 1e6 }.take(4)
 
 /** Sets knob [key] of the [pkg] link on [clipId]'s chain to [value]. */
 internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: String, value: Double, gesture: String) {
@@ -427,7 +427,7 @@ internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: Stri
 
 /** A chosen effect's own settings on a clip, each on its slider, as the reference's Adjust shows them. */
 @Composable
-private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: PackageInfo, onBack: () -> Unit) {
+private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: PackagePresentation, onBack: () -> Unit) {
     val chain = vm.clipJson(clipId)?.optJSONArray("videoEffects")
     val params = (0 until (chain?.length() ?: 0)).map { chain!!.getJSONObject(it) }
         .firstOrNull { it.optString("id") == p.id }?.optJSONObject("params") ?: JSONObject()
@@ -638,7 +638,7 @@ private fun takesAdjust(clip: TimelineClipPresentation?): Boolean =
 private fun ColumnScope.PresetsContent(vm: EditorViewModel) {
     val context = vm.getApplication<android.app.Application>()
     var items by remember { mutableStateOf(AdjustPresets.all(context)) }
-    val clip = vm.selectedClipPresentation
+    val clip = vm.selectedClipPresentationPresentation
     val visual = takesAdjust(clip)
     fun apply(params: JSONObject) {
         val c = clip?.takeIf { visual }
@@ -701,7 +701,7 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
     // a knob by its place in KNOBS; a smart tool as -1 - its place in SMART
     var which by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf<String?>(null) }
-    val clip = vm.selectedClip
+    val clip = vm.selectedClipPresentation
     val visual = takesAdjust(clip)
     val target = if (visual) clip else null
     val adjust = remember(target?.json) { linkParams(vm, target?.id, ADJUST) }

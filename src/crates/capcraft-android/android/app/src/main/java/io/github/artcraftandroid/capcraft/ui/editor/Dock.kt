@@ -593,7 +593,7 @@ fun ToolSearch(vm: EditorViewModel, onClose: () -> Unit) {
         addAll(rootTools(vm))
         for (group in listOf("audio", "text", "effects", "overlay", "captions", "filters", "background")) addAll(groupTools(vm, group, pickers))
     }.filter { !it.divider && it.enabled }.distinctBy { it.label }
-    val effects = io.github.artcraftandroid.capcraft.ui.editor.panels.rememberPackages("effect")
+    val effects = io.github.artcraftandroid.capcraft.ui.editor.panels.rememberPackages(vm, "effect")
         .filter { it.category !in setOf("Cutout", "Color", "Basic", "Text") }
     val words = query.trim()
     val tools = if (words.isEmpty()) emptyList() else all.filter { it.label.contains(words, ignoreCase = true) }
