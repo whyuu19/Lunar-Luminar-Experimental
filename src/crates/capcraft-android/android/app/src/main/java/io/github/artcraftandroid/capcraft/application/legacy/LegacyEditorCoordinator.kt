@@ -372,13 +372,6 @@ class LegacyEditorCoordinator(
                 ?: error("Keyframe mutation was not handled.")
             is EditorMutation.SetClipSpeed -> animationMutationExecutor.execute(active, normalizedMutation)
                 ?: error("Clip speed mutation was not handled.")
-            is EditorMutation.SetClipSpeedCurve -> applyLegacyPayload(
-                active,
-                JSONObject().put("op", "setClipSpeedCurve")
-                    .put("clipId", normalizedMutation.clipId)
-                    .put("curve", normalizedMutation.curve.toJsonValue()),
-                normalizedMutation.gestureId,
-            )
             is EditorMutation.ApplyClipAnimation -> withContext(Threads.commands) {
                 val batch = JSONArray()
                 normalizedMutation.clearKeyProperties.forEach { property ->
@@ -406,15 +399,6 @@ class LegacyEditorCoordinator(
             }
 
 
-            is EditorMutation.SetClipTransform -> {
-                val payload = JSONObject()
-                    .put("op", "setClipTransform")
-                    .put("clipId", normalizedMutation.clipId)
-                normalizedMutation.properties.fields.forEach { (key, value) ->
-                    payload.put(key, value.toJsonValue())
-                }
-                applyLegacyPayload(active, payload, normalizedMutation.gestureId)
-            }
             is EditorMutation.SetTimelineExtra -> applyLegacyPayload(
                 active,
                 JSONObject().put("op", "setTimelineExtra")
