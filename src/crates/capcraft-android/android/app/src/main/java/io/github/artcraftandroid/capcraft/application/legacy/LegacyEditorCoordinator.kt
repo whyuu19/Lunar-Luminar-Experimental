@@ -674,6 +674,24 @@ class LegacyEditorCoordinator(
         }
     }
 
+    override suspend fun autoLyrics(
+        modelId: String,
+        replaceExisting: Boolean,
+        callbacks: EditorProcessingCallbacks,
+    ) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.autoLyrics(modelId, replaceExisting, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
     override suspend fun speakText(
         text: String,
         atMicroseconds: Long,

@@ -42,7 +42,6 @@ import io.github.artcraftandroid.capcraft.core.SpeechListener
 import io.github.artcraftandroid.capcraft.core.SpeechModel
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.captionModels
-import io.github.artcraftandroid.capcraft.core.cancelSpeech
 import io.github.artcraftandroid.capcraft.core.downloadSpeechModel
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.userMessage
@@ -88,24 +87,25 @@ private fun captionIds(vm: EditorViewModel): List<String> =
 
 /** [look] put on every caption, in one step; true when there were any. */
 private fun dressCaptions(vm: EditorViewModel, look: CaptionLook): Boolean {
-    val batch = JSONArray()
-    captionIds(vm).forEach { id ->
-        val text = vm.clipJson(id)?.optJSONObject("text") ?: return@forEach
-        text.put("color", look.color)
-        if (look.stroke != null) {
-            text.put("strokeWidth", 0.004)
-            text.put("strokeColor", look.stroke)
-        } else {
-            text.put("strokeWidth", 0.0)
+    val updates = buildList {
+        captionIds(vm).forEach { id ->
+            val text = vm.clipJson(id)?.optJSONObject("text") ?: return@forEach
+            text.put("color", look.color)
+            if (look.stroke != null) {
+                text.put("strokeWidth", 0.004)
+                text.put("strokeColor", look.stroke)
+            } else {
+                text.put("strokeWidth", 0.0)
+            }
+            text.put("background", look.plate ?: "")
+            text.put("shadow", look.shadow)
+            look.family?.let { text.put("fontFamily", it) }
+            text.put("fontWeight", look.weight)
+            add(id to JSONObject().put("text", text))
         }
-        text.put("background", look.plate ?: "")
-        text.put("shadow", look.shadow)
-        look.family?.let { text.put("fontFamily", it) }
-        text.put("fontWeight", look.weight)
-        batch.put(JSONObject().put("op", "updateClip").put("clipId", id).put("patch", JSONObject().put("text", text)))
     }
-    if (batch.length() > 0) vm.edit { applyBatch(batch.toString()) }
-    return batch.length() > 0
+    if (updates.isNotEmpty()) vm.patchManyUpdates(updates)
+    return updates.isNotEmpty()
 }
 
 /**
@@ -174,15 +174,28 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
             runCatching { captionModels().filter { it.id == "tiny" || it.id == "base" || it.id == "base.en" } }.getOrDefault(emptyList())
         }
     }
-    DisposableEffect(Unit) { onDispose { if (job != null) runCatching { cancelSpeech() } } }
+    DisposableEffect(Unit) { onDispose { if (job != null) vm.cancelSpeech() } }
 
     /** The chosen look put on every caption the timeline lists. */
     fun dress() {
         if (look != 0) dressCaptions(vm, CAPTION_LOOKS[look])
     }
 
-    val listener = remember {
+    val downloadListener = remember {
         object : SpeechListener {
+            override fun onProgress(fraction: Float, stage: String) {
+                scope.launch(Dispatchers.Main) { job = "Downloading" to fraction }
+            }
+            override fun onDone(result: TimelineView?) {
+                scope.launch(Dispatchers.Main) { job = null; then = true; refresh++ }
+            }
+            override fun onFailed(message: String) {
+                scope.launch(Dispatchers.Main) { job = null; vm.message = message }
+            }
+        }
+    }
+    val processingCallbacks = remember(lyrics) {
+        object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
                 scope.launch(Dispatchers.Main) {
                     val label = when (stage) {
@@ -190,34 +203,22 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                         "unpack" -> "Unpacking"
                         "read" -> "Reading the sound"
                         "load" -> "Loading"
-                        // lyrics: the voice parted from the music before it is heard
                         "work" -> "Separating the voice"
                         else -> "Recognizing"
                     }
                     job = label to fraction
                 }
             }
-
-            override fun onDone(result: TimelineView?) {
+            override fun onCompleted() {
                 scope.launch(Dispatchers.Main) {
                     job = null
-                    if (result != null) {
-                        vm.applyView(result)
-                        dress()
-                        vm.panel = null
-                        vm.message = "Captions added"
-                    } else {
-                        then = true
-                        refresh++
-                    }
+                    dress()
+                    vm.panel = null
+                    vm.message = if (lyrics) "Lyrics added" else "Captions added"
                 }
             }
-
             override fun onFailed(message: String) {
-                scope.launch(Dispatchers.Main) {
-                    job = null
-                    vm.message = message
-                }
+                scope.launch(Dispatchers.Main) { job = null; vm.message = message }
             }
         }
     }
@@ -226,17 +227,12 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
         val m = models.getOrNull(model) ?: return
         if (!m.downloaded) {
             job = "Downloading" to 0f
-            runCatching { downloadSpeechModel(m.id, m.family, listener) }.onFailure { job = null; vm.message = it.userMessage }
+            runCatching { downloadSpeechModel(m.id, m.family, downloadListener) }.onFailure { job = null; vm.message = it.userMessage }
             return
         }
-        val s = vm.session ?: return
         job = "Reading the sound" to 0f
-        scope.launch(Threads.commands) {
-            runCatching {
-                if (lyrics) s.autoLyrics(m.id, replace && existing > 0, listener) else s.autoCaptions(m.id, replace && existing > 0, listener)
-            }
-                .onFailure { e -> launch(Dispatchers.Main) { job = null; vm.message = e.userMessage } }
-        }
+        if (lyrics) vm.autoLyrics(m.id, replace && existing > 0, processingCallbacks)
+        else vm.autoCaptions(m.id, replace && existing > 0, processingCallbacks)
     }
     LaunchedEffect(models) {
         if (then && models.getOrNull(model)?.downloaded == true) {
@@ -261,7 +257,7 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                 Text(if (lyrics) "Auto lyrics" else "Auto captions", style = Type.BodyStrong.copy(fontSize = 17.sp, color = Palette.Text))
                 Box(
                     Modifier.align(Alignment.CenterEnd).size(40.dp).clickable {
-                        if (job != null) runCatching { cancelSpeech() }
+                        if (job != null) vm.cancelSpeech()
                         vm.panel = null
                     },
                     contentAlignment = Alignment.CenterEnd,

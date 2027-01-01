@@ -39,6 +39,7 @@ interface EditorCoordinator {
     suspend fun removeBackground(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun cancelBackground()
     suspend fun autoCaptions(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks)
+    suspend fun autoLyrics(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun speakText(text: String, atMicroseconds: Long, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks)
     suspend fun textToSpeech(clipId: String, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks)
     suspend fun cancelSpeech()

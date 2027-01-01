@@ -230,6 +230,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    fun autoLyrics(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.autoLyrics(modelId, replaceExisting, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not generate lyrics") }
+        }
+    }
+
     fun speakText(text: String, atMicroseconds: Long, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.speakText(text, atMicroseconds, modelId, voiceIndex, bridgeProcessingCallbacks(callbacks)) }
