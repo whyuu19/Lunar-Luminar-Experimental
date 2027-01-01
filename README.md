@@ -764,3 +764,6 @@ Basic, Mask, Custom Cutout, and Chroma/Remove Background surfaces now obtain ove
 
 
 BackgroundPanel now reads either a selected clip background or the project background through a coordinator query, removing another UI access to the compatibility facade. Existing background controls and edit commands are unchanged.
+
+
+Collage now exposes a lightweight `CollagePresentation` query, and layout selection uses a typed coordinator mutation. Canvas ratio changes can explicitly preserve and reapply the selected collage layout within the legacy adapter; the Dock and Collage panels no longer need the transitional session facade for these actions.

@@ -385,3 +385,12 @@ Source-level review only; no build, tests, APK execution, device validation, ben
 Added `EditorCoordinator.readBackground(clipId)` for reading the selected clip's background or the project-level background. The legacy adapter serializes the existing session query on the command dispatcher. `BackgroundPanel` now uses this ViewModel/coordinator query instead of retaining the transitional operations facade as a Compose effect key. Writes remain on the existing edit-command path for now.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 25. Collage query and layout command migration
+
+Added `CollagePresentation` as an application-facing read model and `EditorCoordinator.readCollage()` as the query boundary. The Dock uses this read model to expose the existing Layout entry point, while CollagePanel reads the immutable IDs/layout projection and dispatches `SetCollageLayout` rather than invoking `layCollage` inside the generic ViewModel edit lambda.
+
+`SetCanvasSize` now has an opt-in `reapplyCollageLayout` flag. PanelHost uses this typed mutation when the user changes canvas ratio; the legacy adapter sets the new canvas and reapplies the existing collage layout within the same serialized operation. Photo-frame canvas changes keep the default `false` behavior. UI layout, aspect-ratio choices, collage IDs, layout selection, and existing geometry calculations are preserved.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
