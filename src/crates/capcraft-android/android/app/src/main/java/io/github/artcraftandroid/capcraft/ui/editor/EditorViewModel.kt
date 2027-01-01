@@ -24,24 +24,12 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
 import io.github.artcraftandroid.capcraft.application.editor.ClipPropertiesUpdate
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
-import io.github.artcraftandroid.capcraft.application.editor.EditorTimelineReadCoordinator
 import io.github.artcraftandroid.capcraft.application.export.ExportCallbacks
 import io.github.artcraftandroid.capcraft.application.export.ExportDimensions
 import io.github.artcraftandroid.capcraft.application.export.ExportRunRequest
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
-import io.github.artcraftandroid.capcraft.core.ClipView
-import io.github.artcraftandroid.capcraft.core.MobileSession
-import io.github.artcraftandroid.capcraft.core.RowKind
-import io.github.artcraftandroid.capcraft.core.RowView
-import io.github.artcraftandroid.capcraft.core.TimelineView
-import io.github.artcraftandroid.capcraft.core.clearPlayback
-import io.github.artcraftandroid.capcraft.core.isPlaying
-import io.github.artcraftandroid.capcraft.core.pause
-import io.github.artcraftandroid.capcraft.core.play
-import io.github.artcraftandroid.capcraft.core.positionUs
-import io.github.artcraftandroid.capcraft.core.seek
 import io.github.artcraftandroid.capcraft.core.still
 import io.github.artcraftandroid.capcraft.engine.Media
 import io.github.artcraftandroid.capcraft.engine.Threads
@@ -139,37 +127,29 @@ private const val LINKAGE_EXTRA = "capcraftLinkage"
 const val PHOTO_MARK = "photo.txt"
 
 class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app) {
-    private var session: MobileSession? by mutableStateOf(null)
     var timeline: TimelineView? by mutableStateOf(null)
         private set
 
-    /**
-     * The workspace coordinator borrows this ViewModel's one active legacy session during the
-     * staged migration. It does not open a second session; typed mutations use the application
-     * boundary while the remaining legacy presentation operations are migrated.
-     */
-    private val editorWorkspace =
-        (app as CapCraftApplication).createEditorWorkspace(path) { session }
+    /** The configured workspace is the sole owner of the project's native session. */
+    private val editorWorkspace = (app as CapCraftApplication).createEditorWorkspace(path)
     private val editorCoordinator = editorWorkspace.editor
     private val previewCoordinator: PreviewCoordinator = editorWorkspace.preview
 
-    private val timelineReadCoordinator: EditorTimelineReadCoordinator =
-        (app as CapCraftApplication).createEditorTimelineReadCoordinator { session }
-
     val hasOpenSession: Boolean
-        get() = session != null
+        get() = editorCoordinator.hasActiveSession
 
     suspend fun readPreviewOverlayBoxes(
         atMicroseconds: Long,
-    ): List<PreviewOverlayBoxPresentation> = timelineReadCoordinator.clipTransformsAt(atMicroseconds)
+    ): List<PreviewOverlayBoxPresentation> = editorCoordinator.previewOverlayBoxes(atMicroseconds)
 
     suspend fun readClipTransform(
         clipId: String,
         atMicroseconds: Long,
-    ): PreviewOverlayBoxPresentation? = timelineReadCoordinator.clipTransformAt(clipId, atMicroseconds)
+    ): PreviewOverlayBoxPresentation? =
+        editorCoordinator.previewOverlayBoxes(playhead).firstOrNull { it.clipId == clipId }
 
     suspend fun readBackgroundJson(clipId: String?): String? =
-        timelineReadCoordinator.readBackgroundJson(clipId)
+        editorCoordinator.readBackground(clipId)
 
     /** Per-project metadata reads stay behind the application coordinator. */
     fun readTimelineExtra(key: String): String? =
