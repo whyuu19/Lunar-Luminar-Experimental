@@ -17,7 +17,7 @@ use concat_host::preview::FrameSpec;
 use concat_host::session::Session;
 use concat_project::commands::{ClipPatch, NewMedia};
 use concat_project::model::{ClipKind, MediaKind, Timeline, VideoSettings};
-use concat_project::{Command, DocumentSettings};
+use concat_project::{Command, DocumentSettings, Outcome};
 use serde_json::{Value, json};
 
 use crate::lanes::{self, RowKind, RowView};
@@ -74,6 +74,24 @@ pub struct TimelineView {
     pub rows: Vec<RowView>,
     /// The id the operation minted (a new clip), or empty.
     pub created_id: String,
+}
+
+/// A source clip and the exact tail ID minted when it was split.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SplitClipLineage {
+    /// The clip that existed before the split.
+    pub source_clip_id: String,
+    /// The newly minted tail clip.
+    pub created_tail_clip_id: String,
+}
+
+/// The resulting timeline and complete per-source split identity mapping.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SplitResult {
+    /// Timeline after the single native split operation.
+    pub timeline: TimelineView,
+    /// One exact mapping for each successfully split source clip.
+    pub lineage: Vec<SplitClipLineage>,
 }
 
 /// Where a picture or title sits on the frame at one instant. Positions and
@@ -159,9 +177,19 @@ impl MobileSession {
         commands: Vec<Command>,
         gesture: Option<&str>,
     ) -> Result<Option<String>, MobileError> {
+        Self::apply_all_with_outcome(state, commands, gesture).map(|outcome| outcome.created_id)
+    }
+
+    /// Applies the same atomic native operation while retaining its complete
+    /// result metadata for callers that need exact identity reconciliation.
+    pub(crate) fn apply_all_with_outcome(
+        state: &mut State,
+        commands: Vec<Command>,
+        gesture: Option<&str>,
+    ) -> Result<Outcome, MobileError> {
         let label = crate::history::name_of(&commands);
         let command = match commands.len() {
-            0 => return Ok(None),
+            0 => return Ok(Outcome::default()),
             1 => commands
                 .into_iter()
                 .next()
@@ -199,7 +227,7 @@ impl MobileSession {
             state.session.end_gesture();
         }
         state.names.after(&state.session, &label);
-        Ok(result?.created_id)
+        result.map_err(Into::into)
     }
 
     /// After an edit: a new revision, the sound handed to playback, the view.
@@ -823,6 +851,36 @@ impl MobileSession {
             clip_ids,
             time: seconds(at_us),
         }])
+    }
+
+    /// Splits a batch of clips once and returns the native source-to-tail
+    /// identities produced by that same command and undo step.
+    pub fn split_with_lineage(
+        &self,
+        clip_ids: Vec<String>,
+        at_us: i64,
+    ) -> Result<SplitResult, MobileError> {
+        let mut state = self.lock();
+        let outcome = Self::apply_all_with_outcome(
+            &mut state,
+            vec![Command::SplitClips {
+                clip_ids,
+                time: seconds(at_us),
+            }],
+            None,
+        )?;
+        let timeline = Self::changed(&mut state, outcome.created_id);
+        Ok(SplitResult {
+            timeline,
+            lineage: outcome
+                .split_lineage
+                .into_iter()
+                .map(|lineage| SplitClipLineage {
+                    source_clip_id: lineage.source_clip_id,
+                    created_tail_clip_id: lineage.created_tail_clip_id,
+                })
+                .collect(),
+        })
     }
 
     /// Takes `start_us..end_us` out of the main track and closes the gap
