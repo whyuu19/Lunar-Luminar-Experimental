@@ -561,12 +561,13 @@ fun BackgroundPanel(vm: EditorViewModel, tab: Int) {
         }.getOrNull()
     }
     // on the clip, none being a choice of its own; the whole project when there is no clip yet
-    fun set(json: JSONObject?) = vm.edit {
-        if (targetId != null) setClipBackground(targetId, (json ?: JSONObject().put("kind", "none")).toString()) else setBackground(json?.toString() ?: "")
+    fun set(json: JSONObject?) {
+        val value = (json ?: JSONObject().put("kind", "none")).toString()
+        if (targetId != null) vm.setClipBackground(targetId, value) else vm.setProjectBackground(json?.toString() ?: "")
     }
     fun applyToAll() {
         val chosen = current
-        vm.edit { setBackground(chosen?.toString() ?: "") }
+        vm.setProjectBackground(chosen?.toString() ?: "")
         vm.message = "Applied to all"
     }
     val kind = current?.optString("kind")

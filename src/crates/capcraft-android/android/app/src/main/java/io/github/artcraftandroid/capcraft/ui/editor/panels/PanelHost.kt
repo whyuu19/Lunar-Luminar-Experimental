@@ -795,7 +795,7 @@ private fun VolumePanel(vm: EditorViewModel) {
                     // every clip with sound brought to this one's loudness, or the adjustment off them all
                     SwitchRow("Loudness adjustment", "Brings the other clips' sound to this clip's loudness.", LOUDNESS in chain) {
                         val want = LOUDNESS !in chain
-                        vm.edit { matchLoudness(clip.id, want) }
+                        vm.setClipLoudnessMatch(clip.id, want)
                     }
                 }
             }

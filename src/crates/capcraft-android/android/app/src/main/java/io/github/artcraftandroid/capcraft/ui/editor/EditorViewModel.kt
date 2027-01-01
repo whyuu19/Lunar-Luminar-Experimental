@@ -819,6 +819,27 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         )
     }
 
+    /** Semantic panel actions; the transitional operation facade stays inside this ViewModel. */
+    fun deleteClips(clipIds: List<String>) {
+        if (clipIds.isNotEmpty()) edit { delete(clipIds) }
+    }
+
+    fun restackClip(clipId: String, amount: Int) {
+        edit { restack(clipId, amount) }
+    }
+
+    fun setClipBackground(clipId: String, backgroundJson: String) {
+        edit { setClipBackground(clipId, backgroundJson) }
+    }
+
+    fun setProjectBackground(backgroundJson: String) {
+        edit { setBackground(backgroundJson) }
+    }
+
+    fun setClipLoudnessMatch(clipId: String, enabled: Boolean) {
+        edit { matchLoudness(clipId, enabled) }
+    }
+
     private suspend fun applyMutationNow(mutation: EditorMutation): TimelineView? {
         if (!hasSession) return null
         val result = runCatching {

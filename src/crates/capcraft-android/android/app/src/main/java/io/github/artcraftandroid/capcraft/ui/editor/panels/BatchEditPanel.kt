@@ -108,7 +108,7 @@ fun BatchEditPanel(vm: EditorViewModel) {
                 BarItem(LucideIcons.X, "Cancel") { picking = false; picked = emptySet() }
                 BarItem(LucideIcons.Trash, if (picked.isEmpty()) "Delete" else "Delete (${picked.size})", enabled = picked.isNotEmpty()) {
                     val gone = picked.toList()
-                    vm.edit { delete(gone) }
+                    vm.deleteClips(gone)
                     picking = false
                     picked = emptySet()
                     if (clip.id in gone) vm.panel = null
