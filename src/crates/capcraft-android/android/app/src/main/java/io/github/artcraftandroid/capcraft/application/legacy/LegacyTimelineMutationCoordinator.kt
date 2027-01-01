@@ -5,9 +5,10 @@ import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.TimelineView
 
 /**
- * Owns the adapter-to-canonical reconciliation step for native timeline mutations.
+ * Executes native timeline mutations and validates their identity/lineage receipts.
  *
- * The editor coordinator supplies its session and current bridge; this class never retains either.
+ * Full native-project capture and canonical history dispatch happen once in the editor coordinator
+ * after execution; this class never writes a partial timeline-only history entry.
  */
 internal class LegacyTimelineMutationCoordinator(
     private val executionAdapter: LegacyTimelineExecutionAdapter = LegacyTimelineExecutionAdapter(),
