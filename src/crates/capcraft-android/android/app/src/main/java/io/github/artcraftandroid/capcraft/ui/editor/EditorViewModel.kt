@@ -16,6 +16,7 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
+import io.github.artcraftandroid.capcraft.application.editor.ClipPropertiesUpdate
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.editor.EditorTimelineReadCoordinator
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
@@ -162,13 +163,13 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     suspend fun readBackgroundJson(clipId: String?): String? =
         timelineReadCoordinator.readBackgroundJson(clipId)
 
-    /** Transitional read facade for per-project timeline metadata stored by the legacy session. */
+    /** Per-project metadata reads stay behind the application coordinator. */
     fun readTimelineExtra(key: String): String? =
-        runCatching { session?.extra(key) }.getOrNull()
+        runCatching { editorCoordinator.readTimelineExtra(key) }.getOrNull()
 
-    /** Transitional count query; callers do not receive the underlying MobileSession. */
+    /** Caption count is a read-model query, not a UI-facing native session call. */
     fun readCaptionCount(): Int =
-        runCatching { session?.captionCount()?.toInt() ?: 0 }.getOrDefault(0)
+        runCatching { editorCoordinator.readCaptionCount() }.getOrDefault(0)
 
 
     suspend fun renderPreviewFrame(
@@ -217,7 +218,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val on = !linkageOn
         linkageOn = on
         getApplication<Application>().getSharedPreferences(SETTINGS, android.content.Context.MODE_PRIVATE).edit().putBoolean(LINKAGE_KEY, on).apply()
-        runCatching { io.github.artcraftandroid.capcraft.core.setLinkage(on) }
+        viewModelScope.launch {
+            runCatching { editorCoordinator.setLinkage(on) }.onFailure(::fail)
+        }
         message = if (on) "Elements follow the main track" else "Elements stay where they are"
     }
     var panel: Panel? by mutableStateOf(null)
@@ -725,7 +728,20 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Applies the transition panel's prepared clip updates through one native batch. */
     fun applyTransitionBatch(batch: JSONArray) {
         if (batch.length() == 0) return
-        edit { applyBatch(batch.toString()) }
+        val updates = (0 until batch.length()).mapNotNull { index ->
+            val command = batch.optJSONObject(index) ?: return@mapNotNull null
+            if (command.optString("op") != "updateClip") return@mapNotNull null
+            val clipId = command.optString("clipId")
+            val patch = command.optJSONObject("patch") ?: return@mapNotNull null
+            if (clipId.isBlank()) return@mapNotNull null
+            ClipPropertiesUpdate(clipId, patch.toEditorObjectValue())
+        }
+        if (updates.size == batch.length()) {
+            dispatchMutation(EditorMutation.UpdateClipPropertiesBatch(updates))
+        } else {
+            // Preserve the old batch path for compound payloads until their own typed intent exists.
+            edit { applyBatch(batch.toString()) }
+        }
     }
 
     /** Applies the complete transform shown by the preview overlay, as one native gesture group. */
@@ -825,6 +841,22 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    private fun JSONObject.toEditorObjectValue(): EditorValue.ObjectValue =
+        EditorValue.ObjectValue(
+            keys().asSequence().associateWith { key -> opt(key).toEditorValue() },
+        )
+
+    private fun Any?.toEditorValue(): EditorValue = when (this) {
+        null, JSONObject.NULL -> EditorValue.NullValue
+        is JSONObject -> toEditorObjectValue()
+        is JSONArray -> EditorValue.ArrayValue(
+            (0 until length()).map { index -> opt(index).toEditorValue() },
+        )
+        is Number -> EditorValue.NumberValue(toDouble())
+        is Boolean -> EditorValue.BooleanValue(this)
+        else -> EditorValue.StringValue(toString())
+    }
+
     private fun normalizeRotation(value: Double): Double {
         var result = value % 360.0
         if (result > 180.0) result -= 360.0
@@ -910,7 +942,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val revision = timeline?.revision
             if (beatsRead.first == revision && revision != null) return beatsRead.second
             val read = runCatching {
-                val json = session?.extra(BEATS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
+                val json = readTimelineExtra(BEATS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
                 json.keys().asSequence().associateWith { id ->
                     json.optJSONArray(id)?.let { a -> (0 until a.length()).map { a.optDouble(it) } }.orEmpty()
                 }
@@ -927,7 +959,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val revision = timeline?.revision
             if (captionsRead.first == revision && revision != null) return captionsRead.second
             val read = runCatching {
-                val ids = session?.extra("capcraftCaptions")?.takeIf { it.isNotBlank() }?.let { JSONArray(it) } ?: JSONArray()
+                val ids = readTimelineExtra("capcraftCaptions")?.takeIf { it.isNotBlank() }?.let { JSONArray(it) } ?: JSONArray()
                 (0 until ids.length()).map { ids.optString(it) }.toSet()
             }.getOrDefault(emptySet<String>())
             captionsRead = revision to read
@@ -978,9 +1010,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     fun toggleMainSound() {
         val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
-        command(
-            JSONObject().put("op", "setTrackFlag").put("trackId", main.trackId).put("flag", "muted").put("value", !main.muted),
-        )
+        dispatchMutation(EditorMutation.SetTrackMuted(main.trackId, !main.muted))
         message = if (main.muted) "Clip audio on" else "Clip audio muted"
     }
 
@@ -1164,9 +1194,11 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** The transcript heard for this project, kept while it is open; null until one is made. */
     var transcript: List<io.github.artcraftandroid.capcraft.core.TranscriptLine>? by mutableStateOf(null)
 
-    /** Silences the timeline's sound (while recording a voice-over). */
+    /** Silences the timeline's sound through the application media control port. */
     fun setMuted(muted: Boolean) {
-        viewModelScope.launch(Threads.commands) { runCatching { io.github.artcraftandroid.capcraft.core.setMuted(muted) } }
+        viewModelScope.launch {
+            runCatching { editorCoordinator.setMuted(muted) }.onFailure(::fail)
+        }
     }
 
     /** The first main-track picture's frame, 1080 on its short side: the "original" ratio. */
