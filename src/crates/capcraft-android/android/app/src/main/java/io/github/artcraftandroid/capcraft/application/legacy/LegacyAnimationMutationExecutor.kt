@@ -84,6 +84,17 @@ internal class LegacyAnimationMutationExecutor {
                 mutation.gestureId,
             )
         }
+        is EditorMutation.ToggleClipKeyframe -> executeWithFailureEvidence(
+            operation = "ToggleClipKeyframe",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
+            active.toggleKeyframe(
+                mutation.clipId,
+                mutation.property,
+                mutation.timeUs,
+                mutation.value,
+            )
+        }
         is EditorMutation.SetClipTransform -> executeWithFailureEvidence(
             operation = "SetClipTransform",
             affectedClipIds = setOf(mutation.clipId),
