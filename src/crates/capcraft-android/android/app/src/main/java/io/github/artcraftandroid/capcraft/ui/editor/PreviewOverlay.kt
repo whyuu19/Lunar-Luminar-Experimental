@@ -120,8 +120,9 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                         val reach0 = from.getDistance().coerceAtLeast(1f)
                         val angle0 = kotlin.math.atan2(from.y, from.x)
                         var turned = false
-                        while (true) {
-                            val event = awaitPointerEvent()
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
                             val change = event.changes.first()
                             if (!change.pressed) break
                             val now = change.position - middle
@@ -141,10 +142,12 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                             turned = true
                             live = next
                             push(next)
-                            change.consume()
+                                change.consume()
+                            }
+                        } finally {
+                            if (turned) vm.endGesture()
+                            live = null
                         }
-                        if (turned) vm.endGesture()
-                        live = null
                         return@awaitEachGesture
                     }
                     if (framedBox != null && button >= 0) {
@@ -177,8 +180,9 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                     var moved = false
                     var twisted = false
                     var total = Offset.Zero
-                    while (true) {
-                        val event = awaitPointerEvent()
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
                         if (event.changes.none { it.pressed }) break
                         val box = raw ?: continue
                         val pan = event.calculatePan()
@@ -222,7 +226,10 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                         guides = acrossX to acrossY
                         live = shown
                         push(shown)
-                        event.changes.forEach { it.consume() }
+                            event.changes.forEach { it.consume() }
+                        }
+                    } finally {
+                        if (moved) vm.endGesture()
                     }
                     val picker = vm.pickColor
                     if (!moved && picker != null) {
@@ -234,7 +241,7 @@ fun PreviewOverlay(vm: EditorViewModel, modifier: Modifier) {
                         }
                         vm.pickColor = null
                     } else if (moved) {
-                        vm.endGesture()
+                        // The transaction was closed by the pointer loop's finally block.
                     } else {
                         // a tap: what is under the finger, or nothing
                         val hit = boxes.firstOrNull { inside(it, down.position, w, h) }
