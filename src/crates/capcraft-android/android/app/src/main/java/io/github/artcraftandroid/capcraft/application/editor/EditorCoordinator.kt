@@ -43,6 +43,8 @@ interface EditorCoordinator {
     suspend fun cancelIsolateVoice()
     suspend fun motionBlur(clipId: String, blur: Int, blend: Int, direction: Int, times: Int, callbacks: EditorProcessingCallbacks)
     suspend fun cancelMotionBlur()
+    suspend fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
+    suspend fun cancelEnhance()
     suspend fun autoCaptions(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun autoLyrics(modelId: String, replaceExisting: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun speakText(text: String, atMicroseconds: Long, modelId: String, voiceIndex: Int, callbacks: EditorProcessingCallbacks)

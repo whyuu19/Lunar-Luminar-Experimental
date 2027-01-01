@@ -218,7 +218,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
             vm.patch(clip.id, JSONObject().put(key, next))
         } else if (layerSelected && clip != null) {
             if (p == null) {
-                vm.edit { delete(listOf(clip.id)) }
+                vm.deleteClips(listOf(clip.id))
                 vm.select(null)
             } else {
                 vm.patch(clip.id, JSONObject().put("name", p.name).put("videoEffects", JSONArray().put(JSONObject().put("id", p.id).put("params", JSONObject()))))
@@ -470,16 +470,17 @@ private fun filterToAll(vm: EditorViewModel, clipId: String, ids: Set<String>) {
     val chain = vm.clipJson(clipId)?.optJSONArray("videoEffects") ?: JSONArray()
     val link = (0 until chain.length()).map { chain.getJSONObject(it) }.firstOrNull { it.optString("id") in ids }
     val main = vm.timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
-    val batch = JSONArray()
-    main.clips.filter { it.id != clipId && (it.kind == "video" || it.kind == "image") }.forEach { other ->
-        val theirs = vm.clipJson(other.id)?.optJSONArray("videoEffects") ?: JSONArray()
-        val next = JSONArray()
-        for (i in 0 until theirs.length()) theirs.getJSONObject(i).let { if (it.optString("id") !in ids) next.put(it) }
-        if (link != null) next.put(JSONObject(link.toString()))
-        batch.put(JSONObject().put("op", "updateClip").put("clipId", other.id).put("patch", JSONObject().put("videoEffects", next)))
+    val updates = buildList {
+        main.clips.filter { it.id != clipId && (it.kind == "video" || it.kind == "image") }.forEach { other ->
+            val theirs = vm.clipJson(other.id)?.optJSONArray("videoEffects") ?: JSONArray()
+            val next = JSONArray()
+            for (i in 0 until theirs.length()) theirs.getJSONObject(i).let { if (it.optString("id") !in ids) next.put(it) }
+            if (link != null) next.put(JSONObject(link.toString()))
+            add(other.id to JSONObject().put("videoEffects", next))
+        }
     }
-    if (batch.length() > 0) {
-        vm.edit { applyBatch(batch.toString()) }
+    if (updates.isNotEmpty()) {
+        vm.patchManyUpdates(updates)
         vm.message = "Applied to all"
     }
 }
@@ -813,14 +814,15 @@ private fun ColumnScope.AdjustContent(vm: EditorViewModel) {
         val a = linkParams(vm, c.id, ADJUST)
         val b = linkParams(vm, c.id, PLUS)
         val main = vm.timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return
-        val batch = JSONArray()
-        main.clips.filter { it.id != c.id && (it.kind == "video" || it.kind == "image") }.forEach { other ->
-            val chain = vm.clipJson(other.id)?.optJSONArray("videoEffects") ?: JSONArray()
-            val next = withAdjust(chain, JSONObject(a.toString()), JSONObject(b.toString()))
-            batch.put(JSONObject().put("op", "updateClip").put("clipId", other.id).put("patch", JSONObject().put("videoEffects", next)))
+        val updates = buildList {
+            main.clips.filter { it.id != c.id && (it.kind == "video" || it.kind == "image") }.forEach { other ->
+                val chain = vm.clipJson(other.id)?.optJSONArray("videoEffects") ?: JSONArray()
+                val next = withAdjust(chain, JSONObject(a.toString()), JSONObject(b.toString()))
+                add(other.id to JSONObject().put("videoEffects", next))
+            }
         }
-        if (batch.length() > 0) {
-            vm.edit { applyBatch(batch.toString()) }
+        if (updates.isNotEmpty()) {
+            vm.patchManyUpdates(updates)
             vm.message = "Applied to all"
         }
     }

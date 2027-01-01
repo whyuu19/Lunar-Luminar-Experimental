@@ -255,6 +255,17 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         viewModelScope.launch { runCatching { editorCoordinator.cancelSpeech() }.onFailure { fail(it) } }
     }
 
+    fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.enhance(clipId, enabled, bridgeProcessingCallbacks(callbacks)) }
+                .onFailure { callbacks.onFailed(it.message ?: "Could not enhance the clip") }
+        }
+    }
+
+    fun cancelEnhance() {
+        viewModelScope.launch { runCatching { editorCoordinator.cancelEnhance() }.onFailure { fail(it) } }
+    }
+
     fun bodyEffect(clipId: String, kind: String, callbacks: EditorProcessingCallbacks) {
         viewModelScope.launch {
             runCatching { editorCoordinator.bodyEffect(clipId, kind, bridgeProcessingCallbacks(callbacks)) }

@@ -23,6 +23,7 @@ import io.github.artcraftandroid.capcraft.core.cancelTracking as legacyCancelTra
 import io.github.artcraftandroid.capcraft.core.cancelSpeech as legacyCancelSpeech
 import io.github.artcraftandroid.capcraft.core.cancelIsolateVoice as legacyCancelIsolateVoice
 import io.github.artcraftandroid.capcraft.core.cancelMotionBlur as legacyCancelMotionBlur
+import io.github.artcraftandroid.capcraft.core.cancelEnhance as legacyCancelEnhance
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.core.clearPlayback
 import io.github.artcraftandroid.capcraft.core.deleteProject
@@ -802,6 +803,24 @@ class LegacyEditorCoordinator(
 
     override suspend fun cancelMotionBlur() {
         withContext(Threads.commands) { legacyCancelMotionBlur() }
+    }
+
+    override suspend fun enhance(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks) {
+        val active = legacySession ?: error("No editor session is open.")
+        withContext(Threads.commands) {
+            active.enhance(clipId, enabled, object : SpeechListener {
+                override fun onProgress(fraction: Float, stage: String) = callbacks.onProgress(fraction, stage)
+                override fun onDone(result: TimelineView?) {
+                    result?.let(::publishLegacyTimeline)
+                    callbacks.onCompleted()
+                }
+                override fun onFailed(message: String) = callbacks.onFailed(message)
+            })
+        }
+    }
+
+    override suspend fun cancelEnhance() {
+        withContext(Threads.commands) { legacyCancelEnhance() }
     }
 
     override suspend fun track(
