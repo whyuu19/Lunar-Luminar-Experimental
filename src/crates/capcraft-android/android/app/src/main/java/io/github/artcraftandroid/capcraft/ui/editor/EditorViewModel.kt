@@ -656,6 +656,27 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         edit { matchLoudness(clipId, enabled) }
     }
 
+    /** Sets playback speed while preserving the native speed gesture grouping key. */
+    fun setClipSpeed(clipId: String, speed: Double) {
+        require(speed > 0.0 && speed.isFinite())
+        command(
+            JSONObject().put("op", "setClipSpeed").put("clipId", clipId).put("speed", speed),
+            gesture = "speed",
+        )
+    }
+
+    /** Stores or clears a speed curve from immutable points; JSON encoding stays in the ViewModel. */
+    fun setClipSpeedCurve(clipId: String, points: List<Pair<Double, Double>>?) {
+        val curve = points?.let { values ->
+            JSONArray().apply {
+                values.forEach { (at, speed) ->
+                    put(JSONObject().put("at", at).put("speed", speed))
+                }
+            }
+        } ?: JSONObject.NULL
+        command(JSONObject().put("op", "setClipSpeedCurve").put("clipId", clipId).put("curve", curve))
+    }
+
     /** Changes the project canvas and reapplies the existing collage layout as one legacy edit flow. */
     fun setCanvasSizeAndRelayoutCollage(width: Int, height: Int) {
         require(width >= 2 && height >= 2)
