@@ -6,11 +6,14 @@ data class ProjectCommandMetadata(
     val commandId: String = UUID.randomUUID().toString(),
     val expectedRevision: Long? = null,
     val occurredAtEpochMillis: Long = System.currentTimeMillis(),
+    /** Consecutive commands with this ID are one application gesture history entry. */
+    val historyGroupId: String? = null,
 ) {
     init {
         require(commandId.isNotBlank())
         require(expectedRevision == null || expectedRevision >= 0L)
         require(occurredAtEpochMillis >= 0L)
+        require(historyGroupId == null || historyGroupId.isNotBlank())
     }
 }
 
@@ -46,7 +49,12 @@ sealed interface ProjectCommand {
     data class TransferClip(val sourceTrackId: TrackId, val destinationTrackId: TrackId, val clip: TimelineClipSnapshot, override val metadata: ProjectCommandMetadata = ProjectCommandMetadata()) : ProjectCommand
 }
 
-data class ProjectHistoryEntry(val commandId: String, val before: ProjectSnapshot, val after: ProjectSnapshot)
+data class ProjectHistoryEntry(
+    val commandId: String,
+    val before: ProjectSnapshot,
+    val after: ProjectSnapshot,
+    val historyGroupId: String? = null,
+)
 
 sealed interface ProjectCommandOutcome {
     data class Applied(val snapshot: ProjectSnapshot, val historyEntry: ProjectHistoryEntry) : ProjectCommandOutcome
@@ -250,7 +258,10 @@ object ProjectCommandProcessor {
             return ProjectCommandOutcome.Rejected("project.command.invalid_result",
                 "Command would violate project integrity.", validation)
         }
-        return ProjectCommandOutcome.Applied(candidate, ProjectHistoryEntry(metadata.commandId, project, candidate))
+        return ProjectCommandOutcome.Applied(
+            candidate,
+            ProjectHistoryEntry(metadata.commandId, project, candidate, metadata.historyGroupId),
+        )
     }
 }
 
@@ -261,7 +272,7 @@ sealed interface ProjectHistoryOutcome {
 
 /** Snapshot-backed undo/redo. Restored content always receives a new, increasing revision. */
 class ProjectHistory {
-    private data class Frame(val entry: ProjectHistoryEntry, var expectedRevision: Long)
+    private data class Frame(var entry: ProjectHistoryEntry, var expectedRevision: Long)
     private val undoFrames = mutableListOf<Frame>()
     private val redoFrames = mutableListOf<Frame>()
 
@@ -276,7 +287,24 @@ class ProjectHistory {
         require(existingProjectId == null || existingProjectId == entry.before.id) {
             "A project history instance cannot contain entries from multiple projects."
         }
-        undoFrames += Frame(entry, entry.after.revision)
+        val previous = undoFrames.lastOrNull()
+        if (
+            entry.historyGroupId != null &&
+            previous?.entry?.historyGroupId == entry.historyGroupId &&
+            previous.expectedRevision == entry.before.revision
+        ) {
+            // A continuous UI gesture replaces one history frame with its final state. The first
+            // pre-gesture snapshot is retained, so one Undo returns to the pointer-down state.
+            previous.entry = ProjectHistoryEntry(
+                commandId = entry.commandId,
+                before = previous.entry.before,
+                after = entry.after,
+                historyGroupId = entry.historyGroupId,
+            )
+            previous.expectedRevision = entry.after.revision
+        } else {
+            undoFrames += Frame(entry, entry.after.revision)
+        }
         redoFrames.clear()
     }
 
