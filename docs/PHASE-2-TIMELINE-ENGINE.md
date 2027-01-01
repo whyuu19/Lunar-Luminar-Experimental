@@ -59,10 +59,10 @@ All successful timeline mutations are applied through `ProjectWorkspace.dispatch
 
 - This phase introduces no Android, Compose, coroutine, media decoder, renderer, or native pointer dependencies into the timeline domain.
 - Source-time mapping currently uses 1× frame correspondence; speed curves, reverse playback, and variable-frame-rate source indexing belong to later feature/media phases.
-- Preserved Move, Trim, Split, Duplicate, and Delete intents now enter `LegacyTimelineCommandBridge`. It reconstructs a temporary canonical frame workspace from the immutable timeline presentation and routes those intents through `TimelineEditor` before the compatibility adapter forwards them to the active legacy session.
+- Preserved Move, Trim, Split, Duplicate, and Delete intents now enter `LegacyTimelineCommandBridge`. The editor coordinator now retains one canonical frame workspace for the lifetime of the open session. It routes those intents through `TimelineEditor`; after each legacy mutation and legacy undo/redo, the workspace is reconciled from the refreshed immutable presentation while preserving project identity and advancing its local revision monotonically.
 - Move and trim values are normalized back to the selected rational frame grid. Same-track and cross-track moves both pass through `TimelineEditor`; cross-track transfer is now one atomic two-track domain command. Split, duplicate, and delete are checked against the domain timeline model before the existing backend performs the media/session mutation.
 - The existing adapter then publishes the refreshed immutable `TimelinePresentation` to Compose. No UI layout or visible design was changed.
-- **Remaining boundary:** the legacy session still performs the physical/native mutation and owns the UI-facing undo/redo history. The temporary bridge is not yet the persistent canonical workspace. Cross-track move semantics are now canonical and atomic, but the legacy session still applies the physical mutation until backend ownership is migrated.
+- **Remaining boundary:** the canonical workspace is now persistent for the editor session, but refreshed legacy snapshots are installed through `ProjectWorkspace.replaceSnapshot`, which clears canonical history. The legacy session still performs physical/native mutations and remains the UI-facing undo/redo owner. This is a persistent canonical session mirror and command-validation boundary, not yet canonical backend ownership. Cross-track move semantics are canonical and atomic, but the legacy session still applies the physical mutation until backend ownership is migrated.
 - Durable project storage remains Phase 9.
 - Executable verification remains Phase 11.
 
@@ -79,8 +79,8 @@ All successful timeline mutations are applied through `ProjectWorkspace.dispatch
 | Domain undo/redo support | Reuses ProjectWorkspace / ProjectHistory |
 | UI undo/redo ownership | Legacy adapter pending canonical backend migration |
 | UI intent routing and visible presentation refresh | Implemented through compatibility bridge |
-| Canonical workspace as physical mutation/history owner | Open; legacy backend remains active |
+| Persistent canonical workspace per editor session | Implemented as synchronized session mirror; history reset on legacy reconciliation |
 | Atomic cross-track transfer | Implemented at domain/bridge source level; backend still legacy |
 | Build/test/CI/device verification | Deferred to Phase 11 |
 
-No build, test, Gradle task, APK, benchmark, or CI workflow was executed. The compatibility bridge is source-integrated but not a full backend replacement; canonical workspace/backend and undo/redo ownership, and executable validation remain open.
+No build, test, Gradle task, APK, benchmark, or CI workflow was executed. The compatibility bridge and persistent session workspace are source-integrated but not a full backend replacement; canonical backend and undo/redo ownership, and executable validation remain open.
