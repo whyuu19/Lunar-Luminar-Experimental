@@ -79,6 +79,7 @@ import io.github.artcraftandroid.capcraft.application.editor.presentation.Timeli
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -147,15 +148,27 @@ class LegacyEditorCoordinator(
         val opened = withContext(Threads.commands) {
             MobileSession.open(request.projectLocation)
         }
+        val initialState = try {
+            withContext(Threads.commands) {
+                val timeline = opened.view()
+                val presentation = timeline.toPresentation()
+                Triple(timeline, presentation, LegacyTimelineCommandBridge(presentation))
+            }
+        } catch (failure: Throwable) {
+            withContext(NonCancellable + Threads.commands) {
+                runCatching { opened.destroy() }
+            }
+            released = true
+            throw failure
+        }
         ownedLegacySession = opened
-        val initialTimeline = withContext(Threads.commands) { opened.view() }
-        legacyTimeline = initialTimeline
-        canonicalTimelineBridge = LegacyTimelineCommandBridge(initialTimeline.toPresentation())
+        legacyTimeline = initialState.first
+        canonicalTimelineBridge = initialState.third
         mutableState.value = EditorWorkspaceState(
             isOpen = true,
-            timeline = initialTimeline.toPresentation(),
-            canUndo = initialTimeline.canUndo,
-            canRedo = initialTimeline.canRedo,
+            timeline = initialState.second,
+            canUndo = initialState.first.canUndo,
+            canRedo = initialState.first.canRedo,
         )
     }
 
