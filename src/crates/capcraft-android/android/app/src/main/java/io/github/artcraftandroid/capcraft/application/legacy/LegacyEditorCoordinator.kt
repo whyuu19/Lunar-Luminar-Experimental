@@ -540,6 +540,7 @@ class LegacyEditorCoordinator(
             result = result,
             currentProjectId = canonicalTimelineBridge?.projectId,
             hasActiveSession = legacySession != null,
+            currentCanonicalRevision = { canonicalTimelineBridge?.canonicalRevision },
             publishResult = ::publishLegacyTimeline,
             currentTimeline = { legacyTimeline },
         )
