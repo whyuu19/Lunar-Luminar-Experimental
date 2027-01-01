@@ -1065,7 +1065,6 @@ private fun bandColour(b: android.graphics.Bitmap): Color {
 /** The current frame through package [id], made off the main thread and kept. */
 @Composable
 private fun rememberPreview(vm: EditorViewModel, id: String): android.graphics.Bitmap? {
-    val s = vm.session
     val revision = vm.timeline?.revision ?: 0L
     val at = vm.playhead / 500_000 * 500_000
     val t = vm.timeline
