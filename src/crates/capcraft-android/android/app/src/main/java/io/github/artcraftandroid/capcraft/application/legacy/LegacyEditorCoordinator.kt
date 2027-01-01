@@ -905,7 +905,7 @@ class LegacyEditorCoordinator(
         )
     }
 
-    /** Wraps synchronous coordinator operations without inventing a complete project snapshot. */
+    /** Wraps synchronous coordinator operations with complete native project snapshot evidence. */
     private suspend fun <T> executeCoordinatorMutation(
         operationId: String,
         origin: MutationOrigin,
@@ -953,10 +953,16 @@ class LegacyEditorCoordinator(
                         identityDelta.removedAssets.map { it.value } +
                         identityDelta.modifiedAssets.map { it.value }
                     ).toSet()
-                val sideEffectStatus = if (afterSnapshot == beforeSnapshot) {
-                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.SKIPPED
-                } else {
+                val sideEffectStatus = if (
+                    afterSnapshot != beforeSnapshot ||
+                    sideEffectKind in setOf(
+                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.EXTERNAL_FILE_CREATED,
+                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                    )
+                ) {
                     io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED
+                } else {
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.SKIPPED
                 }
                 EditorMutationExecutionCompletion(
                     value = value,
