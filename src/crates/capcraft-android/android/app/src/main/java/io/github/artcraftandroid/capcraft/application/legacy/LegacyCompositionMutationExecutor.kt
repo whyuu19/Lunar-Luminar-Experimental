@@ -518,16 +518,34 @@ internal class LegacyCompositionMutationExecutor {
                 val beforeClipIds = active.view().rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     active.extractAudio(mutation.clipId).also { view ->
-                        val affected = setOf(mutation.clipId) + view.createdId.takeIf(String::isNotBlank).orEmpty()
-                        recordSideEffects(
-                            listOf(
-                                uncertainCompoundEffect(
+                        val detachedClipId = view.createdId.takeIf(String::isNotBlank)
+                        val effects = buildList {
+                            add(
+                                compoundEffect(
                                     io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
-                                    affected,
-                                    "audio extraction completed with the detached clip identity when available; lane/name follow-up evidence is incomplete",
+                                    setOf(mutation.clipId),
+                                    "source video audio detached",
                                 ),
-                            ),
-                        )
+                            )
+                            if (detachedClipId != null) {
+                                add(
+                                    compoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                        setOf(detachedClipId),
+                                        "detached audio clip created and native lane/name follow-up completed",
+                                    ),
+                                )
+                            } else {
+                                add(
+                                    uncertainCompoundEffect(
+                                        io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                                        emptySet(),
+                                        "audio extraction completed but the detached clip identity was not returned",
+                                    ),
+                                )
+                            }
+                        }
+                        recordSideEffects(effects)
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     val partialClipIds = runCatching {
