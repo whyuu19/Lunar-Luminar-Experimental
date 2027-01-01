@@ -1000,24 +1000,32 @@ class LegacyEditorCoordinator(
         if (value == null) {
             canonicalTimelineBridge = null
             lastTimelineExecutionResult = null
-        }
-        else {
+        } else {
             val active = legacySession
             val nativeProjectJson = active?.let { session ->
                 runCatching { session.projectJson() }.getOrNull()
             }
             if (nativeProjectJson != null) {
-                if (canonicalTimelineBridge == null) {
-                    canonicalTimelineBridge = LegacyTimelineCommandBridge(value.toPresentation(), nativeProjectJson)
+                val presentation = value.toPresentation()
+                val bridge = canonicalTimelineBridge
+                if (bridge == null) {
+                    canonicalTimelineBridge = LegacyTimelineCommandBridge(presentation, nativeProjectJson)
                 } else {
-                    canonicalTimelineBridge?.synchronize(value.toPresentation(), nativeProjectJson)
+                    // Async callbacks and direct legacy-backed resource operations enter the same
+                    // canonical full-project history, not a destructive timeline-only resnapshot.
+                    bridge.recordNativeMutation(
+                        presentation = presentation,
+                        nativeProjectJson = nativeProjectJson,
+                        historyGroupId = null,
+                    )
                 }
             }
         }
+        val bridge = canonicalTimelineBridge
         mutableState.value = mutableState.value.copy(
             timeline = value?.toPresentation(),
-            canUndo = value?.canUndo ?: false,
-            canRedo = value?.canRedo ?: false,
+            canUndo = bridge?.canUndo ?: value?.canUndo ?: false,
+            canRedo = bridge?.canRedo ?: value?.canRedo ?: false,
             isOpen = value != null || legacySession != null,
         )
     }
