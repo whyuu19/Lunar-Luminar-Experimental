@@ -94,12 +94,18 @@ import org.json.JSONObject
 class LegacyEditorCoordinator(
     private val projectPath: String,
     private val applicationContext: Context,
+    /** Optional provider for the one session still opened by the legacy ViewModel during migration. */
+    private val borrowedSessionProvider: (() -> MobileSession?)? = null,
 ) : EditorCoordinator {
     private val mutableState = MutableStateFlow(EditorWorkspaceState())
     override val state: StateFlow<EditorWorkspaceState> = mutableState.asStateFlow()
 
-    var legacySession: MobileSession? = null
-        private set
+    private var ownedLegacySession: MobileSession? = null
+    private var released = false
+
+    /** The one active session: coordinator-owned normally, or borrowed during the staged UI cutover. */
+    val legacySession: MobileSession?
+        get() = if (released) null else ownedLegacySession ?: borrowedSessionProvider?.invoke()
 
     override val hasActiveSession: Boolean
         get() = legacySession != null
@@ -138,11 +144,13 @@ class LegacyEditorCoordinator(
         }
 
     override suspend fun open(request: OpenEditorWorkspace) {
-        check(legacySession == null) { "An editor session is already open." }
-        val opened = withContext(Threads.commands) {
+        check(legacyTimeline == null) { "An editor workspace is already open." }
+        released = false
+        val borrowed = borrowedSessionProvider?.invoke()
+        val opened = borrowed ?: withContext(Threads.commands) {
             MobileSession.open(request.projectLocation)
         }
-        legacySession = opened
+        if (borrowed == null) ownedLegacySession = opened
         val initialTimeline = withContext(Threads.commands) { opened.view() }
         legacyTimeline = initialTimeline
         canonicalTimelineBridge = LegacyTimelineCommandBridge(initialTimeline.toPresentation())
@@ -199,9 +207,19 @@ class LegacyEditorCoordinator(
      */
     private suspend fun applyMutation(mutation: EditorMutation) {
         val active = legacySession ?: error("No editor session is open.")
-        val before = legacyTimeline ?: withContext(Threads.commands) { active.view() }
-        val bridge = canonicalTimelineBridge
-            ?: LegacyTimelineCommandBridge(before.toPresentation()).also { canonicalTimelineBridge = it }
+        // The active UI still has a few direct legacy edit paths. Refresh from that same session
+        // before every typed coordinator mutation so receipts never reconcile against stale UI data.
+        val before = withContext(Threads.commands) { active.view() }
+        val beforePresentation = before.toPresentation()
+        val bridge = canonicalTimelineBridge?.also { it.synchronize(beforePresentation) }
+            ?: LegacyTimelineCommandBridge(beforePresentation).also { canonicalTimelineBridge = it }
+        legacyTimeline = before
+        mutableState.value = mutableState.value.copy(
+            isOpen = true,
+            timeline = beforePresentation,
+            canUndo = before.canUndo,
+            canRedo = before.canRedo,
+        )
         val gestureId = when (mutation) {
             is EditorMutation.UpdateClipProperties -> mutation.gestureId
             is EditorMutation.ApplyVideoQualitySettings -> mutation.gestureId
@@ -1642,10 +1660,15 @@ class LegacyEditorCoordinator(
             }
         }
         cancelledAsyncMutationRequests.clear()
-        runCatching { legacySession?.save() }
-        runCatching { clearPlayback() }
-        runCatching { legacySession?.destroy() }
-        legacySession = null
+        // Borrowed sessions remain owned by the active legacy ViewModel. In the normal migrated
+        // route, this coordinator owns and releases the session itself.
+        ownedLegacySession?.let { owned ->
+            runCatching { owned.save() }
+            runCatching { clearPlayback() }
+            runCatching { owned.destroy() }
+        }
+        ownedLegacySession = null
+        released = true
         legacyTimeline = null
         canonicalTimelineBridge = null
         activeAsyncMutationRequests.clear()
