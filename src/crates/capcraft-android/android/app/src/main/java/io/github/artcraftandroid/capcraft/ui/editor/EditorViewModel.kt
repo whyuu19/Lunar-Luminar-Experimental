@@ -30,11 +30,8 @@ import io.github.artcraftandroid.capcraft.application.export.ExportRunRequest
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
-import io.github.artcraftandroid.capcraft.core.still
 import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.toBitmap
 import io.github.artcraftandroid.capcraft.engine.userMessage
-import io.github.artcraftandroid.capcraft.ui.editor.panels.autoAdjustments
 import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -518,15 +515,19 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         val c = mainClipAtPlayhead() ?: return
         selected = c.id
         viewModelScope.launch {
-            val found = withContext(Threads.thumbnails) {
-                runCatching { still(c.path, c.sourceStartUs, 160u).toBitmap()?.let(::autoAdjustments) }.getOrNull()
-            }
-            if (found == null) {
+            val adjustments = runCatching {
+                (getApplication<Application>() as CapCraftApplication)
+                    .thumbnailCoordinator
+                    .autoAdjustments(c.path, c.sourceStartUs, 160)
+            }.getOrNull()
+            if (adjustments == null) {
                 message = "Could not read the photo"
                 return@launch
             }
             val light = JSONObject()
-            listOf("brightness", "contrast", "highlights", "shadows").forEach { k -> if (found.has(k)) light.put(k, found.get(k)) }
+            listOf("brightness", "contrast", "highlights", "shadows").forEach { key ->
+                adjustments[key]?.let { light.put(key, it) }
+            }
             if (light.length() == 0) {
                 message = "The photo is already well lit"
                 return@launch
