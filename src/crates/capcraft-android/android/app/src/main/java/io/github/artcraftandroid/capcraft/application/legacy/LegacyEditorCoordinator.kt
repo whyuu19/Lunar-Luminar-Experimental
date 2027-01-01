@@ -1,5 +1,13 @@
 package io.github.artcraftandroid.capcraft.application.legacy
 
+import android.content.Context
+import io.github.artcraftandroid.capcraft.application.export.ExportCoordinator
+import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
+import io.github.artcraftandroid.capcraft.core.importLook as legacyImportLook
+import io.github.artcraftandroid.capcraft.core.removeLook as legacyRemoveLook
+import io.github.artcraftandroid.capcraft.core.setLinkage as legacySetLinkage
+import io.github.artcraftandroid.capcraft.core.setMuted as legacySetMuted
+
 import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceState
@@ -16,6 +24,7 @@ import io.github.artcraftandroid.capcraft.core.positionUs
 import io.github.artcraftandroid.capcraft.core.seek
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.ui.editor.panels.layCollage
+import io.github.artcraftandroid.capcraft.ui.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineClipPresentation
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelineLaneKind
 import io.github.artcraftandroid.capcraft.ui.editor.presentation.TimelinePresentation
@@ -45,6 +54,13 @@ class LegacyEditorCoordinator(
 
     var legacyTimeline: TimelineView? = null
         private set
+
+    /** Creates legacy preview/export ports without exposing the active session to the ViewModel. */
+    fun createPreviewCoordinator(context: Context): PreviewCoordinator =
+        LegacyPreviewCoordinator(context, sessionProvider = { legacySession })
+
+    fun createExportCoordinator(context: Context): ExportCoordinator =
+        LegacyExportCoordinator(context, sessionProvider = { legacySession })
 
     override suspend fun open(request: OpenEditorWorkspace) {
         check(legacySession == null) { "An editor session is already open." }
@@ -233,7 +249,8 @@ class LegacyEditorCoordinator(
                 }
                 if (batch.length() > 0) view = active.applyBatch(batch.toString())
                 view
-            }            is EditorMutation.AddShape -> withContext(Threads.commands) {
+            }
+            is EditorMutation.AddShape -> withContext(Threads.commands) {
                 active.addShape(mutation.positionUs, mutation.styleJson, mutation.name)
             }
             is EditorMutation.AddText -> withContext(Threads.commands) {
@@ -356,6 +373,46 @@ class LegacyEditorCoordinator(
 
     fun publishSelection(value: String?) {
         mutableState.value = mutableState.value.copy(selectedClipId = value)
+    }
+
+    override suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation> {
+        val active = legacySession ?: return emptyList()
+        return withContext(Threads.commands) {
+            runCatching {
+                active.clipBoxes(playheadUs).map { box ->
+                    PreviewOverlayBoxPresentation(
+                        clipId = box.clipId,
+                        cx = box.cx,
+                        cy = box.cy,
+                        width = box.width,
+                        height = box.height,
+                        scale = box.scale,
+                        rotation = box.rotation,
+                        offsetX = box.offsetX,
+                        offsetY = box.offsetY,
+                    )
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /** Synchronous legacy metadata read retained behind the adapter for existing UI selectors. */
+    override fun readTimelineExtra(key: String): String? =
+        runCatching { legacySession?.extra(key) }.getOrNull()
+
+    override suspend fun setLinkage(enabled: Boolean) {
+        withContext(Threads.commands) { legacySetLinkage(enabled) }
+    }
+
+    override suspend fun setMuted(muted: Boolean) {
+        withContext(Threads.commands) { legacySetMuted(muted) }
+    }
+
+    override suspend fun importLook(sourcePath: String): String =
+        withContext(Threads.commands) { legacyImportLook(sourcePath) }
+
+    override suspend fun removeLook(id: String) {
+        withContext(Threads.commands) { legacyRemoveLook(id) }
     }
 
     override suspend fun addFontFromPath(sourcePath: String): String {

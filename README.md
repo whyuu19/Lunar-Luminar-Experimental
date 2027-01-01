@@ -721,3 +721,8 @@ Update this table and the relevant phase section whenever project scope, archite
 ### Phase 0 progress — typed panel mutations
 
 The editor coordinator now also owns typed operations for shape/text/layer creation, moving clips between main and overlay tracks, audio extraction, freezing a clip, and the existing main-track fill batch. The ViewModel dispatches these semantic mutations and retains selection callbacks and save scheduling; legacy session calls remain isolated in the transitional adapter. This is an incremental source migration, not a completed engine replacement.
+
+
+### Phase 0 progress — legacy helper and query isolation
+
+The editor ViewModel no longer reaches the legacy session for preview overlay hit-test boxes or timeline metadata reads. Linkage, audio mute, custom look import/removal, and preview/export adapter construction now route through `LegacyEditorCoordinator`; the ViewModel retains a private borrowed-session bridge only for the remaining generic `edit` lambda and panel commands. The preceding typed-mutation `when` branch boundary was also repaired. This is still transitional isolation, not Phase 0 closure.

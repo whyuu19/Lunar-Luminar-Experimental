@@ -21,6 +21,12 @@ interface EditorCoordinator {
 
     suspend fun open(request: OpenEditorWorkspace)
     suspend fun dispatch(intent: EditorIntent)
+    suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation>
+    fun readTimelineExtra(key: String): String?
+    suspend fun setLinkage(enabled: Boolean)
+    suspend fun setMuted(muted: Boolean)
+    suspend fun importLook(sourcePath: String): String
+    suspend fun removeLook(id: String)
     suspend fun addFontFromPath(sourcePath: String): String
     suspend fun exportCaptionsSrt(): String
     suspend fun save()
@@ -84,7 +90,6 @@ sealed interface EditorMutation {
     data class ImportCaptions(val contents: String) : EditorMutation
     /** Creates a layout-driven collage from prepared project-local media paths. */
     data class CreateCollageFromPaths(val sourcePaths: List<String>) : EditorMutation
-    /** Builds an AutoCut sequence, trims its source clips, and applies alternating transitions. */
     data class AddShape(val positionUs: Long, val styleJson: String, val name: String) : EditorMutation
     data class AddText(val positionUs: Long, val durationUs: Long, val styleJson: String) : EditorMutation
     data class AddLayer(val effectId: String, val name: String, val positionUs: Long, val durationUs: Long) : EditorMutation
@@ -93,6 +98,7 @@ sealed interface EditorMutation {
     data class ExtractAudio(val clipId: String) : EditorMutation
     data class FreezeClip(val clipId: String, val positionUs: Long) : EditorMutation
     data class SetMainClipsFill(val fill: Boolean) : EditorMutation
+    /** Builds an AutoCut sequence, trims its source clips, and applies alternating transitions. */
     data class CreateAutoCutFromPaths(val sourcePaths: List<String>) : EditorMutation
 }
 

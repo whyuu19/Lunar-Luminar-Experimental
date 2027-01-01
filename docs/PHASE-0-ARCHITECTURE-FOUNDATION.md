@@ -305,3 +305,12 @@ The corresponding ViewModel entry points now dispatch typed operations rather th
 The fill-all mutation intentionally preserves the existing payload semantics; its current scale expression is unchanged and remains a source-audit item rather than being silently reinterpreted during this boundary migration.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+
+## 19. Legacy helper and query isolation
+
+The editor application contract now exposes narrow operations for overlay-box presentation, timeline-extra reads, linkage and playback mute settings, and custom look import/removal. `LegacyEditorCoordinator` performs legacy session/global-helper access and maps clip boxes into `PreviewOverlayBoxPresentation`; the ViewModel consumes only that presentation result and the coordinator API.
+
+Preview and export adapter construction is now owned by the legacy coordinator, removing the ViewModel's need to supply its borrowed `MobileSession` directly to those adapters. The remaining `MobileSession` borrow is private and confined to the temporary generic `edit` bridge. Existing UI state, panel routes, messages, selection behavior, and media-file preparation remain unchanged.
+
+A source inspection also corrected the missing line separator between the AutoCut and AddShape branches in the legacy mutation dispatcher. No runtime/build verification has been performed; all builds, tests, device checks, and CI remain deferred to Phase 11.

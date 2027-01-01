@@ -128,16 +128,16 @@ const val PHOTO_MARK = "photo.txt"
 class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app) {
     /** Export application boundary; the implementation is replaceable independently from UI. */
     val exportCoordinator: ExportCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        LegacyExportCoordinator(getApplication(), sessionProvider = { session })
+        editorCoordinator.createExportCoordinator(getApplication())
     }
 
     /** Preview adapter; native session/frame access stays outside Compose. */
     val previewCoordinator: PreviewCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        LegacyPreviewCoordinator(getApplication(), sessionProvider = { session })
+        editorCoordinator.createPreviewCoordinator(getApplication())
     }
 
     val hasSession: Boolean
-        get() = session != null
+        get() = editorCoordinator.state.value.isOpen
 
     suspend fun saveCover() {
         val snapshot = timelinePresentation ?: return
@@ -152,8 +152,8 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Owns session lifecycle and playback; remaining edit calls borrow through this adapter. */
     private val editorCoordinator = LegacyEditorCoordinator(path)
 
-    /** Transitional access for editing operations that have not yet moved to typed commands. */
-    val session: MobileSession?
+    /** Temporary borrowed session for the remaining generic legacy edit bridge only. */
+    private val borrowedLegacySession: MobileSession?
         get() = editorCoordinator.legacySession
 
     private val timelineState = mutableStateOf<TimelineView?>(null)
@@ -195,27 +195,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * Reads overlay hit-test/transform geometry for the current playhead and maps it into
      * UI-owned immutable values. Legacy engine box types and scheduling stay inside this adapter.
      */
-    suspend fun previewOverlayBoxes(): List<PreviewOverlayBoxPresentation> {
-        val activeSession = session ?: return emptyList()
-        val requestedPlayhead = playhead
-        return withContext(Threads.commands) {
-            runCatching {
-                activeSession.clipBoxes(requestedPlayhead).map { box ->
-                    PreviewOverlayBoxPresentation(
-                        clipId = box.clipId,
-                        cx = box.cx,
-                        cy = box.cy,
-                        width = box.width,
-                        height = box.height,
-                        scale = box.scale,
-                        rotation = box.rotation,
-                        offsetX = box.offsetX,
-                        offsetY = box.offsetY,
-                    )
-                }
-            }.getOrDefault(emptyList())
-        }
-    }
+    suspend fun previewOverlayBoxes(): List<PreviewOverlayBoxPresentation> =
+        editorCoordinator.previewOverlayBoxes(playhead)
+
     /** The time under the playhead, in microseconds. */
     private val playheadState = mutableLongStateOf(0L)
     var playhead: Long
@@ -249,16 +231,26 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
      * every project and kept on the phone; the engine is told at once.
      */
     var linkageOn by mutableStateOf(
-        app.getSharedPreferences(SETTINGS, android.content.Context.MODE_PRIVATE).getBoolean(LINKAGE_KEY, true)
-            .also { runCatching { io.github.artcraftandroid.capcraft.core.setLinkage(it) } },
+        app.getSharedPreferences(SETTINGS, android.content.Context.MODE_PRIVATE).getBoolean(LINKAGE_KEY, true),
     )
         private set
+
+    init {
+        val initialLinkage = linkageOn
+        viewModelScope.launch {
+            runCatching { editorCoordinator.setLinkage(initialLinkage) }
+                .onFailure { fail(it) }
+        }
+    }
 
     fun toggleLinkage() {
         val on = !linkageOn
         linkageOn = on
         getApplication<Application>().getSharedPreferences(SETTINGS, android.content.Context.MODE_PRIVATE).edit().putBoolean(LINKAGE_KEY, on).apply()
-        runCatching { io.github.artcraftandroid.capcraft.core.setLinkage(on) }
+        viewModelScope.launch {
+            runCatching { editorCoordinator.setLinkage(on) }
+                .onFailure { fail(it) }
+        }
         message = if (on) "Elements follow the main track" else "Elements stay where they are"
     }
     var panel: Panel? by mutableStateOf(null)
@@ -286,7 +278,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     private var playbackTickJob: Job? = null
 
     fun open(incoming: List<Uri>, then: String? = null) {
-        if (session != null) return
+        if (hasSession) return
         viewModelScope.launch {
             runCatching {
                 editorCoordinator.open(OpenEditorWorkspace(projectLocation = path))
@@ -439,7 +431,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Runs an edit on the engine's thread and shows the result. */
     fun edit(select: ((TimelineView) -> String?)? = null, block: MobileSession.() -> TimelineView) {
-        val s = session ?: return
+        val s = borrowedLegacySession ?: return
         viewModelScope.launch {
             val result = withContext(Threads.commands) { runCatching { s.block() } }
             result.onSuccess { v ->
@@ -453,7 +445,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Undoes one step, or redoes one ([back] false), and says which, as the reference does ("Undo: Split"). */
     fun step(back: Boolean) {
-        if (session == null) return
+        if (!hasSession) return
         viewModelScope.launch {
             runCatching {
                 editorCoordinator.dispatch(if (back) EditorIntent.Undo else EditorIntent.Redo)
@@ -480,7 +472,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                     app.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
                         ?: throw IllegalStateException("Could not read the file.")
                     try {
-                        io.github.artcraftandroid.capcraft.core.importLook(file.absolutePath)
+                        editorCoordinator.importLook(file.absolutePath)
                     } finally {
                         file.delete()
                     }
@@ -494,7 +486,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Removes the imported look [id]; clips that use it draw without it. */
     fun removeLook(id: String, then: () -> Unit) {
         viewModelScope.launch {
-            val result = withContext(Threads.commands) { runCatching { io.github.artcraftandroid.capcraft.core.removeLook(id) } }
+            val result = runCatching { editorCoordinator.removeLook(id) }
             result.onSuccess { then() }.onFailure { fail(it) }
         }
     }
@@ -771,7 +763,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val revision = timeline?.revision
             if (beatsRead.first == revision && revision != null) return beatsRead.second
             val read = runCatching {
-                val json = session?.extra(BEATS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
+                val json = editorCoordinator.readTimelineExtra(BEATS)?.takeIf { it.isNotBlank() }?.let(::JSONObject) ?: JSONObject()
                 json.keys().asSequence().associateWith { id ->
                     json.optJSONArray(id)?.let { a -> (0 until a.length()).map { a.optDouble(it) } }.orEmpty()
                 }
@@ -788,7 +780,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             val revision = timeline?.revision
             if (captionsRead.first == revision && revision != null) return captionsRead.second
             val read = runCatching {
-                val ids = session?.extra("capcraftCaptions")?.takeIf { it.isNotBlank() }?.let { JSONArray(it) } ?: JSONArray()
+                val ids = editorCoordinator.readTimelineExtra("capcraftCaptions")?.takeIf { it.isNotBlank() }?.let { JSONArray(it) } ?: JSONArray()
                 (0 until ids.length()).map { ids.optString(it) }.toSet()
             }.getOrDefault(emptySet<String>())
             captionsRead = revision to read
@@ -868,7 +860,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** The project's linkage note: the main clips whose followers stay put. */
     private fun linkageNote(): JSONObject =
-        runCatching { session?.extra(LINKAGE_EXTRA)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
+        runCatching { editorCoordinator.readTimelineExtra(LINKAGE_EXTRA)?.takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: JSONObject()
 
     /** Whether what sits over main clip [clip] stays put when it moves. */
     fun unlinked(clip: ClipView): Boolean {
@@ -1006,7 +998,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** Silences the timeline's sound (while recording a voice-over). */
     fun setMuted(muted: Boolean) {
-        viewModelScope.launch(Threads.commands) { runCatching { io.github.artcraftandroid.capcraft.core.setMuted(muted) } }
+        viewModelScope.launch {
+            runCatching { editorCoordinator.setMuted(muted) }
+                .onFailure { fail(it) }
+        }
     }
 
     /** The first main-track picture's frame, 1080 on its short side: the "original" ratio. */
