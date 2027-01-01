@@ -1083,10 +1083,13 @@ impl MobileSession {
                 }],
                 Some(&gesture),
             )?;
-            if let Some(id) = &created {
-                let _ = copy_look(&mut state, &clip, id, &gesture);
-            }
+            let copied = if let Some(id) = &created {
+                copy_look(&mut state, &clip, id, &gesture)
+            } else {
+                Ok(())
+            };
             state.session.end_gesture();
+            copied?;
             return Ok(Self::changed(&mut state, created));
         }
         let kind = lanes::kind_of(&clip);
@@ -1142,10 +1145,13 @@ impl MobileSession {
             },
         };
         let created = Self::apply_all(&mut state, vec![add], Some(&gesture))?;
-        if let Some(id) = &created {
-            let _ = copy_look(&mut state, &clip, id, &gesture);
-        }
+        let copied = if let Some(id) = &created {
+            copy_look(&mut state, &clip, id, &gesture)
+        } else {
+            Ok(())
+        };
         state.session.end_gesture();
+        copied?;
         Ok(Self::changed(&mut state, created))
     }
 
@@ -2045,7 +2051,8 @@ pub(crate) fn copy_look(
             ripple: false,
         });
     }
-    let mut value = serde_json::to_value(from).unwrap_or(Value::Null);
+    let mut value = serde_json::to_value(from)
+        .map_err(|error| MobileError::Failed(format!("could not serialize copied clip properties: {error}")))?;
     let mut patch = serde_json::Map::new();
     if let Some(object) = value.as_object_mut() {
         for key in [
@@ -2068,13 +2075,13 @@ pub(crate) fn copy_look(
             }
         }
     }
-    if let Ok(command) = serde_json::from_value::<Command>(json!({
+    let update_command = serde_json::from_value::<Command>(json!({
         "op": "updateClip",
         "clipId": to,
         "patch": Value::Object(patch),
-    })) {
-        commands.push(command);
-    }
+    }))
+    .map_err(|error| MobileError::Failed(format!("could not prepare copied clip properties: {error}")))?;
+    commands.push(update_command);
     commands.push(Command::SetClipTransform {
         clip_id: to.to_owned(),
         scale: Some(from.scale),
@@ -2085,16 +2092,17 @@ pub(crate) fn copy_look(
         stretch_y: Some(from.stretch_y),
     });
     // the in-point: the same file again, from where the original starts
-    if from.source_start > 1e-9
-        && let Some(path) = state
+    if from.source_start > 1e-9 {
+        let path = state
             .session
             .project()
             .media
             .iter()
             .find(|item| item.id == from.media_id)
             .map(|item| item.path.clone())
-        && let Ok(info) = concat_host::media::probe(&path)
-    {
+            .ok_or_else(|| MobileError::Failed("the source media for the copied in-point is unavailable".into()))?;
+        let info = concat_host::media::probe(&path)
+            .map_err(|error| MobileError::Failed(format!("could not probe source media for duplicate: {error}")))?;
         commands.push(Command::ReplaceClipMedia {
             clip_id: to.to_owned(),
             item: info.to_new_media(),
@@ -2120,10 +2128,9 @@ pub(crate) fn copy_look(
         .clips
         .iter()
         .find(|clip| clip.id == to)
-        .map(|clip| clip.duration);
-    if let Some(now) = now
-        && (now - from.duration).abs() > 1e-6
-    {
+        .map(|clip| clip.duration)
+        .ok_or_else(|| MobileError::Failed("the duplicated clip disappeared while copying its properties".into()))?;
+    if (now - from.duration).abs() > 1e-6 {
         MobileSession::apply_all(
             state,
             vec![Command::TrimClip {
