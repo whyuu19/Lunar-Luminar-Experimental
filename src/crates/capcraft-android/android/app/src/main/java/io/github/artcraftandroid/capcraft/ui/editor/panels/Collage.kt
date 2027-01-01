@@ -15,15 +15,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.MobileSession
-import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
-import org.json.JSONArray
-import org.json.JSONObject
-
-/** Where the timeline keeps a collage: its pictures' clip ids in cell order, and the layout chosen. */
-private const val COLLAGE_KEY = "capcraftCollage"
 
 /** One cell of a collage: where it sits on the frame, in fractions of the frame's width and height. */
 internal class Cell(val x: Float, val y: Float, val w: Float, val h: Float)
@@ -76,63 +69,12 @@ internal fun collageLayouts(n: Int): List<List<Cell>> = when (n) {
     else -> listOf(rows(3, 3, 3), rows(4, 1, 4), columns(4, 1, 4))
 }
 
-/** The collage kept on this session's timeline, if it is one. */
-internal fun MobileSession.collage(): Collage? {
-    val kept = runCatching { extra(COLLAGE_KEY).takeIf { it.isNotBlank() }?.let(::JSONObject) }.getOrNull() ?: return null
-    val ids = kept.optJSONArray("ids") ?: return null
-    return Collage((0 until ids.length()).map { ids.optString(it) }, kept.optInt("layout", 0))
-}
-
-/**
- * Lays [ids]'s pictures into the cells of layout [layout] on [view]'s frame, as one step: each
- * cropped to its cell's shape about its middle and scaled to fill it, with the collage kept on the
- * timeline. A picture no longer there leaves its cell empty. The view after.
- */
-internal fun MobileSession.layCollage(view: TimelineView, ids: List<String>, layout: Int): TimelineView {
-    val cells = collageLayouts(ids.size).getOrNull(layout) ?: return view
-    val frameW = view.width.toDouble()
-    val frameH = view.height.toDouble()
-    val clips = view.rows.flatMap { it.clips }
-    val batch = JSONArray()
-    ids.zip(cells).forEach { (id, cell) ->
-        val clip = clips.firstOrNull { it.id == id } ?: return@forEach
-        val mw = clip.mediaWidth.toDouble().takeIf { it > 0 } ?: frameW
-        val mh = clip.mediaHeight.toDouble().takeIf { it > 0 } ?: frameH
-        val cellW = cell.w * frameW
-        val cellH = cell.h * frameH
-        // cut to the cell's shape, evenly off both sides that are too long
-        var left = 0.0
-        var top = 0.0
-        if (mw / mh > cellW / cellH) left = (1 - (cellW / cellH) / (mw / mh)) / 2 else top = (1 - (mw / mh) / (cellW / cellH)) / 2
-        val cutW = mw * (1 - 2 * left)
-        val cutH = mh * (1 - 2 * top)
-        // the engine fits the cut picture to the frame; the scale takes it from there to the cell
-        val fit = minOf(frameW / cutW, frameH / cutH)
-        batch.put(
-            JSONObject().put("op", "updateClip").put("clipId", id).put(
-                "patch",
-                JSONObject().put("crop", JSONObject().put("left", left).put("right", left).put("top", top).put("bottom", top)),
-            ),
-        )
-        batch.put(
-            JSONObject().put("op", "setClipTransform").put("clipId", id)
-                .put("scale", cellW / (cutW * fit))
-                .put("offsetX", cell.x + cell.w / 2 - 0.5)
-                .put("offsetY", cell.y + cell.h / 2 - 0.5)
-                .put("rotation", 0.0),
-        )
-    }
-    batch.put(
-        JSONObject().put("op", "setTimelineExtra").put("key", COLLAGE_KEY)
-            .put("value", JSONObject().put("ids", JSONArray(ids)).put("layout", layout)),
-    )
-    return apply(JSONObject().put("op", "batch").put("commands", batch).toString(), null)
-}
-
 /** Layout: the collage's layouts for as many pictures as it has, the chosen one lit; a tap lays them out so. */
 @Composable
 fun CollagePanel(vm: EditorViewModel) {
-    val kept = remember(vm.timeline?.revision) { vm.session?.collage() }
+    val kept = remember(vm.timeline?.revision) {
+        vm.currentCollage()?.let { Collage(it.ids, it.layout) }
+    }
     if (kept == null) {
         vm.panel = null
         return
@@ -142,7 +84,7 @@ fun CollagePanel(vm: EditorViewModel) {
         LazyRow(Modifier.fillMaxWidth().padding(top = 22.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
             items(layouts.size) { i ->
                 LayoutTile(layouts[i], i == kept.layout) {
-                    vm.edit { layCollage(view(), kept.ids, i) }
+                    vm.setCollageLayout(i)
                 }
             }
         }
