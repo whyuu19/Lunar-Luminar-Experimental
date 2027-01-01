@@ -7,7 +7,7 @@ import io.github.artcraftandroid.capcraft.application.editor.presentation.Timeli
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
 
-private fun TimelineView.toPresentation(): TimelinePresentation =
+internal fun TimelineView.toPresentation(): TimelinePresentation =
     TimelinePresentation(
         name = name,
         width = width.toInt(),
@@ -59,7 +59,7 @@ private fun TimelineView.toPresentation(): TimelinePresentation =
         },
     )
 
-private fun RowKind.toPresentationKind(): TimelineLaneKind = when (this) {
+internal fun RowKind.toPresentationKind(): TimelineLaneKind = when (this) {
     RowKind.MAIN -> TimelineLaneKind.MAIN
     RowKind.OVERLAY -> TimelineLaneKind.OVERLAY
     RowKind.AUDIO -> TimelineLaneKind.AUDIO
