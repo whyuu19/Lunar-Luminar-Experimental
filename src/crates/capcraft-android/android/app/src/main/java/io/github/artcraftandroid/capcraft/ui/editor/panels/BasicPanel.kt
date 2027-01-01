@@ -20,14 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.core.ClipBox
-import io.github.artcraftandroid.capcraft.engine.Threads
+import io.github.artcraftandroid.capcraft.application.editor.ClipTransformPresentation
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -40,12 +38,12 @@ import org.json.JSONObject
 fun BasicPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     var tab by remember { mutableIntStateOf(0) }
-    val session = vm.session
+    val hasOpenSession = vm.hasOpenSession
     val playhead = vm.playhead
-    // where the clip is at the playhead, keys and all
-    val box by produceState<ClipBox?>(null, session, vm.timeline?.revision, playhead, clip.id) {
-        val s = session ?: return@produceState
-        value = withContext(Threads.commands) { runCatching { s.clipBoxes(playhead) }.getOrDefault(emptyList()) }.firstOrNull { it.clipId == clip.id }
+    // Evaluated transform values arrive through an immutable application query port.
+    val box by produceState<ClipTransformPresentation?>(null, hasOpenSession, vm.timeline?.revision, playhead, clip.id) {
+        if (!hasOpenSession) return@produceState
+        value = vm.readClipTransform(clip.id, playhead)
     }
     val json = remember(clip.json) { vm.clipJson(clip.id) ?: JSONObject() }
     val x = box?.offsetX ?: json.optDouble("offsetX", 0.0)
