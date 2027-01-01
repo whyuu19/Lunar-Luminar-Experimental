@@ -907,6 +907,19 @@ class LegacyEditorCoordinator(
                     canUndo = bridge.canUndo,
                     canRedo = bridge.canRedo,
                 )
+                val identityDelta = beforeSnapshot.toMutationIdentityDelta(afterSnapshot)
+                val affectedIds = (
+                    targetIds +
+                        identityDelta.createdClips.map { it.value } +
+                        identityDelta.removedClips.map { it.value } +
+                        identityDelta.modifiedClips.map { it.value } +
+                        identityDelta.createdTracks.map { it.value } +
+                        identityDelta.removedTracks.map { it.value } +
+                        identityDelta.modifiedTracks.map { it.value } +
+                        identityDelta.createdAssets.map { it.value } +
+                        identityDelta.removedAssets.map { it.value } +
+                        identityDelta.modifiedAssets.map { it.value }
+                    ).toSet()
                 EditorMutationExecutionCompletion(
                     value = value,
                     nativeRevisionAfter = presentation.revision,
@@ -915,18 +928,12 @@ class LegacyEditorCoordinator(
                         before = beforeSnapshot,
                         after = afterSnapshot,
                     ),
-                    identities = beforeSnapshot.toMutationIdentityDelta(afterSnapshot),
+                    identities = identityDelta,
                     sideEffects = listOf(
                         io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
                             kind = sideEffectKind,
                             status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
-                            affectedIds = (
-                                targetIds +
-                                    (afterSnapshot.toMutationIdentityDelta(beforeSnapshot).createdAssets.map { it.value }) +
-                                    beforeSnapshot.toMutationIdentityDelta(afterSnapshot).createdClips.map { it.value } +
-                                    beforeSnapshot.toMutationIdentityDelta(afterSnapshot).removedClips.map { it.value } +
-                                    beforeSnapshot.toMutationIdentityDelta(afterSnapshot).modifiedClips.map { it.value }
-                                ).toSet(),
+                            affectedIds = affectedIds,
                             details = mapOf(
                                 "operation" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(operationId),
                                 "snapshot" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(
