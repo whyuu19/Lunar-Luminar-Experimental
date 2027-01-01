@@ -64,18 +64,54 @@ internal class LegacyCompositionMutationExecutor {
             }
             is EditorMutation.CreateCollageFromPaths -> withContext(Threads.commands) {
                 require(mutation.sourcePaths.isNotEmpty()) { "Choose at least one photo for the collage." }
-                val media = mutation.sourcePaths.take(9).map { active.import(it) }
-                var view = active.addToMain(listOf(media.first().id), 0L)
-                val clipIds = mutableListOf(
-                    view.rows.first { it.kind == RowKind.MAIN }.clips.first().id,
-                )
-                // Match the existing collage workflow: make the canvas square before placing overlays.
-                view = active.setCanvas(1080u, 1080u)
-                media.drop(1).forEach { item ->
-                    view = active.addOverlay(item.id, 0L)
-                    clipIds += view.createdId
+                val knownEffects = mutableListOf<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>()
+                try {
+                    val media = mutation.sourcePaths.take(9).map { path ->
+                        active.import(path).also { item ->
+                            knownEffects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                                kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.ASSET_IMPORTED,
+                                status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                                affectedIds = setOf(item.id),
+                            )
+                        }
+                    }
+                    var view = active.addToMain(listOf(media.first().id), 0L)
+                    val mainClipId = view.rows.first { it.kind == RowKind.MAIN }.clips.first().id
+                    val clipIds = mutableListOf(mainClipId)
+                    knownEffects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        affectedIds = setOf(mainClipId),
+                        details = mapOf("step" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("main collage clip created")),
+                    )
+                    // Match the existing collage workflow: make the canvas square before placing overlays.
+                    view = active.setCanvas(1080u, 1080u)
+                    knownEffects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                        kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                        details = mapOf("canvas" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("1080x1080")),
+                    )
+                    media.drop(1).forEach { item ->
+                        view = active.addOverlay(item.id, 0L)
+                        clipIds += view.createdId
+                        knownEffects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                            kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                            status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                            affectedIds = setOf(view.createdId),
+                            details = mapOf("step" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("collage overlay clip created")),
+                        )
+                    }
+                    active.layCollage(view, clipIds, 0).also {
+                        knownEffects += io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+                            kind = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.PROJECT_RESOURCE_CHANGED,
+                            status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+                            affectedIds = clipIds.toSet(),
+                            details = mapOf("step" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue("collage layout applied")),
+                        )
+                    }
+                } catch (failure: Exception) {
+                    throw LegacyCompoundMutationFailure("CreateCollageFromPaths", knownEffects, failure)
                 }
-                active.layCollage(view, clipIds, 0)
             }
             is EditorMutation.CreateAutoCutFromPaths -> withContext(Threads.commands) {
                 require(mutation.sourcePaths.isNotEmpty()) { "Choose media to make an AutoCut video." }
@@ -159,3 +195,15 @@ internal class LegacyCompositionMutationExecutor {
             else -> null
         }
 }
+
+
+/**
+ * Preserves completed sub-step evidence when a compound import/layout operation fails.
+ * This is not a rollback receipt: callers must retain PARTIALLY_APPLIED semantics.
+ */
+private class LegacyCompoundMutationFailure(
+    operation: String,
+    override val knownSideEffects: List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect>,
+    cause: Exception,
+) : Exception("$operation failed after ${knownSideEffects.size} evidenced sub-step(s): ${cause.message ?: cause::class.simpleName}", cause),
+    io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence
