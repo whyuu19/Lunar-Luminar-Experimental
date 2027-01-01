@@ -514,6 +514,14 @@ impl MobileSession {
         Self::view_of(&self.lock())
     }
 
+    /// Clears the duplicate native undo/redo stack after canonical history has captured
+    /// the complete project state.
+    pub fn clear_native_history(&self) {
+        let mut state = self.lock();
+        state.session.clear_history();
+        state.names = crate::history::Names::new(&state.session);
+    }
+
     /// The complete native project model, including unplaced assets and empty tracks.
     ///
     /// The app keeps this opaque document alongside its typed ProjectSnapshot so a canonical
