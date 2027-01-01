@@ -89,11 +89,11 @@ fun ShapeStylePanel(vm: EditorViewModel) {
                     onStart = { vm.beginGesture("shape-outline") },
                     onDone = {
                         thickness = null
-                        vm.endGesture()
+                        vm.endGesture("shape-outline")
                     },
                     onCancel = {
                         thickness = null
-                        vm.endGesture(cancelled = true)
+                        vm.endGesture("shape-outline", cancelled = true)
                     },
                     title = "Thickness",
                 )
