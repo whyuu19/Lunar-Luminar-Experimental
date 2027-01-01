@@ -455,7 +455,7 @@ The source-level Timeline Engine core is implemented:
 - ALLOW, REJECT, and RIPPLE_FORWARD overlap policies are available.
 - Each successful edit dispatches one atomic `ReplaceTrackClips` command through `ProjectWorkspace`, preserving canonical state and the existing undo/redo history.
 
-The UI layout was not changed. Move, Trim, Split, Duplicate, and Delete intents now pass through a frame-based compatibility bridge before the existing session adapter executes them; the refreshed legacy presentation is then published to the UI. Cross-track moves now use an atomic `TransferClip` project command: source removal and destination insertion share one revision and history entry, and the compatibility bridge routes cross-track move intents through `TimelineEditor`. The coordinator now retains one canonical timeline workspace for the active editor session and reconciles it after legacy mutations and undo/redo while preserving project identity and monotonic revisions. Reconciliation currently uses `ProjectWorkspace.replaceSnapshot`, so canonical history is reset and the legacy session remains the physical mutation and UI-facing undo/redo owner. This is a persistent session mirror, not yet a full backend migration. Phase 2 remains open until canonical backend/history ownership is completed. See `docs/PHASE-2-TIMELINE-ENGINE.md`.
+The UI layout was not changed. Move, Trim, Split, Duplicate, and Delete intents pass through a persistent frame-based session bridge before the existing legacy session adapter executes them; refreshed legacy presentations reconcile the retained workspace and are then published to the UI. Cross-track moves now use an atomic `TransferClip` project command: source removal and destination insertion share one revision and history entry, and the compatibility bridge routes cross-track move intents through `TimelineEditor`. The coordinator now retains one canonical timeline workspace for the active editor session and reconciles it after legacy mutations and undo/redo while preserving project identity and monotonic revisions. Reconciliation currently uses `ProjectWorkspace.replaceSnapshot`, so canonical history is reset and the legacy session remains the physical mutation and UI-facing undo/redo owner. This is a persistent session mirror, not yet a full backend migration. Phase 2 remains open until canonical backend/history ownership is completed. See `docs/PHASE-2-TIMELINE-ENGINE.md`.
 
 ### Phase 3 — Media Engine
 
@@ -720,7 +720,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 |---|---|---|
 | 0 | Architecture foundation and legacy decoupling | **Complete** — app-owned presentation/ports, UI legacy dependency scan clean (57 Kotlin files), session/catalog/media/preview/export adapters isolated, and close/release/cancellation ownership documented |
 | 1 | Project Core | **Complete** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, workspace aggregate, engine command adapter, project factory, and atomic document-store repository contract; durable platform storage remains Phase 9 |
-| 2 | Timeline Engine | Core + UI compatibility bridge; canonical backend/history open |
+| 2 | Timeline Engine | Core + persistent session workspace bridge; canonical backend/history open |
 | 3 | Media Engine | Planned |
 | 4 | Animation Engine | Planned |
 | 5 | 2D Compositing Engine | Planned |
