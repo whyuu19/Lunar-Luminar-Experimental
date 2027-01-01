@@ -219,7 +219,7 @@ fun CutoutSurface(vm: EditorViewModel, modifier: Modifier) {
                     .put("size", (CutoutBrush.size * spanU).toDouble().coerceIn(0.005, 0.5))
                     .put("points", JSONArray(mapped.map { JSONArray(listOf(it.x.toDouble(), it.y.toDouble())) }))
                     .put("at", at)
-                vm.command(JSONObject().put("op", "addCutoutStroke").put("clipId", clip.id).put("stroke", stroke), null)
+                vm.addCutoutStroke(clip.id, stroke.toString())
                 // a smart stroke is read by the brush model once the engine has it
                 if (tool.startsWith("smart")) {
                     vm.viewModelScope.launch {
