@@ -73,6 +73,17 @@ internal class LegacyAsyncMutationLifecycle(
         val beforeProject = request.beforeProjectSnapshot?.takeIf { requested ->
             canonicalBeforePublish?.revision == requested.revision
         } ?: canonicalBeforePublish
+        val reconciledRevisionsBefore = if (
+            beforeProject != null &&
+            request.beforeProjectSnapshot?.revision != beforeProject.revision
+        ) {
+            request.revisionsBefore.copy(
+                nativeBefore = null,
+                canonicalBefore = beforeProject.revision,
+            )
+        } else {
+            request.revisionsBefore
+        }
         val finalTimeline = currentTimeline() ?: result
         finalTimeline?.let(publishResult)
         val after = currentTimeline()?.toPresentation()
@@ -130,6 +141,7 @@ internal class LegacyAsyncMutationLifecycle(
             nativeRevisionAfter = after?.revision?.coerceAtLeast(0L),
             canonicalRevisionAfter = currentCanonicalRevision(),
             evidence = fullProjectEvidence,
+            revisionsBefore = reconciledRevisionsBefore,
             identities = identities,
             sideEffects = sideEffects,
         )
