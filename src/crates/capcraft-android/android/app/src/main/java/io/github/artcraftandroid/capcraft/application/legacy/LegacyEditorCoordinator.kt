@@ -329,7 +329,8 @@ class LegacyEditorCoordinator(
                 identities = acceptedReceipt?.toMutationIdentityDelta()
                     ?: after.toObservedMutationIdentityDelta(before),
                 sideEffects = lastCompositionMutationSideEffects.ifEmpty {
-                    mutation.legacyUnverifiedSideEffects()
+                    acceptedReceipt?.toAppliedSideEffects()
+                        ?: mutation.legacyUnverifiedSideEffects()
                 },
             )
         }
@@ -1678,5 +1679,97 @@ private class LegacyMutationDispatchCancellation(
 ), io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence {
     init {
         initCause(cause)
+    }
+}
+
+
+private fun LegacyTimelineExecutionAdapter.Result.toAppliedSideEffects(): List<io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect> {
+    fun applied(
+        kind: io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind,
+        ids: Set<String>,
+        description: String,
+    ) = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffect(
+        kind = kind,
+        status = io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectStatus.APPLIED,
+        affectedIds = ids,
+        details = mapOf(
+            "nativeReceipt" to io.github.artcraftandroid.capcraft.domain.model.ProjectValue.StringValue(description),
+        ),
+    )
+
+    val beforeClipIds = beforeTimeline.rows.flatMap { it.clips }.map { it.id }.toSet()
+    val afterClipIds = timeline.rows.flatMap { it.clips }.map { it.id }.toSet()
+    val beforeTrackIds = beforeTimeline.rows.map { it.id }.toSet()
+    val afterTrackIds = timeline.rows.map { it.id }.toSet()
+    val createdTracks = afterTrackIds - beforeTrackIds
+    val removedTracks = beforeTrackIds - afterTrackIds
+
+    val targetIds = when (val intent = mutation) {
+        is EditorMutation.SplitClips -> intent.clipIds.toSet()
+        is EditorMutation.DuplicateClip -> setOf(intent.clipId)
+        is EditorMutation.TrimClip -> setOf(intent.clipId)
+        is EditorMutation.MoveClip -> setOf(intent.clipId)
+        is EditorMutation.DeleteClips -> intent.clipIds.toSet()
+        is EditorMutation.ReorderMainClip -> setOf(intent.clipId)
+        is EditorMutation.MoveClipToMain -> setOf(intent.clipId)
+        is EditorMutation.MoveClipToOverlay -> setOf(intent.clipId)
+        else -> emptySet()
+    }
+
+    return buildList {
+        if (targetIds.isNotEmpty() && operation != LegacyTimelineExecutionAdapter.Operation.DELETE) {
+            add(
+                applied(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                    targetIds,
+                    "native timeline mutation applied: $operation",
+                ),
+            )
+        }
+        if (createdClipIds.isNotEmpty()) {
+            add(
+                applied(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                    createdClipIds,
+                    "native timeline receipt confirms created clip identities",
+                ),
+            )
+        }
+        if (removedClipIds.isNotEmpty()) {
+            add(
+                applied(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                    removedClipIds,
+                    "native timeline receipt confirms removed clip identities",
+                ),
+            )
+        }
+        if (createdTracks.isNotEmpty()) {
+            add(
+                applied(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
+                    createdTracks,
+                    "native timeline receipt confirms created track identities",
+                ),
+            )
+        }
+        if (removedTracks.isNotEmpty()) {
+            add(
+                applied(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_REMOVED,
+                    removedTracks,
+                    "native timeline receipt confirms removed track identities",
+                ),
+            )
+        }
+        if (isEmpty()) {
+            add(
+                applied(
+                    io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.OTHER,
+                    emptySet(),
+                    "native timeline receipt confirms the operation returned successfully",
+                ),
+            )
+        }
     }
 }
