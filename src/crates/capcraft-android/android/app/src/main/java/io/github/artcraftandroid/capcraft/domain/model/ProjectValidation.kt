@@ -65,6 +65,12 @@ object ProjectValidator {
             val trackPath = "$.tracks[$trackIndex]"
             for ((clipIndex, clip) in track.clips.withIndex()) {
                 val clipPath = "$trackPath.clips[$clipIndex]"
+                val timelineEnd = runCatching {
+                    Math.addExact(clip.timelineStart.value, clip.duration.value)
+                }.getOrNull()
+                if (timelineEnd == null) {
+                    error("clip.timeline.range.overflow", clipPath, "Clip timeline frame range overflows.")
+                }
                 val assetId = clip.assetId
                 if (assetId == null) {
                     if (track.kind == TrackKind.AUDIO || track.kind == TrackKind.MAIN_VIDEO ||

@@ -24,7 +24,9 @@ data class StoredProjectDocument(
 }
 
 sealed interface ProjectDocumentWriteOutcome {
-    data class Written(val versionToken: String) : ProjectDocumentWriteOutcome
+    data class Written(val versionToken: String) : ProjectDocumentWriteOutcome {
+        init { require(versionToken.isNotBlank()) }
+    }
     data object Conflict : ProjectDocumentWriteOutcome
 }
 
