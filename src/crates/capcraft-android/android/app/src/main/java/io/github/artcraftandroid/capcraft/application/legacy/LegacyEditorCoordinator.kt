@@ -141,6 +141,7 @@ class LegacyEditorCoordinator(
     override suspend fun open(request: OpenEditorWorkspace) {
         check(legacyTimeline == null) { "An editor workspace is already open." }
         released = false
+        asyncMutationRegistry.reopen()
         val opened = withContext(Threads.commands) {
             MobileSession.open(request.projectLocation)
         }
@@ -566,7 +567,9 @@ class LegacyEditorCoordinator(
             origin = MutationOrigin.ASYNC_PROCESSING,
             targetIds = targetIds,
         ) ?: error("No editor session is open.")
-        asyncMutationRegistry.register(request)
+        check(asyncMutationRegistry.register(request)) {
+            "The editor coordinator is being released and cannot start asynchronous work."
+        }
         mutationExecutionBoundary.begin(request) { lastMutationTransaction = it }
         return request
     }
@@ -1168,8 +1171,7 @@ class LegacyEditorCoordinator(
             operationId = "editor.system.downloadSpeechModel",
             origin = MutationOrigin.SYSTEM,
         )
-        if (request != null) {
-            asyncMutationRegistry.register(request)
+        if (request != null && asyncMutationRegistry.register(request)) {
             mutationExecutionBoundary.begin(request) { lastMutationTransaction = it }
         }
         try {
@@ -1453,17 +1455,15 @@ class LegacyEditorCoordinator(
     override fun release() {
         runCatching { ownedExportCoordinator?.cancel() }
         ownedExportCoordinator = null
-        // Releasing the coordinator is not proof that native work was cancelled or rolled back.
-        asyncMutationRegistry.activeRequests().forEach { request ->
-            if (asyncMutationRegistry.removeActive(request.transactionId)) {
-                mutationExecutionBoundary.fail(
-                    request = request,
-                    reason = "The editor coordinator was released before a terminal native callback; final side effects are unknown.",
-                    onTransaction = { lastMutationTransaction = it },
-                )
-            }
+        // Atomically stop new registrations and drain pending requests. Releasing the coordinator
+        // is not proof that native work was cancelled or rolled back.
+        asyncMutationRegistry.closeAndDrain().forEach { request ->
+            mutationExecutionBoundary.fail(
+                request = request,
+                reason = "The editor coordinator was released before a terminal native callback; final side effects are unknown.",
+                onTransaction = { lastMutationTransaction = it },
+            )
         }
-        asyncMutationRegistry.clearCancelled()
         // Saving after close could recreate a project that close intentionally deleted.
         // Save only while the workspace is still open, but always release native playback/session resources.
         val shouldSave = mutableState.value.isOpen
@@ -1476,7 +1476,6 @@ class LegacyEditorCoordinator(
         released = true
         legacyTimeline = null
         canonicalTimelineBridge = null
-        asyncMutationRegistry.clear()
         mutableState.value = EditorWorkspaceState()
     }
 
