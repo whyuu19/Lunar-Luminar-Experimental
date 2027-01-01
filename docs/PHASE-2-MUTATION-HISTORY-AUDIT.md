@@ -145,3 +145,18 @@ The full typed mutation and out-of-dispatch project mutation inventory is now re
 Added the application-owned `EditorMutationTransaction` contract. It distinguishes full-project snapshots from timeline-only and unavailable evidence; tracks clip/track/asset identity deltas separately from explicit lineage; carries native/canonical revision ranges; models gesture grouping; records side-effect outcomes; and distinguishes applied, rejected, partial, cancelled, and rolled-back outcomes. The contract is independent of MobileSession and TimelineView.
 
 This is intentionally definition-only: no mutation path emits or consumes it yet. The current five-operation receipt remains a narrower transitional type. Do not migrate Undo/Redo or claim full project transaction coverage until producers can populate the complete envelope and all mutation routes use one boundary. Source-marker audit: 8/8 targeted checks passed; no compilation or runtime verification was performed.
+
+
+## Application mutation execution boundary — first vertical slice
+
+**Implemented:** `EditorMutationExecutionBoundary` now wraps all requests entering `EditorIntent.ApplyMutation` in `LegacyEditorCoordinator`. The existing `when (EditorMutation)` remains in the legacy adapter and is not yet replaced with a canonical executor.
+
+Each successful dispatch records transaction ID, typed intent, USER origin, before/after native and canonical revisions, and a timeline-projection evidence description. It does not create a synthetic `ProjectSnapshot`. The five timeline receipt-backed operations contribute partial created/removed clip identity deltas and explicit split/duplicate lineage. All other typed mutations explicitly report identity evidence as unavailable.
+
+The available gesture token is retained when present, but every transaction's group boundary is `UNMAPPED` until the UI gesture lifecycle, repeated mutation calls, and `EndGesture` are correlated. This avoids converting an arbitrary call boundary into an Undo entry.
+
+Failures and cancellation are recorded with unavailable post-state evidence and an unknown possible-side-effect marker. The original exception/cancellation is rethrown. No rollback is claimed.
+
+**Not covered yet:** direct project-affecting `EditorCoordinator` methods outside `EditorMutation` (mute/linkage, resource import/removal, font/look operations) and asynchronous processing callbacks that publish replacement timelines. Those routes still need to join this boundary with origin, cancellation, partial-completion, and callback-correlation semantics.
+
+This is source-level integration only. Native `MobileSession` continues to own undo/redo. No UI, build, test, CI, APK, or device behavior was changed or verified; Phase 11 remains the sole verification phase.
