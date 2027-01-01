@@ -450,3 +450,9 @@ Added typed batch contracts for multi-clip property patches and grouped keyframe
 The UI call sites no longer construct raw legacy operation arrays for these migrated tasks. Existing panel controls, animation calculations, selection behavior, transition behavior, and save scheduling remain on the same UI pathways. This is still a legacy-backed adapter, not the replacement engine.
 
 Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.
+
+## 33. Speed and caption bulk mutations
+
+Added typed SetClipSpeed and SetClipSpeedCurve mutations. Their legacy adapter translation retains the existing operation names and the speed gesture ID. Caption style propagation now builds immutable per-clip property updates and dispatches them through UpdateClipPropertiesBatch, preserving each caption's own content while applying the shared style in one batch. Panel layouts and control behavior are unchanged.
+
+Source-level review only; no build, tests, APK execution, device validation, benchmark, or CI was run.

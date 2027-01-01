@@ -793,3 +793,7 @@ Delete clips, restack layers, set clip/project backgrounds, and toggle loudness 
 ### Phase 0 progress — typed transform, graph, transition and animation operations
 
 Basic Transform now dispatches typed clip-property and keyframe updates. Graph easing uses typed keyframe updates, and transition application uses one typed multi-clip property mutation. Animation preset selection is now one composite application mutation covering key cleanup, generated keyframes, optional word-effect state, and animation metadata in a single serialized legacy-adapter batch. These paths no longer depend on the generic panel edit lambda or raw JSON command bridge; the existing controls and panel layout remain unchanged.
+
+### Phase 0 progress — speed and caption bulk mutations
+
+Clip speed and speed-curve presets now use typed EditorMutation variants, preserving the original legacy operation semantics and gesture grouping. Applying a caption style across multiple captions now uses the existing typed multi-clip property batch contract, with each caption's own text content retained. These editor-panel paths no longer construct raw command envelopes in Compose.
