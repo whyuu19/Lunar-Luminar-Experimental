@@ -151,6 +151,10 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         atMicroseconds: Long,
     ): PreviewOverlayBoxPresentation? = timelineReadCoordinator.clipTransformAt(clipId, atMicroseconds)
 
+    suspend fun readBackgroundJson(clipId: String?): String? =
+        timelineReadCoordinator.readBackgroundJson(clipId)
+
+
     suspend fun renderPreviewFrame(
         atMicroseconds: Long,
         width: Int,
@@ -1002,6 +1006,22 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Adds a filter or effect layer at the playhead and selects it. */
     fun addLayer(effectId: String, name: String, durationUs: Long = 3_000_000) {
         edit(select = { it.createdId.ifEmpty { null } }) { addLayer(effectId, name, playhead, durationUs) }
+    }
+
+    /** Applies a serialized background to the selected clip or to the project canvas. */
+    fun setBackgroundJson(clipId: String?, json: String?) {
+        edit {
+            if (!clipId.isNullOrBlank()) {
+                setClipBackground(clipId, json ?: JSONObject().put("kind", "none").toString())
+            } else {
+                setBackground(json ?: "")
+            }
+        }
+    }
+
+    /** Applies the selected background to the project canvas for all clips. */
+    fun setProjectBackgroundJson(json: String?) {
+        edit { setBackground(json ?: "") }
     }
 
     /** A picked picture copied into the project and used as [clipId]'s background (the whole project's when null). */
