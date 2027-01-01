@@ -798,7 +798,7 @@ private fun WordArtTab(vm: EditorViewModel, clipId: String?, style: JSONObject, 
             ),
             "word-art",
         )
-        vm.endGesture()
+        vm.endGesture("word-art")
     }
 
     KindsRow(WORD_ART_KINDS, kind, query, { kind = it; keptTab = false }, { query = it }, "Search effects", keptTab) { keptTab = true }
@@ -1491,14 +1491,14 @@ private fun ShadowPart(vm: EditorViewModel, clipId: String, style: JSONObject, c
         val fold = gesture ?: "text-shadow"
         if (plain) change(fold) { put("shadow", false) }
         setStyle(vm, clipId, SHADOW, next, fold)
-        if (gesture == null) vm.endGesture()
+        if (gesture == null) vm.endGesture("text-shadow")
     }
     val chosen = shadow?.let { hexColour(it.optDouble("color", 255.0)) } ?: if (plain) "#000000" else null
     SwatchRow(chosen, allowNone = true, vm = vm) { c ->
         if (c == null) {
             if (plain) change("text-shadow") { put("shadow", false) }
             setStyle(vm, clipId, SHADOW, null, "text-shadow")
-            vm.endGesture()
+            vm.endGesture("text-shadow")
         } else {
             shadowWith(null) { put("color", packedColour(c)) }
         }
