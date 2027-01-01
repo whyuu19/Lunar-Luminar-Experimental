@@ -181,6 +181,16 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         height: Int,
     ): Bitmap? = previewCoordinator.renderMediaFrame(atMicroseconds, mediaId, width, height)
 
+    /** Reads media analysis through the configured thumbnail port, not a UI/native helper. */
+    suspend fun readAutoAdjustments(
+        sourcePath: String,
+        atMicroseconds: Long,
+        width: Int,
+    ): Map<String, Int>? =
+        (getApplication<Application>() as CapCraftApplication)
+            .thumbnailCoordinator
+            .autoAdjustments(sourcePath, atMicroseconds, width)
+
 
     suspend fun saveCoverFrame(atMicroseconds: Long, width: Int, height: Int) {
         previewCoordinator.saveCover(path, atMicroseconds, width, height)
@@ -540,9 +550,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         selected = c.id
         viewModelScope.launch {
             val adjustments = runCatching {
-                (getApplication<Application>() as CapCraftApplication)
-                    .thumbnailCoordinator
-                    .autoAdjustments(c.path, c.sourceStartUs, 160)
+                readAutoAdjustments(c.path, c.sourceStartUs, 160)
             }.getOrNull()
             if (adjustments == null) {
                 message = "Could not read the photo"
