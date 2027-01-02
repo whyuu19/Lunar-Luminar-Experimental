@@ -22,7 +22,7 @@ The project studies architectural principles from [AbsentMotion](https://github.
 | Project authority | One canonical project model |
 | Time representation | Integer frame positions with rational frame rate |
 | Preview/export | Shared project evaluation, separate execution and quality policies |
-| Testing strategy | No build, test execution, or CI during Phases 0–10; all verification is reserved for Phase 11 |
+| Testing strategy | Avoid routine builds/tests during Phases 0–10; narrowly scoped verification may run when explicitly authorized to unblock a phase. Full final testing/stabilization remains Phase 11 |
 
 ### 1.1 What “custom rendering abstraction” means
 
@@ -1212,3 +1212,14 @@ Canonical-history hardening: failed mutations that leave the native project unch
 
 
 Final receipt detail: clip/project background JSON and timeline-extra key/value pairs are now included in mutation evidence on the relevant success/failure paths. User-facing native exception formatting is retained in the application layer, keeping the UI independent of engine helpers.
+
+
+## Current implementation and CI gate — 2027-01-02
+
+Phases 0–5 are complete at source level. Phase 5's shared 2D compositor is integrated and documented; its source-level closeout did not itself claim a successful executable build.
+
+The six requested Kotlin compile-source corrections were committed in `c1121a4883e7d652222e67a8010f9554582fcc84`. The explicitly authorized **Lunar Luminar Android Build** workflow was then run on `main` as [run #17](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53280583309). The run failed in `:app:cargoBuildDebug` because Rust reported E0308 in `src/crates/capcraft-android/src/session.rs:280:9`: the function expects `Result<Outcome, MobileError>`, but the expression returns `Result<EditorView, MobileError>`. The APK upload step was skipped; no APK artifact was produced.
+
+This failure is the current verification state. It does not invalidate the source changes to the six Kotlin files, but it prevents claiming a green Android build or completing the compile-fix gate. Phase 6 remains **ON HOLD** until the Rust return-type mismatch is corrected and the named workflow passes.
+
+See [CI status and next gate](docs/CI-STATUS.md) for the run details and required next action.
