@@ -413,7 +413,7 @@ class LegacyEditorCoordinator(
                                     after = partialSnapshot,
                                 )
                             override val postIdentityDelta = delta
-                            override val nativeRevisionAfter = partialTimeline.revision.coerceAtLeast(0L)
+                            override val nativeRevisionAfter = partialTimeline.revision.toRevisionLong()
                             override val canonicalRevisionAfter = partialSnapshot.revision
                         }
                     }.getOrNull()
@@ -540,7 +540,7 @@ class LegacyEditorCoordinator(
      * This deliberately does not infer lineage, asset identity, or track changes.
      */
     private fun TimelineView.toObservedMutationIdentityDelta(before: TimelineView): MutationIdentityDelta {
-        val beforeTrackIds = before.rows.map { it.id }.toSet()
+        val beforeTrackIds = before.rows.map { it.trackId }.toSet()
         val afterTrackIds = rows.map { it.id }.toSet()
         val beforeClipIds = before.rows.asSequence()
             .flatMap { it.clips.asSequence() }
@@ -649,7 +649,7 @@ class LegacyEditorCoordinator(
                     settingsMutationExecutor.executeVideoQualitySettings(
                         active = session,
                         clipId = quality.clipId,
-                        videoEffects = quality.videoEffects.toJsonArray(),
+                        videoEffects = quality.videoEffects.toJsonValue() as JSONArray,
                         timelineExtraKey = quality.timelineExtraKey,
                         timelineExtraValue = quality.timelineExtraValue.toJsonValue(),
                         gestureId = quality.gestureId,
@@ -752,7 +752,7 @@ class LegacyEditorCoordinator(
                 boundary = MutationHistoryBoundary.ATOMIC,
             ),
             revisionsBefore = MutationRevisionRange(
-                nativeBefore = before.revision.coerceAtLeast(0L),
+                nativeBefore = before.revision.toRevisionLong(),
                 nativeAfter = null,
                 canonicalBefore = bridge.canonicalRevision.coerceAtLeast(0L),
                 canonicalAfter = null,
@@ -917,7 +917,7 @@ class LegacyEditorCoordinator(
                                     after = partialSnapshot,
                                 )
                             override val postIdentityDelta = delta
-                            override val nativeRevisionAfter = timeline.revision.coerceAtLeast(0L)
+                            override val nativeRevisionAfter = timeline.revision.toRevisionLong()
                             override val canonicalRevisionAfter = partialSnapshot.revision
                         }
                     }.getOrNull()
@@ -1091,7 +1091,7 @@ class LegacyEditorCoordinator(
                     after = afterSnapshot,
                 )
             override val postIdentityDelta = identityDelta
-            override val nativeRevisionAfter = timeline.revision.coerceAtLeast(0L)
+            override val nativeRevisionAfter = timeline.revision.toRevisionLong()
             override val canonicalRevisionAfter = afterSnapshot.revision
         }
     }
@@ -1216,7 +1216,7 @@ class LegacyEditorCoordinator(
         }
 
         val beforeSnapshot = bridge.snapshot
-        val beforeNativeRevision = legacyTimeline?.revision?.coerceAtLeast(0L)
+        val beforeNativeRevision = legacyTimeline?.revision?.toRevisionLong()
         val request = EditorMutationExecutionRequest(
             transactionId = UUID.randomUUID().toString(),
             projectId = bridge.projectId,
@@ -1264,7 +1264,7 @@ class LegacyEditorCoordinator(
             val afterSnapshot = bridge.snapshot
             EditorMutationExecutionCompletion(
                 value = Unit,
-                nativeRevisionAfter = timeline.revision.coerceAtLeast(0L),
+                nativeRevisionAfter = timeline.revision.toRevisionLong(),
                 canonicalRevisionAfter = afterSnapshot.revision,
                 evidence = MutationStateEvidence.CompleteProject(
                     before = beforeSnapshot,
@@ -1331,7 +1331,7 @@ class LegacyEditorCoordinator(
                     ) {
                         // A rejected canonical snapshot must never leave Undo pointing at stale
                         // native data. Disable the invalid history stack and surface the reason.
-                        bridge.clearHistory()
+                        bridge.synchronize(presentation, nativeProjectJson)
                         historyWarning = "Undo history was cleared because the latest project state could not be recorded."
                     }
                 }
@@ -1413,7 +1413,7 @@ class LegacyEditorCoordinator(
     }
 
     override fun readCaptionCount(): Int =
-        runCatching { legacySession?.captionCount()?.toInt() }.getOrDefault(0)
+        runCatching { legacySession?.captionCount()?.toInt() ?: 0 }.getOrDefault(0)
 
     override fun readCollage(): CollagePresentation? =
         runCatching { legacySession?.collage()?.let { CollagePresentation(it.ids, it.layout) } }.getOrNull()
@@ -1593,10 +1593,10 @@ class LegacyEditorCoordinator(
                 active.smoothSlowMotion(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Smooth slow motion failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Smooth slow motion failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1609,10 +1609,10 @@ class LegacyEditorCoordinator(
                 active.removeFlicker(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Flicker processing failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Flicker processing failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1644,16 +1644,16 @@ class LegacyEditorCoordinator(
                     }
 
                     override fun onFailed(message: String) {
-                        failAsyncMutation(request, message)
+                        failAsyncMutation(request, message, onPublished = { publishLegacyTimeline(legacyTimeline) })
                         callbacks.onFailed(message)
                     }
                 })
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Auto reframe failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Auto reframe failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1687,10 +1687,10 @@ class LegacyEditorCoordinator(
                 active.stabilize(clipId, level.toUInt(), asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Stabilization failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Stabilization failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1707,10 +1707,10 @@ class LegacyEditorCoordinator(
                 active.removeBackground(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Background removal failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Background removal failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1732,10 +1732,10 @@ class LegacyEditorCoordinator(
                 active.autoCaptions(modelId, replaceExisting, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Automatic captions failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Automatic captions failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1752,10 +1752,10 @@ class LegacyEditorCoordinator(
                 active.autoLyrics(modelId, replaceExisting, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Automatic lyrics failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Automatic lyrics failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1774,10 +1774,10 @@ class LegacyEditorCoordinator(
                 active.speakText(text, atMicroseconds, modelId, voiceIndex, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Speech generation failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Speech generation failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1795,10 +1795,10 @@ class LegacyEditorCoordinator(
                 active.textToSpeech(clipId, modelId, voiceIndex, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Text-to-speech failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Text-to-speech failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1859,11 +1859,11 @@ class LegacyEditorCoordinator(
                 downloadSpeechModel(modelId, family, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            request?.let { cancelAsyncMutation(it, cancelled.message) }
+            request?.let { cancelAsyncMutation(it, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) }) }
             throw cancelled
         } catch (failure: Exception) {
             request?.let {
-                failAsyncMutation(it, failure.message ?: "Speech model download failed before completion.")
+                failAsyncMutation(it, failure.message ?: "Speech model download failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             }
             throw failure
         }
@@ -1887,15 +1887,15 @@ class LegacyEditorCoordinator(
                     text,
                     atMicroseconds,
                     modelId,
-                    selectedVoice,
+                    selectedVoice.id,
                     asyncMutationListeners.speech(request, callbacks),
                 )
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Spoken captions failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Spoken captions failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1940,10 +1940,10 @@ class LegacyEditorCoordinator(
                 active.readSmartStrokes(clipId, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Smart-stroke processing failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Smart-stroke processing failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1956,10 +1956,10 @@ class LegacyEditorCoordinator(
                 active.bodyEffect(clipId, kind, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Body effect failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Body effect failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -1972,10 +1972,10 @@ class LegacyEditorCoordinator(
                 active.isolateVoice(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Voice isolation failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Voice isolation failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -2003,10 +2003,10 @@ class LegacyEditorCoordinator(
                 )
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Motion blur failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Motion blur failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -2024,10 +2024,10 @@ class LegacyEditorCoordinator(
                 active.enhance(clipId, enabled, asyncMutationListeners.speech(request, callbacks))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Enhancement failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Enhancement failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -2050,10 +2050,10 @@ class LegacyEditorCoordinator(
                 active.track(clipId, x, y, asyncMutationListeners.tracking(request, callbacks, "tracking"))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Tracking failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Tracking failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -2072,10 +2072,10 @@ class LegacyEditorCoordinator(
                 active.cameraTrack(clipId, x, y, zoom, asyncMutationListeners.tracking(request, callbacks, "camera-tracking"))
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancelAsyncMutation(request, cancelled.message)
+            cancelAsyncMutation(request, cancelled.message, onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw cancelled
         } catch (failure: Exception) {
-            failAsyncMutation(request, failure.message ?: "Camera tracking failed before completion.")
+            failAsyncMutation(request, failure.message ?: "Camera tracking failed before completion.", onPublished = { publishLegacyTimeline(legacyTimeline) })
             throw failure
         }
     }
@@ -2119,7 +2119,8 @@ class LegacyEditorCoordinator(
         withContext(Threads.commands) { legacySession?.save() }
     }
 
-    override suspend fun close() = mutationDispatchMutex.withLock {
+    override suspend fun close() {
+        mutationDispatchMutex.withLock {
         // Stop accepting callback completions before taking the final save snapshot. Any work
         // that may already have committed is captured as a partial canonical state transition.
         asyncMutationRegistry.closeAndDrain().forEach { request ->
@@ -2153,6 +2154,7 @@ class LegacyEditorCoordinator(
         }
         mutableState.value = mutableState.value.copy(isOpen = false, isPlaying = false)
         closeFailure?.let { throw it }
+        }
     }
 
     /** Non-suspending ViewModel cleanup; session and native resource destruction stay here. */
@@ -2229,8 +2231,8 @@ private fun LegacyTimelineExecutionAdapter.Result.toAppliedSideEffects(): List<i
 
     val beforeClipIds = beforeTimeline.rows.flatMap { it.clips }.map { it.id }.toSet()
     val afterClipIds = timeline.rows.flatMap { it.clips }.map { it.id }.toSet()
-    val beforeTrackIds = beforeTimeline.rows.map { it.id }.toSet()
-    val afterTrackIds = timeline.rows.map { it.id }.toSet()
+    val beforeTrackIds = beforeTimeline.rows.map { it.trackId }.toSet()
+    val afterTrackIds = timeline.rows.map { it.trackId }.toSet()
     val createdTracks = afterTrackIds - beforeTrackIds
     val removedTracks = beforeTrackIds - afterTrackIds
 

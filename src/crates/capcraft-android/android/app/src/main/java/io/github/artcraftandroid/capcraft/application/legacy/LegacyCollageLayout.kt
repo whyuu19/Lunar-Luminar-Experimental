@@ -5,6 +5,8 @@ import io.github.artcraftandroid.capcraft.core.TimelineView
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal const val COLLAGE_KEY = "capcraftCollage"
+
 /** One cell of a collage: where it sits on the frame, in fractions of the frame's width and height. */
 internal class Cell(val x: Float, val y: Float, val w: Float, val h: Float)
 

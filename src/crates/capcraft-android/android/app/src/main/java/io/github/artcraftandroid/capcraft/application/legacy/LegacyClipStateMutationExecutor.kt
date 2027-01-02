@@ -44,6 +44,7 @@ internal class LegacyClipStateMutationExecutor {
                     .put("flag", "muted")
                     .put("value", mutation.muted)
                     .toString(),
+                null,
             )
         }.also {
             recordSideEffects(
@@ -65,6 +66,7 @@ internal class LegacyClipStateMutationExecutor {
                 org.json.JSONObject().put("op", "reattachAudio")
                     .put("clipId", mutation.clipId)
                     .toString(),
+                null,
             )
         }.also {
             recordSideEffects(
@@ -87,6 +89,7 @@ internal class LegacyClipStateMutationExecutor {
                     .put("clipId", mutation.clipId)
                     .put("rotation", mutation.rotationDegrees)
                     .toString(),
+                null,
             )
         }.also {
             recordSideEffects(
@@ -109,6 +112,7 @@ internal class LegacyClipStateMutationExecutor {
                     .put("clipId", mutation.clipId)
                     .put("stroke", org.json.JSONObject(mutation.strokeJson))
                     .toString(),
+                null,
             )
         }.also {
             recordSideEffects(

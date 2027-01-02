@@ -44,6 +44,7 @@ internal class LegacySettingsMutationExecutor {
                 .put("key", key)
                 .put("value", value)
                 .toString(),
+            null,
         ).also {
             recordSideEffects(
                 listOf(

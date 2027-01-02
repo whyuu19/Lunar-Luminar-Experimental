@@ -259,7 +259,7 @@ sealed interface EditorMutation {
     data class ImportCaptions(val contents: String) : EditorMutation
     /** Creates a layout-driven collage from prepared project-local media paths. */
     data class CreateCollageFromPaths(val sourcePaths: List<String>) : EditorMutation
-    data class AddShape(val positionUs: Long, val styleJson: String, val name: String) : EditorMutation
+    data class AddShape(val positionUs: Long, val styleJson: String, val name: String, val durationUs: Long = 3_000_000L) : EditorMutation
     data class AddText(val positionUs: Long, val durationUs: Long, val styleJson: String) : EditorMutation
     data class AddLayer(val effectId: String, val name: String, val positionUs: Long, val durationUs: Long) : EditorMutation
     data class MoveClipToOverlay(val clipId: String) : EditorMutation

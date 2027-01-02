@@ -72,7 +72,7 @@ internal class LegacyCompositionMutationExecutor {
                             setOf(view.createdId),
                             "overlay clip created",
                         )
-                        val createdTrackIds = view.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        val createdTrackIds = view.rows.map { it.trackId }.toSet() - beforeTimeline.rows.map { it.trackId }.toSet()
                         if (createdTrackIds.isNotEmpty()) {
                             knownEffects += compoundEffect(
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
@@ -107,7 +107,7 @@ internal class LegacyCompositionMutationExecutor {
                             setOf(view.createdId),
                             "audio clip created",
                         )
-                        val createdTrackIds = view.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        val createdTrackIds = view.rows.map { it.trackId }.toSet() - beforeTimeline.rows.map { it.trackId }.toSet()
                         if (createdTrackIds.isNotEmpty()) {
                             knownEffects += compoundEffect(
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
@@ -142,7 +142,7 @@ internal class LegacyCompositionMutationExecutor {
                             setOf(view.createdId),
                             "sticker clip created",
                         )
-                        val createdTrackIds = view.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        val createdTrackIds = view.rows.map { it.trackId }.toSet() - beforeTimeline.rows.map { it.trackId }.toSet()
                         if (createdTrackIds.isNotEmpty()) {
                             knownEffects += compoundEffect(
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
@@ -363,8 +363,8 @@ internal class LegacyCompositionMutationExecutor {
                     val beforeClipIds = before.rows.flatMap { it.clips }.map { it.id }.toSet()
                     val afterClipIds = after.rows.flatMap { it.clips }.map { it.id }.toSet()
                     val createdClipIds = afterClipIds - beforeClipIds
-                    val beforeTrackIds = before.rows.map { it.id }.toSet()
-                    val afterTrackIds = after.rows.map { it.id }.toSet()
+                    val beforeTrackIds = before.rows.map { it.trackId }.toSet()
+                    val afterTrackIds = after.rows.map { it.trackId }.toSet()
                     val createdTrackIds = afterTrackIds - beforeTrackIds
                     val effects = buildList {
                         if (createdClipIds.isNotEmpty()) {
@@ -442,7 +442,7 @@ internal class LegacyCompositionMutationExecutor {
                         )
                     }
                     active.layCollage(view, clipIds, 0).also { resultView ->
-                        val createdTrackIds = resultView.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        val createdTrackIds = resultView.rows.map { it.trackId }.toSet() - beforeTimeline.rows.map { it.trackId }.toSet()
                         if (createdTrackIds.isNotEmpty()) {
                             knownEffects += compoundEffect(
                                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.TRACK_CREATED,
@@ -577,7 +577,7 @@ internal class LegacyCompositionMutationExecutor {
                 }
             }
             is EditorMutation.AddShape -> withContext(Threads.commands) {
-                active.addShape(mutation.positionUs, mutation.styleJson, mutation.name).also { view ->
+                active.addShape(mutation.positionUs, mutation.durationUs, mutation.styleJson, mutation.name).also { view ->
                     recordSideEffects(
                         listOf(
                             compoundEffect(
@@ -619,9 +619,10 @@ internal class LegacyCompositionMutationExecutor {
                 val beforeTimeline = active.view()
                 val beforeMediaIds = beforeTimeline.rows.flatMap { it.clips }
                     .map { it.mediaId }.filter(String::isNotBlank).toSet()
+                val beforeClipIds = beforeTimeline.rows.flatMap { it.clips }.map { it.id }.toSet()
                 try {
                     active.extractAudio(mutation.clipId).also { view ->
-                        val createdTrackIds = view.rows.map { it.id }.toSet() - beforeTimeline.rows.map { it.id }.toSet()
+                        val createdTrackIds = view.rows.map { it.trackId }.toSet() - beforeTimeline.rows.map { it.trackId }.toSet()
                         val createdMediaIds = view.rows.flatMap { it.clips }
                             .map { it.mediaId }
                             .filter { it.isNotBlank() && it !in beforeMediaIds }
@@ -682,6 +683,9 @@ internal class LegacyCompositionMutationExecutor {
                         recordSideEffects(effects)
                     }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
                     val knownEffects = buildList {
                         add(
                             uncertainCompoundEffect(
@@ -712,6 +716,9 @@ internal class LegacyCompositionMutationExecutor {
                         cancelled,
                     )
                 } catch (failure: Exception) {
+                    val partialClipIds = runCatching {
+                        active.view().rows.flatMap { it.clips }.map { it.id }.toSet() - beforeClipIds
+                    }.getOrDefault(emptySet())
                     val knownEffects = buildList {
                         add(
                             uncertainCompoundEffect(
@@ -976,8 +983,8 @@ private fun observeCompoundTimelineDelta(
     val alreadyRecorded = recordedEffects.flatMap { it.affectedIds }.toSet()
     val beforeClipIds = before.rows.flatMap { it.clips }.map { it.id }.toSet()
     val afterClipIds = after.rows.flatMap { it.clips }.map { it.id }.toSet()
-    val beforeTrackIds = before.rows.map { it.id }.toSet()
-    val afterTrackIds = after.rows.map { it.id }.toSet()
+    val beforeTrackIds = before.rows.map { it.trackId }.toSet()
+    val afterTrackIds = after.rows.map { it.trackId }.toSet()
     val beforeMediaIds = before.rows.flatMap { it.clips }.map { it.mediaId }.filter(String::isNotBlank).toSet()
     val afterMediaIds = after.rows.flatMap { it.clips }.map { it.mediaId }.filter(String::isNotBlank).toSet()
     val recordedMediaIds = recordedEffects

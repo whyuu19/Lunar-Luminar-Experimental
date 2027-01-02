@@ -15,6 +15,7 @@ import io.github.artcraftandroid.capcraft.application.legacy.LegacyThumbnailCoor
 import io.github.artcraftandroid.capcraft.application.media.ThumbnailCoordinator
 import io.github.artcraftandroid.capcraft.application.projects.ProjectLibraryPort
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
+import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.init
 import io.github.artcraftandroid.capcraft.core.trimMemory
 import io.github.artcraftandroid.capcraft.ui.editor.Thumbs

@@ -32,7 +32,7 @@ internal class LegacyClipStructureMutationExecutor {
         } catch (failure: Exception) {
             throw LegacyClipStructureFailure(
                 operation = operation,
-                knownSideEffects = observeFailureSideEffects(before, active, affectedClipIds),
+                knownSideEffects = observeFailureSideEffects(before, active, affectedClipIds, failureDetails),
                 cause = failure,
             )
         }
@@ -62,8 +62,8 @@ internal class LegacyClipStructureMutationExecutor {
             )
         }
         if (after != null) {
-            val beforeTrackIds = before.rows.map { it.id }.toSet()
-            val afterTrackIds = after.rows.map { it.id }.toSet()
+            val beforeTrackIds = before.rows.map { it.trackId }.toSet()
+            val afterTrackIds = after.rows.map { it.trackId }.toSet()
             val createdTracks = afterTrackIds - beforeTrackIds
             val removedTracks = beforeTrackIds - afterTrackIds
             if (createdTracks.isNotEmpty()) {
@@ -123,7 +123,7 @@ internal class LegacyClipStructureMutationExecutor {
                 "No partial identity delta could be observed after the compound operation failed.",
             )
         }
-        effects
+        return effects
     }
 
     suspend fun execute(
