@@ -508,6 +508,7 @@ internal fun setCompoundKnobs(
 /** A chosen effect's own settings on a clip, each on its slider, as the reference's Adjust shows them. */
 @Composable
 private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: PackagePresentation, onBack: () -> Unit) {
+    val clip = vm.clip(clipId) ?: return
     val chain = vm.clipJson(clipId)?.optJSONArray("videoEffects")
     val params = (0 until (chain?.length() ?: 0)).map { chain!!.getJSONObject(it) }
         .firstOrNull { it.optString("id") == p.id }?.optJSONObject("params") ?: JSONObject()
@@ -519,9 +520,10 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         p.params.forEach { parameter ->
             androidx.compose.runtime.key(parameter.key) {
+                val editorParams = sampledPackageParameterValues(vm, clip, p.id, parameter, params)
                 PackageParameterEditor(
                     parameter = parameter,
-                    params = params,
+                    params = editorParams,
                     gesturePrefix = "effect-${p.id}",
                     onValue = { key, value, gesture -> setKnob(vm, clipId, p.id, key, value, gesture) },
                     onBatch = { updates, removals, gesture ->
@@ -532,6 +534,7 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
                         vm.endGesture(gesture, cancelled = cancelled)
                     },
                 )
+                CompoundParameterKeyControls(vm, clip, p.id, parameter, editorParams)
             }
         }
     }
