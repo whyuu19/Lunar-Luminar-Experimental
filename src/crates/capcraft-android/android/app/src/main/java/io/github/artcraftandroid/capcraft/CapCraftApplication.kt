@@ -103,7 +103,9 @@ open class CapCraftApplication : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && engineLoaded) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && engineLoaded) {
+            // Release decoded preview frames/readers under foreground pressure as well as
+            // when the editor is backgrounded. The next preview request repopulates the cache.
             scope.launch { runCatching { trimMemory() } }
         }
     }
