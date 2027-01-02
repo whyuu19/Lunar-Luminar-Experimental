@@ -1244,7 +1244,8 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                         onClick = {
                             chosen = p.id
                             browsing = false
-                            val defaults = initialPackageParameterValues(p, null)
+                            val stored = json?.takeIf { it.optString("id") == p.id }?.optJSONObject("params")
+                            val defaults = initialPackageParameterValues(p, stored)
                             parameterValues = defaults
                             applyTo(p.id, duration, false, defaults)
                         },
