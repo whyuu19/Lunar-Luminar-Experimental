@@ -13,6 +13,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import io.github.artcraftandroid.capcraft.CapCraftApplication
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
+import io.github.artcraftandroid.capcraft.application.editor.MediaProxyStatusPresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
@@ -119,6 +120,7 @@ private const val BEATS = "capcraftBeats"
 /** The app's settings file, and the linkage switch in it. */
 private const val SETTINGS = "capcraft-settings"
 private const val LINKAGE_KEY = "linkage"
+private const val PROXY_ENABLED_KEY = "playbackProxiesEnabled"
 
 /** Where the timeline keeps its linkage note (the bridge's `LINKAGE`). */
 private const val LINKAGE_EXTRA = "capcraftLinkage"
@@ -127,6 +129,32 @@ private const val LINKAGE_EXTRA = "capcraftLinkage"
 const val PHOTO_MARK = "photo.txt"
 
 class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app) {
+    private val appSettings = app.getSharedPreferences(SETTINGS, Application.MODE_PRIVATE)
+
+    /** Playback proxies are enabled by default for large source media; the choice persists locally. */
+    var proxyEnabled by mutableStateOf(appSettings.getBoolean(PROXY_ENABLED_KEY, true))
+        private set
+    var proxyStatuses by mutableStateOf<List<MediaProxyStatusPresentation>>(emptyList())
+        private set
+
+    val proxySummary: String
+        get() {
+            if (!proxyEnabled) return "Proxies off"
+            val needed = proxyStatuses.filter { it.state != "notNeeded" && it.state != "disabled" }
+            val ready = needed.count { it.state == "ready" }
+            val busy = needed.count { it.state == "queued" || it.state == "generating" }
+            val failed = needed.count { it.state == "failed" }
+            val cancelled = needed.count { it.state == "cancelled" }
+            return when {
+                needed.isEmpty() -> "Proxy on"
+                failed > 0 -> "$failed proxy error"
+                busy > 0 -> "Preparing $busy"
+                cancelled > 0 -> "$cancelled proxy cancelled"
+                ready > 0 -> "$ready proxy ready"
+                else -> "Proxy on"
+            }
+        }
+
     var timeline: TimelineView? by mutableStateOf(null)
         private set
 
@@ -452,6 +480,9 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         viewModelScope.launch {
             val opened = runCatching { editorCoordinator.open(OpenEditorWorkspace(path)) }
             opened.onFailure { fail(it); return@launch }
+            runCatching { editorCoordinator.setProxyEnabled(proxyEnabled) }
+                .onFailure { fail(it) }
+            refreshProxyStatuses()
             runCatching { editorCoordinator.setLinkage(linkageOn) }.onFailure(::fail)
             // A photo project opened again exports a picture, as it did when it was made.
             if (java.io.File(path, PHOTO_MARK).exists()) {
@@ -1545,6 +1576,49 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** The transcript heard for this project, kept while it is open; null until one is made. */
     var transcript: List<TranscriptLineData>? by mutableStateOf(null)
+
+    /** Persists the playback proxy preference and cancels active generation when disabled. */
+    fun setProxyEnabled(enabled: Boolean) {
+        if (proxyEnabled == enabled) return
+        proxyEnabled = enabled
+        appSettings.edit().putBoolean(PROXY_ENABLED_KEY, enabled).apply()
+        viewModelScope.launch {
+            runCatching { editorCoordinator.setProxyEnabled(enabled) }
+                .onFailure { fail(it) }
+            refreshProxyStatuses()
+        }
+    }
+
+    suspend fun refreshProxyStatuses() {
+        runCatching { editorCoordinator.proxyStatuses() }
+            .onSuccess { proxyStatuses = it }
+    }
+
+    fun retryProxy(mediaId: String) {
+        viewModelScope.launch {
+            runCatching { editorCoordinator.retryProxy(mediaId) }
+                .onFailure(::fail)
+            refreshProxyStatuses()
+        }
+    }
+
+    fun retryFailedProxies() {
+        viewModelScope.launch {
+            val failed = proxyStatuses.filter { it.state == "failed" }
+            failed.forEach { status ->
+                runCatching { editorCoordinator.retryProxy(status.mediaId) }
+            }
+            refreshProxyStatuses()
+        }
+    }
+
+    fun cancelProxyGeneration() {
+        viewModelScope.launch {
+            proxyStatuses.filter { it.state == "queued" || it.state == "generating" }
+                .forEach { runCatching { editorCoordinator.cancelProxy(it.mediaId) } }
+            refreshProxyStatuses()
+        }
+    }
 
     /** Silences the timeline's sound through the application media control port. */
     fun setMuted(muted: Boolean) {

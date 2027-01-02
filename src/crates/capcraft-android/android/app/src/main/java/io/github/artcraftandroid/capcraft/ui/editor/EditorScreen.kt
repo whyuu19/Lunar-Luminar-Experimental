@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.drawText
@@ -85,6 +87,12 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
         }
     }
     LaunchedEffect(Unit) { vm.open(incoming, then) }
+    LaunchedEffect(path, vm.proxyEnabled) {
+        while (isActive) {
+            vm.refreshProxyStatuses()
+            delay(if (vm.playing) 900L else 1800L)
+        }
+    }
     // the picker marks what this project holds already
     androidx.compose.runtime.DisposableEffect(path) {
         io.github.artcraftandroid.capcraft.ui.common.MediaPick.project = path
@@ -215,6 +223,8 @@ private fun TopBar(vm: EditorViewModel, onClose: () -> Unit, onExport: () -> Uni
             Glyph(LucideIcons.Search, Palette.DockText, size = 24.dp, description = "Find a tool")
         }
         Spacer(Modifier.weight(1f))
+        ProxyMenu(vm)
+        Spacer(Modifier.width(7.dp))
         val t = vm.timeline
         val short = t?.let { min(it.width.toInt(), it.height.toInt()) } ?: 1080
         Row(
@@ -245,6 +255,81 @@ private fun TopBar(vm: EditorViewModel, onClose: () -> Unit, onExport: () -> Uni
             Text("Export", style = Type.BodyStrong.copy(color = Palette.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium))
         }
         Spacer(Modifier.width(16.dp))
+    }
+}
+
+@Composable
+private fun ProxyMenu(vm: EditorViewModel) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .height(32.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Palette.Chip)
+                .clickable { expanded = true }
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (vm.proxyEnabled) "Proxy" else "Original",
+                style = Type.Small.copy(color = if (vm.proxyEnabled) Palette.Accent else Palette.Text),
+            )
+            Glyph(MaterialIcons.ArrowDropDown, Palette.Text, size = 18.dp)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(if (vm.proxyEnabled) "Disable playback proxies" else "Enable playback proxies") },
+                onClick = {
+                    vm.setProxyEnabled(!vm.proxyEnabled)
+                    expanded = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(vm.proxySummary) },
+                onClick = { vm.refreshProxyStatuses(); expanded = false },
+            )
+            vm.proxyStatuses.filter { it.state != "notNeeded" && it.state != "disabled" }.take(6).forEach { status ->
+                val label = when (status.state) {
+                    "ready" -> "${status.name}: ready"
+                    "queued" -> "${status.name}: queued"
+                    "generating" -> "${status.name}: generating"
+                    "failed" -> "${status.name}: failed — retry"
+                    "cancelled" -> "${status.name}: cancelled"
+                    "notNeeded" -> "${status.name}: no proxy needed"
+                    "disabled" -> "${status.name}: disabled"
+                    else -> "${status.name}: waiting"
+                }
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(label, style = Type.Small)
+                            status.detail?.takeIf(String::isNotBlank)?.let {
+                                Text(it, style = Type.Small.copy(color = Palette.TextSecondary))
+                            }
+                        }
+                    },
+                    onClick = {
+                        if (status.state == "failed" || status.state == "cancelled") {
+                            vm.retryProxy(status.mediaId)
+                        }
+                        expanded = false
+                    },
+                )
+            }
+            if (vm.proxyStatuses.any { it.state == "failed" || it.state == "cancelled" }) {
+                DropdownMenuItem(
+                    text = { Text("Retry failed proxies") },
+                    onClick = { vm.retryFailedProxies(); expanded = false },
+                )
+            }
+            if (vm.proxyStatuses.any { it.state == "queued" || it.state == "generating" }) {
+                DropdownMenuItem(
+                    text = { Text("Cancel proxy generation") },
+                    onClick = { vm.cancelProxyGeneration(); expanded = false },
+                )
+            }
+        }
     }
 }
 

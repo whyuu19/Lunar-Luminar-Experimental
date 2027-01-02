@@ -144,6 +144,25 @@ pub struct MediaInfo {
     pub has_audio: bool,
 }
 
+/// Proxy work exposed as a stable, UI-safe summary.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MediaProxyStatus {
+    pub media_id: String,
+    pub name: String,
+    /// disabled, notNeeded, notStarted, queued, generating, ready, failed or cancelled.
+    pub state: String,
+    pub detail: Option<String>,
+}
+
+fn proxy_color_range(
+    range: Option<concat_project::model::ColorRange>,
+) -> Option<concat_media::ColorRange> {
+    range.map(|range| match range {
+        concat_project::model::ColorRange::Limited => concat_media::ColorRange::Limited,
+        concat_project::model::ColorRange::Full => concat_media::ColorRange::Full,
+    })
+}
+
 /// The engine session for one open project.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct NativeProjectSnapshot {
@@ -166,6 +185,10 @@ pub(crate) struct State {
     names: crate::history::Names,
     /// The videos whose scrub copies have been seen to.
     scrubbed: std::collections::HashSet<String>,
+    /// Whether moving preview frames may use generated proxies.
+    proxy_enabled: bool,
+    /// Media revision for which proxy generation has already been queued.
+    proxy_scan_revision: Option<u64>,
 }
 
 impl MobileSession {
@@ -468,6 +491,7 @@ fn sound_only(summary: &concat_host::media::MediaSummary) -> Result<NewMedia, Mo
         frame_rate: None,
         frame_rate_fraction: None,
         video_codec: None,
+        color_range: None,
         color_space: Default::default(),
         ..summary.to_new_media()
     })
@@ -503,6 +527,8 @@ impl MobileSession {
             flat: None,
             names,
             scrubbed: std::collections::HashSet::new(),
+            proxy_enabled: true,
+            proxy_scan_revision: None,
         };
         crate::playback::sync(&state.session);
         crate::scrubs::sweep(&state.session);
@@ -648,6 +674,120 @@ impl MobileSession {
         let (path, document) = self.lock().session.prepare_save(Some(&name));
         concat_host::projects::save(&path, &document)?;
         Ok(())
+    }
+
+    /// Enables or disables reduced-resolution proxy reads during playback.
+    /// Turning the feature off also cancels queued/running proxy generation for this project.
+    pub fn set_proxy_enabled(&self, enabled: bool) {
+        let project_path = {
+            let mut state = self.lock();
+            if enabled && !state.proxy_enabled {
+                state.proxy_scan_revision = None;
+            }
+            state.proxy_enabled = enabled;
+            state.session.path().to_owned()
+        };
+        if !enabled {
+            concat_host::proxy::cancel_project(std::path::Path::new(&project_path));
+        }
+    }
+
+    /// Whether playback may read generated proxies.
+    pub fn proxy_enabled(&self) -> bool {
+        self.lock().proxy_enabled
+    }
+
+    /// Current proxy state for every video asset in the project bin.
+    pub fn proxy_statuses(&self) -> Vec<MediaProxyStatus> {
+        let (project_path, enabled, media) = {
+            let state = self.lock();
+            (
+                state.session.path().to_owned(),
+                state.proxy_enabled,
+                state.session.project().media.clone(),
+            )
+        };
+        media.into_iter()
+            .filter(|item| item.kind == MediaKind::Video)
+            .map(|item| {
+                let status = if !enabled {
+                    concat_host::proxy::Status { state: "disabled".to_owned(), detail: None }
+                } else {
+                    concat_host::proxy::status(
+                        std::path::Path::new(&project_path),
+                        &item.path,
+                        item.width.unwrap_or(0),
+                        item.height.unwrap_or(0),
+                        proxy_color_range(item.color_range),
+                        item.color_space.is_hdr(),
+                    )
+                };
+                MediaProxyStatus {
+                    media_id: item.id,
+                    name: item.name,
+                    state: status.state,
+                    detail: status.detail,
+                }
+            })
+            .collect()
+    }
+
+    /// Explicitly retries proxy generation for one video asset.
+    pub fn retry_proxy(&self, media_id: String) -> Result<MediaProxyStatus, MobileError> {
+        let (project_path, enabled, media) = {
+            let state = self.lock();
+            let item = state.session.project().media_by_id(&media_id)
+                .cloned()
+                .ok_or_else(|| MobileError::Failed("That media item is no longer in the bin.".to_owned()))?;
+            (state.session.path().to_owned(), state.proxy_enabled, item)
+        };
+        if !enabled {
+            return Err(MobileError::Failed("Turn playback proxies on before retrying generation.".to_owned()));
+        }
+        if media.kind != MediaKind::Video {
+            return Err(MobileError::Failed("Only video files need playback proxies.".to_owned()));
+        }
+        if !concat_host::proxy::retry(
+            std::path::Path::new(&project_path),
+            &media.path,
+            media.width.unwrap_or(0),
+            media.height.unwrap_or(0),
+            proxy_color_range(media.color_range),
+            media.color_space.is_hdr(),
+        ) {
+            return Err(MobileError::Failed("This video does not need a proxy or its source is unavailable.".to_owned()));
+        }
+        let status = concat_host::proxy::status(
+            std::path::Path::new(&project_path),
+            &media.path,
+            media.width.unwrap_or(0),
+            media.height.unwrap_or(0),
+            proxy_color_range(media.color_range),
+            media.color_space.is_hdr(),
+        );
+        Ok(MediaProxyStatus {
+            media_id: media.id,
+            name: media.name,
+            state: status.state,
+            detail: status.detail,
+        })
+    }
+
+    /// Cancels queued or running proxy generation for one video asset.
+    pub fn cancel_proxy(&self, media_id: String) -> bool {
+        let (project_path, media) = {
+            let state = self.lock();
+            let Some(item) = state.session.project().media_by_id(&media_id).cloned() else {
+                return false;
+            };
+            (state.session.path().to_owned(), item)
+        };
+        concat_host::proxy::cancel(
+            std::path::Path::new(&project_path),
+            &media.path,
+            proxy_color_range(media.color_range),
+            media.color_space.is_hdr(),
+        )
     }
 
     /// Reads a file and adds it to the bin, without placing it anywhere.
@@ -1264,7 +1404,7 @@ impl MobileSession {
     ) -> Result<Picture, MobileError> {
         let context = context()?;
         let (width, height) = (even(width), even(height));
-        let (clips, settings, color_space) = {
+        let (clips, settings, color_space, proxy_enabled, project_path, proxy_sources) = {
             let mut state = self.lock();
             let settings = state.session.settings();
             let revision = state.revision;
@@ -1287,14 +1427,50 @@ impl MobileSession {
                 ));
                 clips
             };
-            (clips, settings, state.session.video().color_space)
+            let proxy_enabled = state.proxy_enabled;
+            let proxy_sources = if motion == Motion::Playing
+                && proxy_enabled
+                && state.proxy_scan_revision != Some(revision)
+            {
+                // Probe-backed dimensions are stable for this document revision. Queue each
+                // source once rather than stat'ing every file on every displayed frame.
+                state.proxy_scan_revision = Some(revision);
+                state.session.project().media.iter()
+                    .filter(|item| item.kind == MediaKind::Video)
+                    .filter_map(|item| Some((
+                        item.path.clone(),
+                        item.width?,
+                        item.height?,
+                        proxy_color_range(item.color_range),
+                        item.color_space.is_hdr(),
+                    )))
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            (
+                clips,
+                settings,
+                state.session.video().color_space,
+                proxy_enabled,
+                state.session.path().to_owned(),
+                proxy_sources,
+            )
         };
+        if motion == Motion::Playing && proxy_enabled {
+            let project_path = std::path::Path::new(&project_path);
+            for (path, width, height, range, hdr) in &proxy_sources {
+                let _ = concat_host::proxy::ensure(
+                    project_path, path, *width, *height, *range, *hdr,
+                );
+            }
+        }
         let spec = FrameSpec {
             time: seconds(time_us).max(0.0),
             width,
             height,
             moving: motion == Motion::Playing,
-            proxy: false,
+            proxy: motion == Motion::Playing && proxy_enabled,
             scrub: motion == Motion::Scrubbing,
             color_space,
             canvas: settings.canvas,

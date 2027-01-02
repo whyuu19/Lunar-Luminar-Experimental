@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use concat_core::frame::{Frame, Signal};
 use concat_core::time::Rational;
 use concat_media::{DecodeOptions, Decoder, FrameSource, SeekableSource};
-use concat_project::model::ColorSpace;
+use concat_project::model::{ColorRange, ColorSpace};
 use serde::Serialize;
 
 use crate::projects;
@@ -129,6 +129,13 @@ impl MediaSummary {
                 .map(AudioStreamInfo::to_track)
                 .collect(),
             origin: None,
+            color_range: self.video.as_ref().and_then(|video| {
+                video.color_range.as_deref().and_then(|range| match range {
+                    "full" => Some(ColorRange::Full),
+                    "limited" => Some(ColorRange::Limited),
+                    _ => None,
+                })
+            }),
             color_space: self
                 .video
                 .as_ref()
@@ -1329,6 +1336,7 @@ mod tests {
                         has_audio: false,
                         audio_tracks: Vec::new(),
                         origin: None,
+                        color_range: None,
                         color_space: Default::default(),
                     },
                 })

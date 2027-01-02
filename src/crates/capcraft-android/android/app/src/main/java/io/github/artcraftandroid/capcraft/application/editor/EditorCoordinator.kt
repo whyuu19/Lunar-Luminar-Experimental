@@ -32,6 +32,10 @@ interface EditorCoordinator {
     suspend fun readBackground(clipId: String?): String?
     suspend fun setLinkage(enabled: Boolean)
     suspend fun setMuted(muted: Boolean)
+    suspend fun setProxyEnabled(enabled: Boolean)
+    suspend fun proxyStatuses(): List<MediaProxyStatusPresentation>
+    suspend fun retryProxy(mediaId: String)
+    suspend fun cancelProxy(mediaId: String): Boolean
     suspend fun smoothSlowMotion(clipId: String, enabled: Boolean, callbacks: EditorProcessingCallbacks)
     suspend fun cancelSmoothSlowMotion()
     suspend fun cancelDeflicker()
@@ -82,6 +86,12 @@ interface EditorCoordinator {
 /** Opaque request data; path interpretation belongs to the application/platform adapter. */
 data class CollagePresentation(val ids: List<String>, val layout: Int)
 data class ProjectFontPresentation(val family: String, val path: String)
+data class MediaProxyStatusPresentation(
+    val mediaId: String,
+    val name: String,
+    val state: String,
+    val detail: String? = null,
+)
 data class FontFacePresentation(val family: String, val path: String)
 data class PackageParameterPresentation(
     val key: String,

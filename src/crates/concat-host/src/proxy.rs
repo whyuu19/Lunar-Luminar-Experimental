@@ -15,7 +15,8 @@
 //! size and modification time, so a file replaced on disk gets a fresh
 //! one and the old copy is swept with the rest of the cache.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -95,11 +96,37 @@ pub fn existing(project: &Path, media: &str, range: Option<ColorRange>) -> Optio
         .find(|path| path.is_file())
 }
 
-/// Sees to it that `media` - `width` by `height`, read as `range` - has
-/// a proxy when it is worth one: an existing copy is adopted into the
-/// reader pool at once; otherwise one is queued to be written on the
-/// proxy lane and adopted when done. Asking again while it is being
-/// written is free. Returns whether the file has, or will have, a proxy.
+/// The state of one proxy request, exposed to the application layer.
+#[derive(Clone, Debug)]
+pub struct Status {
+    /// notNeeded, notStarted, queued, generating, ready, failed or cancelled.
+    pub state: String,
+    /// A recoverable reason when generation failed.
+    pub detail: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+enum TaskState {
+    Queued,
+    Generating,
+    Failed(String),
+    Cancelled,
+}
+
+struct Task {
+    state: TaskState,
+    cancel: std::sync::Arc<AtomicBool>,
+    /// True once the scheduler closure has completely stopped touching the target.
+    finished: bool,
+}
+
+fn tasks() -> &'static Mutex<HashMap<PathBuf, Task>> {
+    static TASKS: OnceLock<Mutex<HashMap<PathBuf, Task>>> = OnceLock::new();
+    TASKS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Queues a proxy only once. Failed or cancelled requests are not retried
+/// every frame; the application must explicitly call `retry`.
 pub fn ensure(
     project: &Path,
     media: &str,
@@ -107,6 +134,30 @@ pub fn ensure(
     height: u32,
     range: Option<ColorRange>,
     hdr: bool,
+) -> bool {
+    schedule(project, media, width, height, range, hdr, false)
+}
+
+/// Explicitly retries a failed or cancelled proxy request.
+pub fn retry(
+    project: &Path,
+    media: &str,
+    width: u32,
+    height: u32,
+    range: Option<ColorRange>,
+    hdr: bool,
+) -> bool {
+    schedule(project, media, width, height, range, hdr, true)
+}
+
+fn schedule(
+    project: &Path,
+    media: &str,
+    width: u32,
+    height: u32,
+    range: Option<ColorRange>,
+    hdr: bool,
+    retry: bool,
 ) -> bool {
     if !wanted(width, height) {
         return false;
@@ -121,63 +172,136 @@ pub fn ensure(
         }
         return true;
     }
-    let writing = writing();
+
+    let cancellation = std::sync::Arc::new(AtomicBool::new(false));
     {
-        let mut writing = writing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !writing.insert(target.clone()) {
-            return true;
+        let mut book = tasks().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(existing) = book.get(&target) {
+            match &existing.state {
+                TaskState::Queued | TaskState::Generating => return true,
+                TaskState::Cancelled if !existing.finished => return true,
+                TaskState::Failed(_) | TaskState::Cancelled if !retry => return false,
+                TaskState::Failed(_) | TaskState::Cancelled => {}
+            }
         }
+        book.insert(target.clone(), Task {
+            state: TaskState::Queued,
+            cancel: std::sync::Arc::clone(&cancellation),
+            finished: false,
+        });
     }
+
     let source = media.to_owned();
     let size = size_for(width, height);
     crate::scheduler().submit(Priority::Proxy, move || {
-        match write(&source, &target, size, range) {
+        {
+            let mut book = tasks().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let Some(task) = book.get_mut(&target) else { return; };
+            if cancellation.load(Ordering::Acquire) {
+                task.state = TaskState::Cancelled;
+                task.finished = true;
+                return;
+            }
+            task.state = TaskState::Generating;
+        }
+
+        let result = write_cancellable(&source, &target, size, range, &cancellation);
+        let mut book = tasks().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(task) = book.get_mut(&target) else { return; };
+        if !std::sync::Arc::ptr_eq(&task.cancel, &cancellation) {
+            return;
+        }
+        if cancellation.load(Ordering::Acquire) {
+            task.state = TaskState::Cancelled;
+            task.finished = true;
+            return;
+        }
+        match result {
             Ok(()) => {
-                crate::scheduler()
-                    .pool()
-                    .adopt_proxy(Path::new(&source), target.clone());
+                crate::scheduler().pool().adopt_proxy(Path::new(&source), target.clone());
+                book.remove(&target);
                 log::info!("{source}: proxy written to {}", target.display());
             }
-            Err(error) => log::warn!("{source}: no proxy: {error}"),
+            Err(error) => {
+                log::warn!("{source}: no proxy: {error}");
+                if let Some(task) = book.get_mut(&target) {
+                    task.state = TaskState::Failed(error);
+                    task.finished = true;
+                }
+            }
         }
-        writing
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(&target);
     });
     true
 }
 
-/// The proxies being written now, by target, so one is never queued
-/// twice and a sweep leaves it for its writer to finish.
-fn writing() -> &'static Mutex<HashSet<PathBuf>> {
-    static WRITING: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
-    WRITING.get_or_init(|| Mutex::new(HashSet::new()))
+/// Reads the current state for a source. Missing source media is a recoverable
+/// error rather than a reason to stop the timeline.
+pub fn status(
+    project: &Path,
+    media: &str,
+    width: u32,
+    height: u32,
+    range: Option<ColorRange>,
+    hdr: bool,
+) -> Status {
+    if !wanted(width, height) {
+        return Status { state: "notNeeded".to_owned(), detail: None };
+    }
+    let Some(target) = path_for(project, media, range, hdr) else {
+        return Status { state: "failed".to_owned(), detail: Some("Source media is unavailable.".to_owned()) };
+    };
+    if target.is_file() {
+        return Status { state: "ready".to_owned(), detail: None };
+    }
+    let book = tasks().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    match book.get(&target).map(|task| &task.state) {
+        Some(TaskState::Queued) => Status { state: "queued".to_owned(), detail: None },
+        Some(TaskState::Generating) => Status { state: "generating".to_owned(), detail: None },
+        Some(TaskState::Failed(error)) => Status { state: "failed".to_owned(), detail: Some(error.clone()) },
+        Some(TaskState::Cancelled) => Status { state: "cancelled".to_owned(), detail: None },
+        None => Status { state: "notStarted".to_owned(), detail: None },
+    }
 }
 
-/// Removes the proxies under `project` that `keep` does not name: the
-/// copies of media no longer in the project, or read as a range they no
-/// longer are. Nothing else sweeps this folder, and a proxy is a
-/// quarter-size copy of every file over HD the project ever held
-/// (audit 2026-09-23, #15). One being written is left for its writer.
-/// Returns how many files went.
+/// Cancels a queued or running proxy for one source.
+pub fn cancel(project: &Path, media: &str, range: Option<ColorRange>, hdr: bool) -> bool {
+    let Some(target) = path_for(project, media, range, hdr) else { return false; };
+    let mut book = tasks().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(task) = book.get_mut(&target) else { return false; };
+    task.cancel.store(true, Ordering::Release);
+    task.state = TaskState::Cancelled;
+    true
+}
+
+/// Cancels all proxy work owned by a project.
+pub fn cancel_project(project: &Path) -> usize {
+    let prefix = project.join("cache").join("proxy");
+    let mut book = tasks().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut cancelled = 0;
+    for (path, task) in book.iter_mut() {
+        if path.starts_with(&prefix) && matches!(&task.state, TaskState::Queued | TaskState::Generating) {
+            task.cancel.store(true, Ordering::Release);
+            task.state = TaskState::Cancelled;
+            cancelled += 1;
+        }
+    }
+    cancelled
+}
+
+/// Removes stale proxy files, leaving every queued or active task alone.
 pub fn sweep(project: &Path, keep: &HashSet<PathBuf>) -> usize {
     let dir = project.join("cache").join("proxy");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return 0;
-    };
-    let writing = writing()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Ok(entries) = std::fs::read_dir(&dir) else { return 0; };
+    let book = tasks().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut removed = 0;
     for entry in entries.flatten() {
         let path = entry.path();
+        let active = book.get(&path).is_some_and(|task| {
+            !task.finished
+                || matches!(&task.state, TaskState::Queued | TaskState::Generating)
+        });
         if path.extension().is_some_and(|extension| extension == "mp4")
-            && !keep.contains(&path)
-            && !writing.contains(&path)
-            && std::fs::remove_file(&path).is_ok()
+            && !keep.contains(&path) && !active && std::fs::remove_file(&path).is_ok()
         {
             removed += 1;
         }
@@ -196,8 +320,19 @@ pub fn sweep(project: &Path, keep: &HashSet<PathBuf>) -> usize {
 pub fn write(
     source: &str,
     target: &Path,
+    size: (u32, u32),
+    range: Option<ColorRange>,
+) -> Result<(), String> {
+    write_cancellable(source, target, size, range, &AtomicBool::new(false))
+}
+
+/// Writes a proxy while observing cancellation between decoded frames.
+pub fn write_cancellable(
+    source: &str,
+    target: &Path,
     (width, height): (u32, u32),
     range: Option<ColorRange>,
+    cancellation: &AtomicBool,
 ) -> Result<(), String> {
     let info = concat_media::probe(source).map_err(|error| error.to_string())?;
     let (rate, signal) = info
@@ -247,10 +382,17 @@ pub fn write(
     }
     .map_err(|error| error.to_string())?;
     let result = (|| {
-        while let Some(frame) = decoder.next_frame().map_err(|error| error.to_string())? {
-            encoder
-                .write_frame(&frame)
-                .map_err(|error| error.to_string())?;
+        loop {
+            if cancellation.load(Ordering::Acquire) {
+                return Err("proxy generation cancelled".to_owned());
+            }
+            let Some(frame) = decoder.next_frame().map_err(|error| error.to_string())? else {
+                break;
+            };
+            if cancellation.load(Ordering::Acquire) {
+                return Err("proxy generation cancelled".to_owned());
+            }
+            encoder.write_frame(&frame).map_err(|error| error.to_string())?;
         }
         encoder.finish().map_err(|error| error.to_string())
     })();
@@ -258,7 +400,15 @@ pub fn write(
     // and a finished encoder keeps its output open until it is dropped.
     drop(encoder);
     drop(decoder);
+    if cancellation.load(Ordering::Acquire) {
+        let _ = std::fs::remove_file(&partial);
+        return Err("proxy generation cancelled".to_owned());
+    }
     match result {
+        Ok(()) if cancellation.load(Ordering::Acquire) => {
+            let _ = std::fs::remove_file(&partial);
+            Err("proxy generation cancelled".to_owned())
+        }
         Ok(()) => std::fs::rename(&partial, target)
             .map_err(|error| format!("{}: {error}", target.display())),
         Err(error) => {
@@ -473,15 +623,22 @@ mod tests {
         for file in [&kept, &stale, &busy, &partial] {
             std::fs::write(file, b"x").expect("writes");
         }
-        writing()
+        tasks()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(busy.clone());
+            .insert(
+                busy.clone(),
+                Task {
+                    state: TaskState::Generating,
+                    cancel: std::sync::Arc::new(AtomicBool::new(false)),
+                    finished: false,
+                },
+            );
         let keep: HashSet<PathBuf> = [kept.clone()].into_iter().collect();
         assert_eq!(sweep(&scratch, &keep), 1);
         assert!(kept.is_file() && busy.is_file() && partial.is_file());
         assert!(!stale.is_file());
-        writing()
+        tasks()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&busy);

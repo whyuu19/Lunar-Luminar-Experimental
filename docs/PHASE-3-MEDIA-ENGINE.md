@@ -29,7 +29,7 @@ The active Android path is:
 
 The legacy adapter remains the deliberate boundary around the native session. UI widgets receive immutable editor presentations and Android bitmaps; they do not own FFmpeg decoders, reader pools, or native session objects.
 
-Preview rendering, still/filmstrip generation, waveform extraction, and import/probe work are dispatched through their application-owned worker dispatchers. The existing preview ordering logic conflates superseded UI requests and prevents a late cancelled request from publishing a stale frame.
+Preview rendering, still/filmstrip generation, waveform extraction, and import/probe work are dispatched through their application-owned worker dispatchers. Compose preview effects use a conflated playhead stream so rapid input is coalesced while decode stays off the UI thread. A cancelled effect cannot publish its result after its coroutine scope is cancelled; a synchronous FFmpeg call already underway may still run to completion before the worker returns.
 
 ## 3. Scheduling, cancellation, and bounded memory
 

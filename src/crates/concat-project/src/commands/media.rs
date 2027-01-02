@@ -58,7 +58,7 @@ pub(super) fn apply(
                 audio_tracks: item.audio_tracks,
                 origin: item.origin,
                 placeholder: false,
-                color_range: None,
+                color_range: item.color_range,
                 color_space: item.color_space,
                 extra: Default::default(),
             });
@@ -109,6 +109,7 @@ pub(super) fn apply(
             media.audio_codec = item.audio_codec;
             media.has_audio = item.has_audio;
             media.audio_tracks = item.audio_tracks;
+            media.color_range = item.color_range;
             media.color_space = item.color_space;
             media.placeholder = false;
             let kind = match item.kind {

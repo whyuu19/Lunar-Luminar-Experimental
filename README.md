@@ -387,7 +387,7 @@ The first architecture-contract slice has been added:
 - Backend-neutral editor/session, command, event, media, preview-frame lease, export-job, and runtime-provider contracts.
 - Android/Compose types are intentionally excluded from the domain and engine API contracts.
 
-**Phase 0 status correction (2027-01-01):** the earlier claim that the active UI boundary migration was complete is superseded by the active-entrypoint re-audit below. The configured editor still uses a legacy `EditorViewModel` that opens and owns `MobileSession` and stores `TimelineView`. Some presentation paths have since been moved behind application ports: Preview/cover frames use `PreviewCoordinator`, and BasicPanel transform reads use `EditorTimelineReadCoordinator`; the `EditorScreen` and `BasicPanel` no longer read `vm.session` directly. These are incremental slices, not a full application-owned session cutover. Phase 0's architecture foundation is present; active UI/application ownership remains a Phase 2 integration blocker.
+**Phase 0 integration closeout (2027-01-02):** the earlier active-entrypoint audit is superseded by the Phase 2 implementation closeout below. The configured editor creates one `EditorWorkspaceServices` instance through `CapCraftApplication`; `EditorViewModel` consumes immutable presentation state and application ports; and `LegacyEditorCoordinator` owns and releases the single native `MobileSession`. Compose widgets do not own native sessions or media decoders. The preserved editor layout remains unchanged.
 
 **Completion criteria**
 - UI source no longer requires old engine implementation types to define its public state/commands.
@@ -455,7 +455,7 @@ The source-level Timeline Engine core is implemented:
 - ALLOW, REJECT, and RIPPLE_FORWARD overlap policies are available.
 - Each successful edit dispatches one atomic `ReplaceTrackClips` command through `ProjectWorkspace`, preserving canonical state and the existing undo/redo history.
 
-The UI layout was not changed. Move, Trim, Split, Duplicate, and Delete intents pass through a persistent frame-based session bridge before the existing legacy session adapter executes them; refreshed legacy presentations reconcile the retained workspace and are then published to the UI. Cross-track moves now use an atomic `TransferClip` project command: source removal and destination insertion share one revision and history entry, and the compatibility bridge routes cross-track move intents through `TimelineEditor`. The coordinator now retains one canonical timeline workspace for the active editor session and reconciles it after legacy mutations and undo/redo while preserving project identity and monotonic revisions. Reconciliation currently uses `ProjectWorkspace.replaceSnapshot`, so canonical history is reset and the legacy session remains the physical mutation and UI-facing undo/redo owner. This is a persistent session mirror, not yet a full backend migration. Phase 2 remains open until canonical backend/history ownership is completed. See `docs/PHASE-2-TIMELINE-ENGINE.md`.
+The UI layout was not changed. This paragraph records the initial 2027-01-01 bridge snapshot and is superseded by the Phase 2 implementation closeout dated 2027-01-02 near the end of this README. The current closeout confirms canonical workspace history, application-owned mutation coordination, and the active UI boundary; it is the authoritative Phase 2 status. See `docs/PHASE-2-TIMELINE-ENGINE.md`.
 
 ### Phase 3 — Media Engine
 
@@ -476,6 +476,18 @@ The UI layout was not changed. Move, Trim, Split, Duplicate, and Delete intents 
 - Source/proxy mapping preserves timing and asset identity.
 - Media errors and proxy states are visible and recoverable.
 - No media decoder is owned by a UI widget.
+
+**Current execution status (2027-01-02) — Complete at source level**
+
+- URI imports are copied into the project media store through a temporary file and atomic rename, then probed off the UI thread. The media bin persists duration, kind, dimensions, rational frame-rate metadata, codecs, every audio stream, color range, and HDR/SDR signal. Duplicate source paths resolve to the existing media identity.
+- The FFmpeg decoder/probe/audio-sample interfaces are used behind the native session and Android application adapters. Preview, still, filmstrip, and waveform requests run through application coordinators on dedicated worker dispatchers; Compose receives presentation data and bitmaps, never decoder instances.
+- The priority scheduler reserves foreground capacity, places playback/filmstrip/poster/waveform/artwork/proxy work in distinct lanes, replaces obsolete queued playback frames when the cursor changes, and limits proxy generation to one worker at a time. The reader pool bounds warm readers; source and treated frame caches use byte-budgeted LRU eviction. Playback prefetch is limited to eight frame instants ahead.
+- Waveforms are produced by streaming decoded audio into min/max buckets rather than retaining full audio samples. Project-cached peaks use a 1,000-bucket-per-second source pyramid; the UI requests a bounded number of display buckets.
+- Proxy generation is now connected to playback. Large video sources are eligible above Full HD; generated files preserve the source's temporal rate, aspect ratio, and HDR/SDR path, are written to a temporary file, and are adopted into the reader pool only after completion. Requests are keyed by source identity/stat, range, and signal type. Still preview and export continue to read the original source; proxy use is confined to moving/scrubbing reader requests.
+- Proxy generation exposes queued, generating, ready, failed, cancelled, disabled, and not-needed states through the native session, application coordinator, ViewModel, and editor menu. Users can enable/disable playback proxies, inspect per-media status and failure details, retry failures, and cancel generation. The preference persists locally.
+- Import activity and import failures continue to use the existing editor busy/error feedback. Media decode work remains outside UI widgets.
+
+This is a source-level implementation closeout only. No Gradle build, tests, APK generation, benchmark, device check, or CI was run. Executable verification remains deferred to Phase 11. A blocking FFmpeg decode already in progress cannot be interrupted mid-call; stale UI requests are cancelled/discarded at the coroutine boundary, and proxy writing cooperatively stops between decoded frames. Proxy progress is stage-based rather than a percentage/ETA estimate. See `docs/PHASE-3-MEDIA-ENGINE.md`.
 
 ### Phase 4 — Animation Engine
 
@@ -709,9 +721,9 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 - **Architecture direction:** agreed.
 - **README roadmap:** this document.
-- **Implementation roadmap:** Phase 0 — architecture foundation established; final active-UI decoupling remains subject to the Phase 2 entry-point integration; Phase 1 — Complete (source-level Project Core); Phase 2 — timeline core implemented, canonical mutation/history ownership and active UI/application binding remain open; Phase 3 is blocked until Phase 2 closure.
-- **New engine modules:** not yet implemented as a complete replacement. The canonical Project Core and session-command handoff contracts are established; engine implementations follow in Phases 2–8.
-- **Legacy UI coupling:** the active screen now creates one `EditorWorkspaceServices` instance through `CapCraftApplication`; `EditorViewModel` opens the workspace and the `LegacyEditorCoordinator` owns/releases the single native session. `TimelineView`, `ClipView`, `RowView`, and `RowKind` used by the existing UI are aliases to immutable `TimelinePresentation` records, not native session models. Supported edits and lifecycle/playback/history intents use the coordinator; unmapped JSON commands are rejected rather than executed through a native receiver fallback. Preview and export use their application ports; media imports and timeline thumbnails/waveforms/auto-adjustment now use `EditorCoordinator` and `ThumbnailCoordinator`. Remaining Phase 2 work is complete transaction evidence for all resource/async side effects, unique gesture lifecycle IDs, and canonical history ownership; native `MobileSession` remains isolated inside the legacy adapter.
+- **Implementation roadmap:** Phase 0 — complete at source level; Phase 1 — complete at source level; Phase 2 — complete at source level; Phase 3 — Media Engine complete at source level. Phases 4–10 remain planned/in implementation; Phase 11 remains the only executable verification stage.
+- **New engine modules:** the canonical Project Core and timeline/session contracts are in place, and media probing, FFmpeg decoding, derivative generation, scheduling, bounded caches, and proxy integration are implemented. Animation, compositing, effects, preview hardening, export, and storage/recovery continue in their later phases.
+- **Legacy UI coupling:** the active screen creates one `EditorWorkspaceServices` instance through `CapCraftApplication`; `EditorViewModel` consumes immutable application presentations and ports; and `LegacyEditorCoordinator` owns/releases the single native `MobileSession`. `TimelineView`, `ClipView`, `RowView`, and `RowKind` are aliases to immutable presentation records, not native models. Media import and metadata probing use the editor coordinator; filmstrips, stills, and waveforms use `ThumbnailCoordinator`; preview requests use `PreviewCoordinator`. UI widgets do not own native sessions, decoders, or engine worker dispatchers.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
 ### Phase tracking
@@ -720,8 +732,8 @@ No build/test/CI success may be claimed before the relevant checks have actually
 |---|---|---|
 | 0 | Architecture foundation and legacy decoupling | **Complete** — app-owned presentation/ports, UI legacy dependency scan clean (57 Kotlin files), session/catalog/media/preview/export adapters isolated, and close/release/cancellation ownership documented |
 | 1 | Project Core | **Complete** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, workspace aggregate, engine command adapter, project factory, and atomic document-store repository contract; durable platform storage remains Phase 9 |
-| 2 | Timeline Engine | Core + persistent session workspace bridge; canonical backend/history open |
-| 3 | Media Engine | Planned |
+| 2 | Timeline Engine | **Complete at source level** — canonical mutation/history ownership, active editor ports, gesture correlation, and transaction evidence |
+| 3 | Media Engine | **Complete at source level** — import/probe metadata, async decode/derivatives, bounded scheduler/cache, and user-controlled proxy integration |
 | 4 | Animation Engine | Planned |
 | 5 | 2D Compositing Engine | Planned |
 | 6 | Effects and Transitions | Planned |

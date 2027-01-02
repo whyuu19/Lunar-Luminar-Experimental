@@ -245,6 +245,9 @@ pub struct NewMedia {
     /// nothing.
     #[serde(default)]
     pub origin: Option<MediaOrigin>,
+    /// The levels the source video is tagged with, or None when unknown.
+    #[serde(default)]
+    pub color_range: Option<ColorRange>,
     /// What the probe found the picture recorded in; see
     /// `MediaItem::color_space`. Defaulted, for a caller from before it,
     /// to SDR.

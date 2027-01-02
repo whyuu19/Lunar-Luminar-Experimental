@@ -487,7 +487,7 @@ pub(super) fn apply(
                         audio_tracks: item.audio_tracks,
                         origin: item.origin,
                         placeholder: false,
-                        color_range: None,
+                        color_range: item.color_range,
                         color_space: item.color_space,
                         extra: Default::default(),
                     });

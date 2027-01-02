@@ -10,6 +10,7 @@ import io.github.artcraftandroid.capcraft.core.setLinkage as legacySetLinkage
 import io.github.artcraftandroid.capcraft.core.setMuted as legacySetMuted
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorCoordinator
+import io.github.artcraftandroid.capcraft.application.editor.MediaProxyStatusPresentation
 import io.github.artcraftandroid.capcraft.application.editor.FontFacePresentation
 import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.PackageParameterPresentation
@@ -1414,6 +1415,35 @@ class LegacyEditorCoordinator(
             withContext(Threads.commands) { legacySetMuted(muted) }
         }
     }
+
+    override suspend fun setProxyEnabled(enabled: Boolean) {
+        withContext(Threads.commands) {
+            (legacySession ?: error("The editor session is closed.")).setProxyEnabled(enabled)
+        }
+    }
+
+    override suspend fun proxyStatuses(): List<MediaProxyStatusPresentation> =
+        withContext(Threads.commands) {
+            legacySession?.proxyStatuses().orEmpty().map {
+                MediaProxyStatusPresentation(
+                    mediaId = it.mediaId,
+                    name = it.name,
+                    state = it.state,
+                    detail = it.detail,
+                )
+            }
+        }
+
+    override suspend fun retryProxy(mediaId: String) {
+        withContext(Threads.commands) {
+            (legacySession ?: error("The editor session is closed.")).retryProxy(mediaId)
+        }
+    }
+
+    override suspend fun cancelProxy(mediaId: String): Boolean =
+        withContext(Threads.commands) {
+            legacySession?.cancelProxy(mediaId) ?: false
+        }
 
     override suspend fun importMedia(uri: Uri): String =
         executeCoordinatorMutation(
