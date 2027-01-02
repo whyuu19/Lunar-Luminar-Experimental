@@ -664,8 +664,11 @@ This is a source-level closeout only. No Gradle/Rust build, tests, generated Uni
 3. Perform source-level architecture review for dependency direction, ownership, cancellation, bounded queues/caches, and error propagation. This is code review only; do not execute tests or builds.
 4. Reconcile preview and export so both consume the same project semantics while retaining separate quality/execution policies.
 5. Remove obsolete migration adapters and unfinished legacy coupling that are no longer required.
-6. Update technical documentation, phase status, known limitations, and the final test matrix.
-7. Freeze a candidate revision for the final verification phase.
+6. Execute the approved full product rebrand: apply the selected Lunar launcher icon and establish the complete visual/product identity across Android launcher assets, app name, splash screen, UI theme, metadata, package/application identifiers where migration-safe, repository references, and documentation.
+7. Update technical documentation, phase status, known limitations, and the final test matrix.
+8. Freeze a candidate revision for the final verification phase.
+
+**Approved launcher icon direction (user-provided, 2027-01-02; see [Branding Direction](docs/BRANDING-DIRECTION.md)):** use the supplied dark rounded-square icon with the violet/white stylized video mark, play triangle, orbital crescent, and sparkle as the definitive launcher identity reference. Phase 10 must derive Android adaptive-icon foreground/background and required density variants from this approved artwork, preserving legibility and safe-zone padding. Do not substitute a generic icon or redesign the mark without explicit approval.
 
 **Completion criteria**
 - Phases 0–9 are implemented and integrated.
@@ -673,6 +676,9 @@ This is a source-level closeout only. No Gradle/Rust build, tests, generated Uni
 - No planned core module or critical UI-to-engine workflow remains unimplemented.
 - Source-level review and documentation are complete.
 - The final test matrix and Android device matrix are prepared.
+- The approved launcher artwork is applied consistently to Android adaptive launcher assets and documented product identity.
+- App name, splash, UI branding, metadata, and repository/documentation references are reconciled without leaving contradictory legacy branding.
+- Any package/application ID migration is explicitly assessed for install/update compatibility and documented before changing it.
 - No build, test, APK execution, device test, benchmark, or CI workflow has been run during this phase.
 
 ### Phase 11 — Final Testing, CI, and Stabilization
