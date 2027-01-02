@@ -1,8 +1,10 @@
 # Lunar Luminar Experimental
 
-Lunar Luminar is an Android-first, 2D video-editing application with a CapCut-inspired editing workflow and a separately designed hybrid Kotlin/C++ engine.
+**Product direction:** Lunar Luminar is being developed as an independent Android-first 2D video editor. It will own its product identity, UI/UX, application architecture, project model, and roadmap while selectively retaining or replacing reusable open-source components under their applicable licenses.
 
-The project studies architectural principles from [AbsentMotion](https://github.com/Comett1225/AbsentMotion), but does **not** copy its implementation, product identity, assets, or feature scope. AbsentMotion is an architectural reference; CapCut is the product/workflow reference.
+**Current provenance:** the repository began as a modified CapCraft Android source snapshot. It is therefore currently a fork/derivative at source level—not yet a cleanly separated independent implementation. The independent-product direction is an approved target, and the migration is ongoing; do not describe it as completed until the source, build identity, automation, and dependency boundaries have actually been migrated. See [Product identity and source provenance](docs/PRODUCT-IDENTITY-AND-PROVENANCE.md) and [UPSTREAM.md](UPSTREAM.md).
+
+Lunar may study broad architectural principles from [AbsentMotion](https://github.com/Comett1225/AbsentMotion), but must not copy its implementation, product identity, assets, or private details. CapCut is a workflow inspiration only—not Lunar's upstream, source base, or product identity.
 
 > **Product boundary:** Lunar is a 2D video editor. It is not a 3D animation, 3D scene, or 3D compositing application. No 3D editor, 3D camera, mesh, lighting, or 3D scene pipeline is in scope.
 
@@ -12,11 +14,11 @@ The project studies architectural principles from [AbsentMotion](https://github.
 
 | Area | Decision |
 |---|---|
-| Product direction | CapCut-inspired mobile video editing |
+| Product direction | Independent Android 2D video editor; familiar mobile editing workflow without adopting another product's identity |
 | Architectural reference | AbsentMotion's broad engineering principles |
 | Application platform | Android-first |
 | Application/UI language | Kotlin |
-| Engine implementation | Hybrid Kotlin + C++ |
+| Engine implementation | Existing source includes Rust engine crates and Kotlin Android integration; architecture migration remains in progress |
 | Graphics foundation | Custom rendering abstraction |
 | Editing dimension | 2D |
 | Project authority | One canonical project model |
@@ -90,8 +92,8 @@ The system is divided into four cooperating layers.
 └──────────────────────────────┬───────────────────────────┘
                                │ platform adapters / FFI
 ┌──────────────────────────────▼───────────────────────────┐
-│                    Android / Native                      │
-│ Android Media APIs · Files · Codec · GPU · C++ Backend    │
+│                 Platform / Native Adapters                │
+│ Android Media APIs · Files · Codec · GPU · Rust / FFI      │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -102,9 +104,9 @@ The system is divided into four cooperating layers.
 - **Core engine:** owns project semantics, time evaluation, media orchestration, 2D composition, preview/export orchestration, and storage contracts.
 - **Platform/native adapters:** implement OS-specific media, file, codec, GPU, and native execution details behind stable interfaces.
 
-### 3.2 Kotlin/C++ boundary
+### 3.2 Kotlin / native-engine boundary
 
-Kotlin is responsible for application integration, lifecycle, session orchestration, platform services, and high-level engine coordination. C++ is intended for performance-sensitive native processing such as frame processing, composition, and backend execution where profiling justifies it.
+The current repository contains Rust engine crates with Kotlin Android integration and native/FFI boundaries. Older Kotlin/C++ wording is stale and must not be treated as an accurate description of the current implementation. The long-term native boundary is implementation-neutral: retain or replace a backend only when its responsibilities, license, maintenance, Android compatibility, and performance justify that choice.
 
 The boundary must be explicit:
 
@@ -114,7 +116,7 @@ The boundary must be explicit:
 - Avoid blocking the Android main thread on native work.
 - Convert native failures into structured engine errors that Kotlin can report to the UI.
 - Make cancellation, shutdown, and resource release explicit.
-- Do not move code to C++ solely for the sake of using C++; placement must be justified by responsibility and measured need.
+- Keep backend-specific types behind adapters; do not select a language or backend merely for branding.
 
 ---
 
@@ -742,16 +744,16 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 ## 10. Current repository status
 
-### Completed migration work
+### Repository provenance and migration status
 
-- Removed the previous Rust engine workspace and legacy native/JNI engine implementation.
-- Removed legacy Kotlin engine implementation and old engine bootstrap wiring.
-- Preserved the existing Android application shell and UI source.
-- Established the Kotlin/C++ hybrid engine structure and the canonical project/timeline contracts.
+- The repository originated from a pinned CapCraft Android source snapshot; see `UPSTREAM.md`.
+- Lunar has added and modified application/domain/coordination/rendering code, but the source-tree comparison still shows substantial byte-identical upstream content. It must currently be described as a modified fork/derivative, not as fully independent.
+- The independent-product direction is now the approved target. Source separation, app identity, import automation, and per-component license/provenance review remain migration work.
+- Existing Kotlin UI/application integration and Rust engine crates are present. Do not describe the current engine as a hybrid Kotlin/C++ implementation.
 
 ### Current state — 2027-01-02
 
-- **Implementation:** Phases 0–5 are complete at source level. Phase 6 (Effects and Transitions) is the next implementation phase and remains **ON HOLD** until the current focused Android build gate succeeds.
+- **Implementation:** Phases 0–5 are complete at source level. Phase 6 (Effects and Transitions) has been authorized and is underway; the initial audit is complete, but Phase 6 implementation is not yet complete.
 - **Current verification run:** [Lunar Luminar Android Build run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) completed successfully on branch `main`, testing commit [`c1802af`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c).
 - **Build result:** workflow conclusion **SUCCESS**; the Android arm64-v8a debug APK build and upload steps both succeeded. All 17 job steps completed successfully.
 - **Artifact:** `Lunar-Luminar-debug-arm64`, 65,138,923 bytes (about 62.1 MiB), artifact ID `18464315378`. SHA-256: `6f7db5631513776b1ba75eadf35b76575992ed4d9d25eda0eda16fc61664d6c6`. The artifact expires on 2027-01-16. Download it from the [Run #23 artifacts section](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205).
@@ -768,7 +770,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | 3 | Media Engine | **Complete at source level** |
 | 4 | Animation Engine | **Complete at source level** |
 | 5 | 2D Compositing Engine | **Complete at source level** |
-| 6 | Effects and Transitions | **ON HOLD** — resume only after Run #23 and its APK upload succeed |
+| 6 | Effects and Transitions | **In progress** — initial integration audit complete; implementation pending |
 | 7 | Preview Engine | Planned |
 | 8 | Export Engine | Planned |
 | 9 | Storage and Recovery Hardening | Planned |
@@ -782,7 +784,7 @@ Update this table and the relevant phase section whenever project scope, archite
 ## 11. Reference and originality
 
 - [AbsentMotion repository](https://github.com/Comett1225/AbsentMotion) — studied as a public architectural reference for engine orchestration, media handling, timeline/project modeling, rendering, preview, and export concerns.
-- Lunar Luminar is an independent implementation with its own product scope, domain model, interfaces, code, and UI identity.
+- Lunar's approved destination is an independent product with its own product scope, domain model, interfaces, code, and UI identity. This is a target-state decision, not a claim that the current source tree has already completed the separation.
 - The product direction remains a 2D mobile video editor. Architectural inspiration does not imply feature parity with the reference project.
 
 
