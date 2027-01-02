@@ -107,12 +107,19 @@ pub struct SplitResult {
 /// no value clears the key at `at`; `clear_all` removes the entire parameter track.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct EffectKeyframeUpdate {
+    /// ID of the timeline clip that owns the effect parameter track.
     pub clip_id: String,
+    /// ID of the effect instance whose parameter is being edited.
     pub effect_id: String,
+    /// Name of the effect parameter to update.
     pub parameter: String,
+    /// Time, in seconds from the clip's start, at which the key is placed.
     pub at: f64,
+    /// Value written at this time; `None` removes the key at this time.
     pub value: Option<f64>,
+    /// Optional easing-curve control values for the key.
     pub ease: Vec<f64>,
+    /// When true, removes the complete parameter track instead of one key.
     pub clear_all: bool,
 }
 
@@ -160,10 +167,13 @@ pub struct MediaInfo {
 /// Proxy work exposed as a stable, UI-safe summary.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct MediaProxyStatus {
+    /// ID of the source media item for this proxy.
     pub media_id: String,
+    /// Human-readable source-media label shown in the editor.
     pub name: String,
     /// disabled, notNeeded, notStarted, queued, generating, ready, failed or cancelled.
     pub state: String,
+    /// Optional explanation or failure detail for the current state.
     pub detail: Option<String>,
 }
 
@@ -183,6 +193,7 @@ struct NativeProjectSnapshot {
     project_name: String,
 }
 
+/// Thread-safe native session handle for one open editing project.
 #[derive(uniffi::Object)]
 pub struct MobileSession {
     state: Mutex<State>,
