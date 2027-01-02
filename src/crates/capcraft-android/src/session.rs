@@ -257,7 +257,7 @@ impl MobileSession {
         // what follows the main clips, as it stood: carried along after the edit
         let tied = crate::linkage::before(state.session.project().active());
         let result = (|| {
-            let outcome = state.session.apply_within(name, command)?;
+            let outcome = state.session.apply_within_outcome(name, command)?;
             if let Some(moves) = lanes::pack_main(state.session.project().active()) {
                 state
                     .session

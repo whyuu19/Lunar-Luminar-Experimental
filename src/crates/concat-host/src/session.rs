@@ -279,15 +279,22 @@ impl Session {
     /// Applies one edit command as a move of `gesture`, so that a knob
     /// dragged through many values is one undo step; see
     /// `concat_project::Editor::apply_within`. `None` is a step of its own.
+    pub fn apply_within_outcome(
+        &mut self,
+        gesture: Option<&str>,
+        command: Command,
+    ) -> Result<concat_project::Outcome, String> {
+        self.editor
+            .apply_within(gesture, command)
+            .map_err(|error| error.to_string())
+    }
+
     pub fn apply_within(
         &mut self,
         gesture: Option<&str>,
         command: Command,
     ) -> Result<EditorView, String> {
-        let outcome = self
-            .editor
-            .apply_within(gesture, command)
-            .map_err(|error| error.to_string())?;
+        let outcome = self.apply_within_outcome(gesture, command)?;
         Ok(self.view_with(outcome.created_id))
     }
 
