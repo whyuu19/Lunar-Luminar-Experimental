@@ -360,7 +360,7 @@ fun Preview(vm: EditorViewModel, modifier: Modifier) {
         val boxH = with(density) { maxHeight.toPx() }
         val aspect = t.width.toFloat() / t.height.toFloat().coerceAtLeast(1f)
         val (shownW, shownH) = if (boxW / boxH > aspect) (boxH * aspect) to boxH else boxW to (boxW / aspect)
-        // the frame the engine draws: the shown size, at most 1080 on its short side
+        // the frame the engine draws: the shown size, capped by the independent preview-quality preference
         val cap = min(1f, vm.previewQuality.maxShortSide.toFloat() / min(shownW, shownH).coerceAtLeast(1f))
         val frameW = ((shownW * cap).roundToInt() / 2 * 2).coerceAtLeast(2)
         val frameH = ((shownH * cap).roundToInt() / 2 * 2).coerceAtLeast(2)
@@ -527,6 +527,7 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                         vm.stop()
                         break
                     }
+                    currentCoroutineContext().ensureActive()
                     image = b.asImageBitmap()
                     shown = frame
                     frames++
@@ -539,8 +540,13 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                         since = now
                     }
                     readyFrame = frame + 1
-                    ready = make(readyFrame) ?: break
+                    ready = make(readyFrame)
+                    if (ready == null) {
+                        vm.stop()
+                        break
+                    }
                 }
+                vm.recordPreviewSkippedFrames(skipped)
             }
         } else {
             suspend fun show(at: Long, motion: io.github.artcraftandroid.capcraft.application.preview.PreviewMotion) {
