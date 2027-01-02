@@ -348,7 +348,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
             } else {
                 val p = shown[i - none]
                 // a chosen effect with settings of its own offers Adjust on its tile
-                val adjustable = kind == "effect" && onClip && current == p.id && adjustable(p).isNotEmpty()
+                val adjustable = kind == "effect" && onClip && current == p.id && adjustable(p)
                 GridTile(
                     p.name,
                     current == p.id,
