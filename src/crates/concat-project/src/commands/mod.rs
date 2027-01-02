@@ -954,6 +954,7 @@ pub struct SplitLineage {
 
 /// What a command produced, beyond the new state: the ids it minted, so the
 /// UI can select what it just created, and whether anything changed at all.
+#[derive(Clone, Default, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     /// The id of what the command created - a clip, track, timeline, or
