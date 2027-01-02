@@ -287,7 +287,7 @@ private fun ProxyMenu(vm: EditorViewModel) {
             )
             DropdownMenuItem(
                 text = { Text(vm.proxySummary) },
-                onClick = { vm.refreshProxyStatuses(); expanded = false },
+                onClick = { scope.launch { vm.refreshProxyStatuses() }; expanded = false },
             )
             vm.proxyStatuses.filter { it.state != "notNeeded" && it.state != "disabled" }.take(6).forEach { status ->
                 val label = when (status.state) {

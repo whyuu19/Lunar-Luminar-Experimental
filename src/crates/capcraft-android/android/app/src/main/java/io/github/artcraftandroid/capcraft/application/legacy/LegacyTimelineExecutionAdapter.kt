@@ -2,7 +2,7 @@ package io.github.artcraftandroid.capcraft.application.legacy
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.core.MobileSession
-import io.github.artcraftandroid.capcraft.core.Threads
+import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import kotlinx.coroutines.withContext
 

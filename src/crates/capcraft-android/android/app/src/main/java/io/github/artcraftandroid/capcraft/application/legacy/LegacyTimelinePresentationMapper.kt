@@ -7,6 +7,9 @@ import io.github.artcraftandroid.capcraft.application.editor.presentation.Timeli
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelinePresentation
 import io.github.artcraftandroid.capcraft.application.editor.presentation.TimelineRowPresentation
 
+internal fun ULong.toRevisionLong(): Long =
+    coerceAtMost(Long.MAX_VALUE.toULong()).toLong()
+
 internal fun TimelineView.toPresentation(): TimelinePresentation =
     TimelinePresentation(
         name = name,
@@ -15,7 +18,7 @@ internal fun TimelineView.toPresentation(): TimelinePresentation =
         fpsNumerator = fpsNum.coerceAtLeast(1L),
         fpsDenominator = fpsDen.coerceAtLeast(1L),
         durationUs = durationUs,
-        revision = revision,
+        revision = revision.toRevisionLong(),
         canUndo = canUndo,
         canRedo = canRedo,
         createdId = createdId,

@@ -250,6 +250,7 @@ internal class LegacyTimelineCommandBridge(
     private fun validatesOverlayTransfer(
         result: LegacyTimelineExecutionAdapter.Result,
     ): Boolean {
+        val selectedClipId = (result.mutation as? EditorMutation.MoveClipToOverlay)?.clipId ?: return false
         val before = result.beforeTimeline.toPresentation()
         val after = result.timeline.toPresentation()
         val beforeEntries = before.rows.flatMap { row ->
@@ -264,8 +265,8 @@ internal class LegacyTimelineCommandBridge(
         if (afterEntries.any { (row, clip) -> row.trackId != clip.trackId }) return false
         val beforeRowsByClip = beforeEntries.associate { (row, clip) -> clip.id to (row to clip) }
         val afterRowsByClip = afterEntries.associate { (row, clip) -> clip.id to (row to clip) }
-        val selectedBefore = beforeRowsByClip[result.mutation.clipId] ?: return false
-        val selectedAfter = afterRowsByClip[result.mutation.clipId] ?: return false
+        val selectedBefore = beforeRowsByClip[selectedClipId] ?: return false
+        val selectedAfter = afterRowsByClip[selectedClipId] ?: return false
         if (selectedBefore.first.kind != TimelineLaneKind.MAIN) return false
         if (selectedAfter.first.kind != TimelineLaneKind.OVERLAY) return false
         if (beforeRowsByClip.keys != afterRowsByClip.keys) return false
@@ -280,10 +281,10 @@ internal class LegacyTimelineCommandBridge(
             val afterEntry = afterRowsByClip[clipId] ?: return false
             val beforeClip = beforeEntry.second
             val afterClip = afterEntry.second
-            if (clipId != result.mutation.clipId && beforeClip.trackId != afterClip.trackId) {
+            if (clipId != selectedClipId && beforeClip.trackId != afterClip.trackId) {
                 return false
             }
-            val expectedStartUs = if (clipId != result.mutation.clipId &&
+            val expectedStartUs = if (clipId != selectedClipId &&
                 beforeEntry.first.kind == TimelineLaneKind.MAIN &&
                 beforeClip.startUs.toDouble() >= selectedEndUs.toDouble() - 1.0
             ) {

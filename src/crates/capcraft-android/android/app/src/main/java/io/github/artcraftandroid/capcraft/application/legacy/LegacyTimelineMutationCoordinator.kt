@@ -100,8 +100,8 @@ internal class LegacyTimelineMutationCoordinator(
             )
         }
         if (after != null) {
-            val beforeTrackIds = before.rows.map { it.id }.toSet()
-            val afterTrackIds = after.rows.map { it.id }.toSet()
+            val beforeTrackIds = before.rows.map { it.trackId }.toSet()
+            val afterTrackIds = after.rows.map { it.trackId }.toSet()
             val createdTracks = afterTrackIds - beforeTrackIds
             val removedTracks = beforeTrackIds - afterTrackIds
             if (createdTracks.isNotEmpty()) {

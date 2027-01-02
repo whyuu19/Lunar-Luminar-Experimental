@@ -81,7 +81,7 @@ fun CoverEditor(vm: EditorViewModel, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     fun pickAlbum() = MediaPick.open(MediaKinds.IMAGE, multiple = false) { uris ->
         scope.launch {
-            album = withContext(Dispatchers.IO) { runCatching { croppedTo(context, uris.first(), t.width, t.height) }.getOrNull() } ?: album
+            album = withContext(Dispatchers.IO) { runCatching { croppedTo(context, uris.first(), t.width.toUInt(), t.height.toUInt()) }.getOrNull() } ?: album
             tab = 1
         }
     }

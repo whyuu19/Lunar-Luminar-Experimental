@@ -266,7 +266,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    fun loadSpeechModels(kind: SpeechModelCatalog, onLoaded: (List<SpeechModelPresentation>) -> Unit, onFailed: (String) -> Unit = { message = it }) {
+    fun loadSpeechModels(kind: SpeechModelCatalog, onFailed: (String) -> Unit = { message = it }, onLoaded: (List<SpeechModelPresentation>) -> Unit) {
         viewModelScope.launch {
             runCatching { editorCoordinator.speechModels(kind) }
                 .onSuccess(onLoaded)
@@ -274,7 +274,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    fun loadAvailableVoices(onLoaded: (List<VoicePresentation>) -> Unit, onFailed: (String) -> Unit = { message = it }) {
+    fun loadAvailableVoices(onFailed: (String) -> Unit = { message = it }, onLoaded: (List<VoicePresentation>) -> Unit) {
         viewModelScope.launch {
             runCatching { editorCoordinator.availableVoices() }
                 .onSuccess(onLoaded)
@@ -630,7 +630,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             }.onSuccess {
                 if (selected != null && clip(selected!!) == null) selected = null
                 scheduleSave()
-                editorCoordinator.state.value.editorUserMessage?.let { message = it }
+                editorCoordinator.state.value.userMessage?.let { message = it }
             }.onFailure(::fail)
         }
     }
@@ -1482,7 +1482,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         command(JSONObject().put("op", "updateClip").put("clipId", clipId).put("patch", patch), gesture)
     }
 
-    private var beatsRead: Pair<ULong?, Map<String, List<Double>>> = null to emptyMap()
+    private var beatsRead: Pair<Long?, Map<String, List<Double>>> = null to emptyMap()
 
     /** Beat marks by media id, as times in the file in seconds; kept on the timeline, so undo covers them. */
     val beats: Map<String, List<Double>>
@@ -1499,7 +1499,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             return read
         }
 
-    private var captionsRead: Pair<ULong?, Set<String>> = null to emptySet()
+    private var captionsRead: Pair<Long?, Set<String>> = null to emptySet()
 
     /** The titles that are the timeline's captions, by id: made by Auto captions, Enter captions or a caption file. */
     val captions: Set<String>
@@ -1937,7 +1937,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
                 playhead = state.playheadUs
                 playing = state.isPlaying
                 state.selectedClipId?.let { selected = it }
-                state.editorUserMessage?.let { message = it }
+                state.userMessage?.let { message = it }
             }
         }
     }
