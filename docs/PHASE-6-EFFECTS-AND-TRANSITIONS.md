@@ -30,7 +30,7 @@ These are source-level observations, not claims of runtime validation.
 - [x] Persist parameter changes in `transitionIn.params` together with transition ID and duration.
 - [x] Preserve selected parameter values when duration changes.
 - [x] Apply the selected transition and its parameter values to all eligible main-track cuts.
-- [x] Expose a non-destructive enabled/bypass control for the currently selected effect or filter package; persist the model's `enabled` flag without deleting its parameters.
+- [x] Expose a non-destructive enabled/bypass control for the currently selected effect, filter, or audio package; persist the model's `enabled` flag without deleting its parameters.
 - [ ] Verify parameter-to-shader and CPU-fallback mapping through the shared preview/export evaluator in the final validation phase.
 
 ### Remaining integration work

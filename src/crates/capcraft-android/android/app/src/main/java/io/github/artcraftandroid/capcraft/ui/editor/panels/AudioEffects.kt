@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,7 +63,10 @@ fun AudioEffectsPanel(vm: EditorViewModel) {
         else if (tab == 0) p.category != "Voice" else p.category == "Voice"
     }
     val chain = remember(clip.json) { vm.clipJson(clip.id)?.optJSONArray("filters") ?: JSONArray() }
-    val current = (0 until chain.length()).map { chain.getJSONObject(it).optString("id") }.firstOrNull { it in ids }
+    val currentLink = (0 until chain.length()).map { chain.getJSONObject(it) }
+        .firstOrNull { it.optString("id") in ids }
+    val current = currentLink?.optString("id")
+    val currentEnabled = currentLink?.optBoolean("enabled", true) ?: true
 
     fun apply(id: String?) {
         val old = vm.clipJson(clip.id)?.optJSONArray("filters") ?: JSONArray()
@@ -130,6 +134,28 @@ fun AudioEffectsPanel(vm: EditorViewModel) {
             items(shown.size) { i ->
                 val p = shown[i]
                 SoundTile(p.name, current == p.id) { apply(p.id) }
+            }
+        }
+        if (current != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Enabled", style = Type.Body.copy(color = Palette.DockText))
+                Spacer(Modifier.weight(1f))
+                Switch(
+                    checked = currentEnabled,
+                    onCheckedChange = { nextEnabled ->
+                        val source = vm.clipJson(clip.id)?.optJSONArray("filters") ?: return@Switch
+                        val updated = JSONArray()
+                        for (index in 0 until source.length()) {
+                            val link = JSONObject(source.getJSONObject(index).toString())
+                            if (link.optString("id") == current) link.put("enabled", nextEnabled)
+                            updated.put(link)
+                        }
+                        vm.patch(clip.id, JSONObject().put("filters", updated))
+                    },
+                )
             }
         }
         Spacer(Modifier.height(4.dp))
