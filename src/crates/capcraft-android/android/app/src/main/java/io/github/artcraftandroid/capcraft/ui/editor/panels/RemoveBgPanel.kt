@@ -132,6 +132,7 @@ fun RemoveBgPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val scope = rememberCoroutineScope()
     var progress by remember { mutableStateOf<Pair<String, Float>?>("Removing the background" to 0f) }
+    val wasOn = remember(clip.id) { cutoutOn(vm, clip) }
     val callbacks = remember {
         object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
@@ -155,7 +156,6 @@ fun RemoveBgPanel(vm: EditorViewModel) {
             }
         }
     }
-    val wasOn = remember(clip.id) { cutoutOn(vm, clip) }
     LaunchedEffect(clip.id) {
         vm.runBackgroundRemoval(clip.id, !wasOn, callbacks)
     }

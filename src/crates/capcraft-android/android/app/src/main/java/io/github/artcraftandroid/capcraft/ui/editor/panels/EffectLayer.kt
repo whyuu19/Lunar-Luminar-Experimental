@@ -153,7 +153,7 @@ private fun EffectParameterCurveGraph(
 @Composable
 fun LayerAdjustPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip?.takeIf { it.kind == "layer" } ?: run { vm.panel = null; return }
-    val p = rememberPackages("effect").firstOrNull { it.id == clip.effectId } ?: run { vm.panel = null; return }
+    val p = rememberPackages(vm, "effect").firstOrNull { it.id == clip.effectId } ?: run { vm.panel = null; return }
     val knobs = adjustable(p)
     val params = remember(clip.json) {
         val chain = vm.clipJson(clip.id)?.optJSONArray("videoEffects")

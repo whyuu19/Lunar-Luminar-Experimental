@@ -386,7 +386,7 @@ private fun SheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
 /** A caption look's tile: sample words drawn in it, ringed when chosen. */
 @Composable
 private fun LookChip(l: CaptionLook, selected: Boolean, onClick: () -> Unit) {
-    val faces = rememberFontFaces().toMap()
+    val faces = rememberFontFaces(vm).toMap()
     Box(
         Modifier.size(78.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF3A3A3A))
             .then(if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(8.dp)) else Modifier)
@@ -425,4 +425,3 @@ private fun Switch(on: Boolean) {
     ) { Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White)) }
 }
 
-private fun mb(bytes: ULong): String = "%.0f MB".format(bytes.toLong() / 1_048_576.0)

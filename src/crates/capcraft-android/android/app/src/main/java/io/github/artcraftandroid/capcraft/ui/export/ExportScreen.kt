@@ -201,7 +201,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             val b = cover
             val t = vm.timeline
-            val aspect = if (t != null && t.height > 0u) t.width.toFloat() / t.height.toFloat() else 9f / 16f
+            val aspect = if (t != null && t.height > 0) t.width.toFloat() / t.height.toFloat() else 9f / 16f
             Box(
                 Modifier.height(300.dp).aspectRatio(aspect.coerceIn(0.4f, 2.2f)).clip(RoundedCornerShape(10.dp)).background(Color.Black),
                 contentAlignment = Alignment.Center,

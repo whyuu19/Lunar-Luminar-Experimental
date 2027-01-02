@@ -55,7 +55,7 @@ fun AudioEffectsPanel(vm: EditorViewModel) {
     var tab by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    val all = rememberPackages("audio").filter { it.id !in CLEANING }
+    val all = rememberPackages(vm, "audio").filter { it.id !in CLEANING }
     val ids = remember(all) { all.map { it.id }.toSet() }
     val shown = all.filter { p ->
         if (query.isNotBlank()) p.name.contains(query.trim(), ignoreCase = true)

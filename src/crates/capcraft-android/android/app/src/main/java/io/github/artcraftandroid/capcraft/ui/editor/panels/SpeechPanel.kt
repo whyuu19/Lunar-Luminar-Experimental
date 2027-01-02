@@ -271,7 +271,6 @@ private fun voiceLabel(raw: String): String {
     return if (parts.size >= 2 && parts.first().length == 2) "$name$accent" else name
 }
 
-private fun mb(bytes: Long): String = "%.0f MB".format(bytes / 1_048_576.0)
 
 @Suppress("unused")
 private val unusedFloat = mutableFloatStateOf(0f)
