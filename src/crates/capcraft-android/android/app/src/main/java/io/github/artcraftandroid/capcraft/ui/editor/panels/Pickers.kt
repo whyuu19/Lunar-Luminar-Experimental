@@ -511,7 +511,6 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
             }
         }
     }
-}    }
 }
 
 /** The filter on [clipId] (one of [ids], or none) put on every other picture of the main track, in one step. */
