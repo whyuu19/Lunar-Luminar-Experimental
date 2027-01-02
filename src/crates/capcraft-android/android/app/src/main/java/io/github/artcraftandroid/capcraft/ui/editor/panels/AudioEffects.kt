@@ -59,13 +59,21 @@ fun AudioEffectsPanel(vm: EditorViewModel) {
     var tab by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    val all = rememberPackages(vm, "audio").filter { it.id !in CLEANING }
+    val catalogue = rememberPackages(vm, "audio")
+    val all = catalogue.filter { it.id !in CLEANING }
     val ids = remember(all) { all.map { it.id }.toSet() }
+    val knownIds = remember(catalogue) { catalogue.map { it.id }.toSet() }
     val shown = all.filter { p ->
         if (query.isNotBlank()) p.name.contains(query.trim(), ignoreCase = true)
         else if (tab == 0) p.category != "Voice" else p.category == "Voice"
     }
     val chain = remember(clip.json) { vm.clipJson(clip.id)?.optJSONArray("filters") ?: JSONArray() }
+    val unavailablePackageIds = remember(clip.id, clip.json, knownIds) {
+        (0 until chain.length())
+            .mapNotNull { chain.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
+            .filterNot { it in knownIds }
+            .distinct()
+    }
     val currentLink = (0 until chain.length()).map { chain.getJSONObject(it) }
         .firstOrNull { it.optString("id") in ids }
     val current = currentLink?.optString("id")
@@ -138,6 +146,15 @@ fun AudioEffectsPanel(vm: EditorViewModel) {
                 val p = shown[i]
                 SoundTile(p.name, current == p.id) { apply(p.id) }
             }
+        }
+        if (unavailablePackageIds.isNotEmpty()) {
+            val shownIds = unavailablePackageIds.take(2).joinToString(", ")
+            val remainder = unavailablePackageIds.size - minOf(2, unavailablePackageIds.size)
+            Text(
+                "Unavailable audio package links: $shownIds${if (remainder > 0) " +$remainder" else ""}. Project references are preserved, but these packages cannot be adjusted here.",
+                style = Type.Small.copy(color = Palette.TextSecondary),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            )
         }
         if (current != null) {
             Row(
