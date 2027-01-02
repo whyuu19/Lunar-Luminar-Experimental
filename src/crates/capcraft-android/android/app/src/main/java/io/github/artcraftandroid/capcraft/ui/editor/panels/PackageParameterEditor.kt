@@ -226,9 +226,8 @@ internal fun PackageParameterEditor(
                             onValue("${parameter.key}.x", nextX, "$gesture-wheel")
                             onValue("${parameter.key}.y", nextY, "$gesture-wheel")
                         },
-                        onDone = { onGestureEnd("$gesture-wheel", false) },
+                        onDone = { onCommit("$gesture-wheel"); onGestureEnd("$gesture-wheel", false) },
                         onCancel = { onGestureEnd("$gesture-wheel", true) },
-                        onCommit = onCommit,
                     )
                 }
                 ValueSlider(
@@ -236,7 +235,7 @@ internal fun PackageParameterEditor(
                     parameter.min.toFloat()..parameter.max.toFloat(),
                     { "%.2f".format(it) + parameter.unit },
                     { onValue("${parameter.key}.m", it.toDouble(), "$gesture-master") },
-                    { onGestureEnd("$gesture-master", false) },
+                    { onCommit("$gesture-master"); onGestureEnd("$gesture-master", false) },
                     title = "Master",
                     onStart = { onGestureStart("$gesture-master") },
                     onCancel = { onGestureEnd("$gesture-master", true) },
