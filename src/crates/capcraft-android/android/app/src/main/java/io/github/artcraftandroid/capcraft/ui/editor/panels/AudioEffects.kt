@@ -213,7 +213,7 @@ fun AudioEffectsPanel(vm: EditorViewModel) {
 }
 
 /** Writes one audio package's static parameter values through the typed clip-property mutation. */
-private fun updateAudioParameters(
+internal fun updateAudioParameters(
     vm: EditorViewModel,
     clipId: String,
     pkg: String,
