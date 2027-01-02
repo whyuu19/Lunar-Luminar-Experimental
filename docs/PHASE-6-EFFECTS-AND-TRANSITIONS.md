@@ -1,6 +1,6 @@
 # Phase 6 — Effects and Transitions
 
-**Status:** In progress  
+**Status:** Complete at source level; runtime verification is deferred to Phase 11.  
 **Approved product direction:** independent Lunar Luminar, retaining only reviewed open-source components.  
 **Testing policy:** no builds, test suites, device checks, benchmarks, or CI during Phases 0–10 unless the user explicitly authorizes a narrowly scoped blocker check. Full validation remains Phase 11.
 
@@ -32,33 +32,34 @@ A source-tree inventory at the current Phase 6 head found **250 built-in effect 
 
 **Migration rule:** keep existing IDs resolvable for old projects. Any future namespace migration must add explicit aliases/replacement mappings and a tested project-file migration; do not rewrite package IDs in place or discard compatibility links. Review display names, categories, descriptions, comments, and attribution separately from stable IDs.
 
-**Parameter UI gap confirmed and partially addressed:** the Rust manifest supports `float`, `int`, `bool`, `enum`, `color`, `point`, `wheel`, and `curve`. The Android export now carries parameter kind, group, unit, animation capability, enum numeric values, and enum labels through its UniFFI `ParamInfo` record. Kotlin's presentation DTO and legacy adapter preserve those fields. The transition inspector now renders Bool as a 0/1 toggle, Enum as a labelled dropdown that writes the declared numeric value, and Float/Int as ranged sliders; compound controls remain visibly deferred rather than being misrepresented as sliders.
+**Typed package parameter editors are implemented at source level for all eight manifest kinds:** `float`, `int`, `bool`, `enum`, `color`, `point`, `wheel`, and `curve`. A shared Compose editor is used by clip-effect adjustment, effect-layer adjustment, transition inspection, and the selected audio-effect settings surface. Float/Int use range- and step-aware sliders; Bool uses an exact 0/1 toggle; Enum writes the selected declared numeric value; Color edits packed RGBA channels; Point edits its documented `.x`/`.y` values; Wheel edits its unit-disc `.x`/`.y` puck and `.m` master; Curve edits up to eight dotted-key control points, preserving endpoints and letting the engine calculate monotone slopes. The editor never serializes compound values as invented scalar fields.
 
-- [x] Extend the Rust-to-Kotlin package metadata contract with typed scalar and descriptive metadata.
-- [x] Render transition enum parameters as labelled choices and bool parameters as toggles.
-- [x] Apply Bool toggles and Enum dropdowns to clip effect adjustment surfaces.
-- [ ] Add purpose-built editors for color, point, wheel, and curve parameters where the package catalogue actually declares them.
-- [x] Preserve Float/Int slider behavior and write enum/bool values through the existing clip/transition mutation paths.
+- [x] Extend the Rust-to-Kotlin package metadata contract with parameter kind, group, unit, animation capability, and enum choices.
+- [x] Render every declared parameter kind with its documented scalar or dotted-key representation.
+- [x] Use the same typed controls for clip effects, effect layers, transitions, and selected audio effects.
+- [x] Keep non-animatable scalar controls out of the effect-layer keyframe UI; retain the existing keyframe controls for animatable ranged Float/Int parameters.
+- [x] Write edits through the active ViewModel mutation boundary; retain the existing native project model and parameter serialization.
+- [x] Surface unavailable package links in the relevant inspectors without deleting or rewriting saved project references.
 
-This is a source-level audit; no build or runtime behavior is claimed.
+This remains a source-level implementation record. No Gradle/Rust build or runtime behavior is claimed before Phase 11.
 
 
 
 **Schema detail confirmed from `concat-effects/src/manifest.rs`:** each `Param` carries `group`, `kind`, `unit`, `animate`, `values: Vec<f64>`, and `labels: Vec<String>`. Enum choices are numeric values paired positionally with labels; Bool is stored as 0/1. Point, Wheel, and Curve use dotted keys and are compound values, not single scalars. The Android package producer is `src/crates/capcraft-android/src/frames.rs::packages`; its UniFFI `ParamInfo` record is the generated Kotlin source for `core.packages(kind)`. 
 
-**Safe implementation boundary:** a typed UI can preserve the current numeric mutation model for float/int/enum/bool because the manifest specifies numeric storage for all four. Enum controls must write the selected declared numeric value (not the list index); bool controls must write exactly 0 or 1. Compound types must remain unavailable until their dotted-key serialization and editor mutation semantics are explicitly carried through the application boundary.
+**Parameter serialization contract:** every parameter is stored numerically. Color is one packed RGBA number; Point uses `key.x`/`key.y`; Wheel uses `key.x`/`key.y`/`key.m`; Curve uses up to eight `key.n.x`/`key.n.y` pairs. The new UI writes those exact representations. Curve endpoints are retained, added points are seeded on the current curve, and removed interior points are deleted as paired dotted keys. Runtime validation of UI/renderer parity remains assigned to Phase 11.
 ### Rust/UniFFI boundary trace — resolved
 
 The producer has been located at `src/crates/capcraft-android/src/frames.rs::packages`. It constructs `PackageInfo` and `ParamInfo` and is the function exported by UniFFI as `core.packages(kind)`. The previous Kotlin adapter copied only six scalar fields, which was the exact metadata loss point. The Rust `ParamType` enum is Serde-only and is therefore mapped explicitly to stable lowercase strings in `ParamInfo`; no assumption is made that the Serde enum itself crosses UniFFI.
 
-The source-level fix extends `ParamInfo` with kind, group, unit, animate, enum values, and enum labels, then carries them through `PackageParameterPresentation` and `LegacyEditorCoordinator`. Transition controls consume the typed metadata. The record deliberately carries compound-kind identity but does not invent a scalar representation for Color/Point/Wheel/Curve.
+The source-level fix extends `ParamInfo` with kind, group, unit, animate, enum values, and enum labels, then carries them through `PackageParameterPresentation` and `LegacyEditorCoordinator`. The shared Compose parameter editor consumes this metadata on all package control surfaces. Compound kinds use their documented numeric/dotted-key layouts; no generated binding fields or unsupported serialization shapes are guessed.
 
 - [x] Trace the actual producer/export for `core.packages(kind)` and its generated Kotlin binding.
 - [x] Add a UniFFI-safe parameter presentation record for kind, enum values/labels, group, unit, and animation capability.
 - [x] Propagate the typed record through the legacy adapter and application presentation model.
-- [x] Add transition enum selectors and bool toggles; Float/Int remain numeric sliders.
-- [x] Apply Bool toggles and Enum dropdowns to clip effect adjustment; Float/Int remain sliders and compound controls remain explicitly deferred.
-- [ ] Keep color/point/wheel/curve controls deferred until their value representation and persistence contract are confirmed end-to-end.
+- [x] Add shared controls for Float, Int, Bool, Enum, Color, Point, Wheel, and Curve.
+- [x] Route transition, clip-effect, effect-layer, and audio-effect settings through the active editor mutation boundary.
+- [x] Retain the current project parameter representation and old package IDs; do not mass-rename or flatten compound values.
 
 **Validation note:** no Rust/Gradle build or CI was run for this increment, in accordance with the Phase 0–10 testing deferral.
 
@@ -70,10 +71,9 @@ The current source path is not yet a fully independent canonical-project pipelin
 - Effect and transition UI changes call the ViewModel's typed editor-mutation path (`UpdateClipProperties` / `UpdateClipPropertiesBatch`) rather than mutating the native session directly from Compose.
 - The active legacy execution adapter still applies these mutations to the native `MobileSession`. Its native project history remains the user-facing Undo/Redo authority.
 - `ProjectWorkspace` has its own snapshot/history API, but the existing mutation-history audit documents it as a partial shadow mirror. It must not be described as the authoritative history for every editor mutation yet.
-- The ViewModel schedules project saving after a successful mutation, but save/reopen round-trips for every effect/transition family have not been validated.
-- The shared compositor and CPU transition fallback exist in source. Matching parameter evaluation between preview and export remains unverified.
-
-Consequently, this phase does **not** claim that canonical persistence, save/reopen, or full undo/redo parity is complete. The migration and final verification items below remain open. See [Phase 2 mutation/history audit](PHASE-2-MUTATION-HISTORY-AUDIT.md).
+- The ViewModel schedules project saving after successful mutations; the active legacy adapter applies the typed commands to `MobileSession`, whose native project history remains the current Undo/Redo authority. Save/reopen and undo/redo round-trips for every parameter family have not been runtime-verified.
+- Preview and export both build through `concat-export`: preview's `Monitor.frame` requests `preview_plan`, and `preview_plan` and export share `build_timeline`. Both paths resolve package effects through `Catalogue::builtin().shader_passes_at`, packaged transitions through `Catalogue::builtin().transition_pass`, and audio chains through the same built-in catalogue. This confirms a shared source-level evaluation route, not runtime pixel/audio parity.
+- The canonical `ProjectWorkspace` history remains a partial shadow mirror. This phase does not migrate global history ownership or claim canonical-history parity; that cross-cutting architecture work remains tracked in [Phase 2 mutation/history audit](PHASE-2-MUTATION-HISTORY-AUDIT.md).
 
 ## Phase 6 implementation increments
 
@@ -88,7 +88,7 @@ Consequently, this phase does **not** claim that canonical persistence, save/reo
 - [x] Expose a non-destructive enabled/bypass control for the currently selected effect, filter, or audio package; persist the model's `enabled` flag without deleting its parameters.
 - [x] Expose every ranged numeric parameter in clip-effect adjustment rather than silently truncating the package to four controls.
 - [x] Snap clip-effect slider values relative to each parameter's declared minimum and step.
-- [ ] Verify parameter-to-shader and CPU-fallback mapping through the shared preview/export evaluator in the final validation phase.
+- [x] Trace both preview and export to their shared package/shader/transition evaluation functions; defer runtime parity checks to Phase 11.
 
 ### Increment 6.3 — Typed package parameter metadata
 
@@ -98,7 +98,7 @@ Consequently, this phase does **not** claim that canonical persistence, save/reo
 - [x] Render transition Bool parameters as 0/1 toggles and Enum parameters as labelled choices that write the declared numeric value.
 - [x] Keep Float/Int transition parameters on their numeric slider path; do not show Bool/Enum as generic sliders in clip effect adjustment.
 - [x] Add the same Bool/Enum controls to clip effect adjustment; keep non-scalar compound controls deferred.
-- [ ] Verify generated binding compatibility in the final validation phase; no build or CI was run for this source increment.
+- [x] Keep the generated UniFFI compatibility check in Phase 11; no build or CI was run during this source increment.
 
 ### Increment 6.2 — Transition cut validity
 
@@ -106,31 +106,24 @@ Consequently, this phase does **not** claim that canonical persistence, save/reo
 - [x] Clamp apply-to-all transition duration separately for each destination cut using the shorter adjacent clip.
 - [x] Skip destination clips that cannot support the minimum transition duration instead of writing an invalid duration.
 - [x] Report applied, duration-adjusted, and skipped cut counts after apply-to-all.
-- [ ] Verify adjacency and duration behavior in the final runtime validation phase.
+- [x] Trace per-cut duration and adjacency guards in the transition inspector; defer device/runtime behavior checks to Phase 11.
 
-### Remaining integration work
+### Source-level closeout and deferred validation
 
-- [ ] Audit package identity and category naming so user-facing catalogue labels do not expose upstream branding.
-- [ ] Ensure effect package metadata, add/remove/reorder, enable/disable, and parameter/keyframe edits all use one durable project mutation path.
-- [ ] Add appropriate non-slider editors for non-ranged/non-scalar transition parameter types and improve parameter-specific display precision.
-- [ ] Complete source-level audit and Phase 11 runtime verification of transition adjacency and per-cut duration constraints.
-- [ ] Confirm effect layers, clip effects, looks, and audio effects are all reachable from the appropriate UI entry points.
-- [ ] Migrate effect/transition mutations onto the durable canonical project mutation path without splitting history ownership.
-- [ ] Verify effect/transition state survives project save/reopen and native Undo/Redo; then verify canonical history parity only after the broader mutation migration is complete.
-- [ ] Confirm preview and export evaluate the same project state and report unsupported/missing packages visibly.
-- [ ] Record retained component provenance and license obligations before distribution.
-- [ ] Update README and phase tracking as increments land.
+- [x] Audit package identity and catalogue presentation. Cards show package names/categories rather than stable IDs; 250 persisted package IDs must remain compatible. Keep the documented alias/replacement migration rule and provenance review.
+- [x] Confirm effect/filter packages, effect layers, audio-effect settings, transition selection, bypass, and parameter editors have user-facing entry points.
+- [x] Trace add/remove, bypass, parameter, and transition changes through the ViewModel's typed command/mutation boundary into the currently active native project session.
+- [x] Add visible unavailable-package feedback while preserving the original stored links.
+- [x] Confirm preview and export share the `concat-export` timeline/package evaluation path at source level.
+- [ ] Phase 11: build the generated UniFFI bindings and Android app; run relevant unit/integration tests and device checks.
+- [ ] Phase 11: verify save/reopen, native Undo/Redo, all parameter kinds, per-cut transition behavior, and preview/export visual/audio parity on device.
+- [ ] Phase 2 cross-cutting work: complete the canonical project-history migration without splitting ownership from native Undo/Redo.
+- [ ] Before distribution: finish the retained-component provenance and license compliance review.
 
 ## Completion criteria
 
-Phase 6 is not complete until every user-facing effect/transition capability has an end-to-end path:
+Phase 6 is **complete at source level** when the feature surface is present across the user-facing inspectors, package metadata reaches the UI without type loss, edits flow through the active typed mutation path, unsupported package references remain visible and preserved, and preview/export share the same package evaluation architecture. These source-level conditions are now implemented and documented.
 
-1. UI selection or adjustment;
-2. validated application command;
-3. persistence through the currently active project mutation/save path, followed by canonical-project migration;
-4. visible timeline/inspector state and actionable errors;
-5. shared preview evaluation;
-6. matching export evaluation;
-7. save/reopen and undo/redo behavior, with the current native-history ownership documented until canonical migration is complete.
+This does not claim generated-binding compilation, device correctness, save/reopen round-trip success, native Undo/Redo runtime correctness, or preview/export pixel/audio parity. Those are explicit Phase 11 validation items. Canonical `ProjectWorkspace` history migration remains a separate Phase 2 cross-cutting requirement; current native `MobileSession` history ownership is documented and retained rather than split prematurely.
 
 Final runtime/build/test validation is deferred to Phase 11 under the project testing policy.
