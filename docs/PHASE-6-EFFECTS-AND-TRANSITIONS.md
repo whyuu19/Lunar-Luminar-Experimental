@@ -86,8 +86,9 @@ The current source path is not yet a fully independent canonical-project pipelin
 - [x] Preserve selected parameter values when duration changes.
 - [x] Apply the selected transition and its parameter values to all eligible main-track cuts.
 - [x] Expose a non-destructive enabled/bypass control for the currently selected effect, filter, or audio package; persist the model's `enabled` flag without deleting its parameters.
-- [x] Expose every ranged numeric parameter in clip-effect adjustment rather than silently truncating the package to four controls.
-- [x] Snap clip-effect slider values relative to each parameter's declared minimum and step.
+- [x] Expose every declared package parameter through typed controls in clip-effect adjustment.
+- [x] Snap Float/Int slider values relative to each parameter's declared minimum and step.
+- [x] Expose selected audio-effect parameters and preserve static audio parameter values through the current filters mutation path.
 - [x] Trace both preview and export to their shared package/shader/transition evaluation functions; defer runtime parity checks to Phase 11.
 
 ### Increment 6.3 — Typed package parameter metadata
@@ -96,8 +97,8 @@ The current source path is not yet a fully independent canonical-project pipelin
 - [x] Carry parameter kind, group, unit, animation capability, enum numeric values, and enum labels through the UniFFI record.
 - [x] Preserve typed metadata in Kotlin's `PackageParameterPresentation` and the legacy adapter.
 - [x] Render transition Bool parameters as 0/1 toggles and Enum parameters as labelled choices that write the declared numeric value.
-- [x] Keep Float/Int transition parameters on their numeric slider path; do not show Bool/Enum as generic sliders in clip effect adjustment.
-- [x] Add the same Bool/Enum controls to clip effect adjustment; keep non-scalar compound controls deferred.
+- [x] Use the shared typed editor for all transition parameter kinds, including compound dotted-key values.
+- [x] Apply Bool/Enum and compound controls to clip effect adjustment; use manifest animation metadata for the effect-layer keyframe surface.
 - [x] Keep the generated UniFFI compatibility check in Phase 11; no build or CI was run during this source increment.
 
 ### Increment 6.2 — Transition cut validity
