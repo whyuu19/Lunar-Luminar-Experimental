@@ -3,6 +3,8 @@ name: Lunar Luminar Android Build
 # Deliberately manual-only while Phases 0–10 are in implementation.
 # Run this workflow only during Phase 11 — Final Testing, CI, and Stabilization.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
