@@ -429,6 +429,12 @@ fun Preview(vm: EditorViewModel, modifier: Modifier) {
                             Text(value, style = Type.Tiny.copy(color = Color.White))
                         }
                     }
+                    diagnostics.deviceMetrics.forEach { (label, value) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, style = Type.Tiny.copy(color = Color.LightGray), modifier = Modifier.weight(1f))
+                            Text(value, style = Type.Tiny.copy(color = Color.White))
+                        }
+                    }
                 }
             }
         }
