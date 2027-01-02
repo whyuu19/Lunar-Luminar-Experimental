@@ -153,7 +153,19 @@ private fun EffectParameterCurveGraph(
 @Composable
 fun LayerAdjustPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip?.takeIf { it.kind == "layer" } ?: run { vm.panel = null; return }
-    val p = rememberPackages(vm, "effect").firstOrNull { it.id == clip.effectId } ?: run { vm.panel = null; return }
+    val p = rememberPackages(vm, "effect").firstOrNull { it.id == clip.effectId }
+    if (p == null) {
+        PanelFrame("Effect unavailable", vm, height = 156.dp) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Package “${clip.effectId}” is not available in this build.", style = Type.Body)
+                Text("The project link is preserved. Restore a compatible package or choose another effect; the editor will not silently replace it.", style = Type.Small.copy(color = Palette.TextSecondary))
+            }
+        }
+        return
+    }
     val knobs = p.params
     val params = remember(clip.json) {
         val chain = vm.clipJson(clip.id)?.optJSONArray("videoEffects")
