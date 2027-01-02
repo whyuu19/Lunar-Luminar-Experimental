@@ -1227,7 +1227,7 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                     CapSlider(duration, 0.1f..longest, { "%.1fs".format(it) }, { duration = it }, { applyTo(chosen, duration, false, parameterValues) }, Modifier.weight(1f).padding(horizontal = 12.dp))
                     Text("%.1fs".format(longest), style = Type.Small.copy(color = Palette.TextSecondary))
                 }
-                chosenPackage?.params?.forEach { parameter ->
+                chosenPackage?.params?.filter { it.max > it.min && it.max < 1e6 }?.forEach { parameter ->
                     val current = parameterValues[parameter.key] ?: parameter.default
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1240,8 +1240,13 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                             parameter.min.toFloat()..parameter.max.toFloat(),
                             { "%.2f".format(it) },
                             { value ->
-                                val next = parameterValues + (parameter.key to value.toDouble())
-                                parameterValues = next
+                                val step = parameter.step.takeIf { it > 0.0 }
+                                val raw = value.toDouble()
+                                val snapped = if (step != null) {
+                                    (parameter.min + kotlin.math.round((raw - parameter.min) / step) * step)
+                                        .coerceIn(parameter.min, parameter.max)
+                                } else raw
+                                parameterValues = parameterValues + (parameter.key to snapped)
                             },
                             { applyTo(chosen, duration, false, parameterValues) },
                             Modifier.fillMaxWidth(),

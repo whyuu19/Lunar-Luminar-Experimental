@@ -25,9 +25,9 @@ These are source-level observations, not claims of runtime validation.
 ### Increment 6.1 — Transition parameter controls
 
 - [x] Resolve the selected transition package from the existing transition catalogue.
-- [x] Show each declared transition parameter in the transition inspector.
-- [x] Initialize controls from saved transition parameters, falling back to manifest defaults.
-- [x] Persist parameter changes in `transitionIn.params` together with transition ID and duration.
+- [x] Show each ranged numeric transition parameter in the transition inspector.
+- [x] Initialize ranged numeric controls from saved transition parameters, falling back to manifest defaults.
+- [x] Persist ranged numeric parameter changes in `transitionIn.params` together with transition ID and duration.
 - [x] Preserve selected parameter values when duration changes.
 - [x] Apply the selected transition and its parameter values to all eligible main-track cuts.
 - [x] Expose a non-destructive enabled/bypass control for the currently selected effect, filter, or audio package; persist the model's `enabled` flag without deleting its parameters.
@@ -39,7 +39,7 @@ These are source-level observations, not claims of runtime validation.
 
 - [ ] Audit package identity and category naming so user-facing catalogue labels do not expose upstream branding.
 - [ ] Ensure effect package metadata, add/remove/reorder, enable/disable, and parameter/keyframe edits all use one durable project mutation path.
-- [ ] Add appropriate non-slider editors for non-scalar transition parameter types and improve parameter-specific display precision/step presentation.
+- [ ] Add appropriate non-slider editors for non-ranged/non-scalar transition parameter types and improve parameter-specific display precision.
 - [ ] Confirm transitions on cuts are constrained to valid adjacent main-track clips and duration limits.
 - [ ] Confirm effect layers, clip effects, looks, and audio effects are all reachable from the appropriate UI entry points.
 - [ ] Confirm effect/transition state survives project save/reopen and undo/redo.
