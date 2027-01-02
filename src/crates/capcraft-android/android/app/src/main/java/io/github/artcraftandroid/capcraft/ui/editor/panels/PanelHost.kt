@@ -1121,8 +1121,22 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
     val toBitmap = after?.let { cutFrame(it, end = false) }
     val from = remember(fromBitmap) { fromBitmap?.asImageBitmap() }
     val to = remember(toBitmap) { toBitmap?.asImageBitmap() }
-    fun applyTo(id: String?, d: Float, all: Boolean) {
-        val value: Any = if (id == null) JSONObject.NULL else JSONObject().put("id", id).put("duration", d.toDouble())
+    val chosenPackage = packages.firstOrNull { it.id == chosen }
+    var parameterValues by remember(clipId, chosen, json?.toString()) {
+        val stored = json?.optJSONObject("params")
+        mutableStateOf(
+            chosenPackage?.params?.associate { parameter ->
+                parameter.key to (stored?.optDouble(parameter.key, parameter.default) ?: parameter.default)
+            } ?: emptyMap(),
+        )
+    }
+    fun applyTo(id: String?, d: Float, all: Boolean, params: Map<String, Double> = parameterValues) {
+        val value: Any = if (id == null) JSONObject.NULL else JSONObject()
+            .put("id", id)
+            .put("duration", d.toDouble())
+            .put("params", JSONObject().apply {
+                params.toSortedMap().forEach { (key, number) -> put(key, number) }
+            })
         val targets = if (all) main?.clips?.drop(1)?.map { it.id } ?: return else listOf(clipId)
         val batch = JSONArray()
         targets.forEach { batch.put(JSONObject().put("op", "updateClip").put("clipId", it).put("patch", JSONObject().put("transitionIn", value))) }
@@ -1151,7 +1165,11 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
             }
             ChoiceGrid(shown.size + none, Modifier.fillMaxSize()) { i ->
                 if (i < none) {
-                    GridTile("None", chosen == null, onClick = { chosen = null; applyTo(null, duration, false) }) {
+                    GridTile("None", chosen == null, onClick = {
+                        chosen = null
+                        parameterValues = emptyMap()
+                        applyTo(null, duration, false, emptyMap())
+                    }) {
                         Glyph(LucideIcons.CircleSlash, Palette.TextSecondary, size = 26.dp)
                     }
                 } else {
@@ -1162,7 +1180,9 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                         onClick = {
                             chosen = p.id
                             browsing = false
-                            applyTo(p.id, duration, false)
+                            val defaults = p.params.associate { it.key to it.default }
+                            parameterValues = defaults
+                            applyTo(p.id, duration, false, defaults)
                         },
                         onLongClick = { vm.message = if (Favorites.toggle(context, "transition", p.id)) "Added to favorites" else "Removed from favorites" },
                     ) {
@@ -1183,7 +1203,7 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xF2333333))
                         .clickable {
-                            applyTo(chosen, duration, true)
+                            applyTo(chosen, duration, true, parameterValues)
                             vm.message = "Applied to all"
                         }
                         .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -1196,13 +1216,38 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
             }
         }
         if (chosen != null) {
-            Row(
+            Column(
                 Modifier.fillMaxWidth().background(Color(0xFF2C2C2C)).padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("0.1s", style = Type.Small.copy(color = Palette.TextSecondary))
-                CapSlider(duration, 0.1f..longest, { "%.1fs".format(it) }, { duration = it }, { applyTo(chosen, duration, false) }, Modifier.weight(1f).padding(horizontal = 12.dp))
-                Text("%.1fs".format(longest), style = Type.Small.copy(color = Palette.TextSecondary))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Duration", style = Type.Small.copy(color = Palette.TextSecondary))
+                    Spacer(Modifier.width(8.dp))
+                    Text("0.1s", style = Type.Small.copy(color = Palette.TextSecondary))
+                    CapSlider(duration, 0.1f..longest, { "%.1fs".format(it) }, { duration = it }, { applyTo(chosen, duration, false, parameterValues) }, Modifier.weight(1f).padding(horizontal = 12.dp))
+                    Text("%.1fs".format(longest), style = Type.Small.copy(color = Palette.TextSecondary))
+                }
+                chosenPackage?.params?.forEach { parameter ->
+                    val current = parameterValues[parameter.key] ?: parameter.default
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(parameter.label, style = Type.Small.copy(color = Palette.Text))
+                            Spacer(Modifier.weight(1f))
+                            Text("%.2f".format(current), style = Type.Small.copy(color = Palette.TextSecondary))
+                        }
+                        CapSlider(
+                            current.toFloat(),
+                            parameter.min.toFloat()..parameter.max.toFloat(),
+                            { "%.2f".format(it) },
+                            { value ->
+                                val next = parameterValues + (parameter.key to value.toDouble())
+                                parameterValues = next
+                            },
+                            { applyTo(chosen, duration, false, parameterValues) },
+                            Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
         }
     }
