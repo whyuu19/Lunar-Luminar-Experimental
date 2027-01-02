@@ -282,7 +282,7 @@ private fun ProxyMenu(vm: EditorViewModel) {
             DropdownMenuItem(
                 text = { Text(if (vm.proxyEnabled) "Disable playback proxies" else "Enable playback proxies") },
                 onClick = {
-                    vm.setProxyEnabled(!vm.proxyEnabled)
+                    vm.updateProxyEnabled(!vm.proxyEnabled)
                     expanded = false
                 },
             )
