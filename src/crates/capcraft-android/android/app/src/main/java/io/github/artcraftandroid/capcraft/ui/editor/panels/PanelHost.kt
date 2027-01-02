@@ -1123,7 +1123,7 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
     val to = remember(toBitmap) { toBitmap?.asImageBitmap() }
     val chosenPackage = packages.firstOrNull { it.id == chosen }
     var parameterValues by remember(clipId, chosen, json?.toString()) {
-        val stored = json?.optJSONObject("params")
+        val stored = json?.takeIf { it.optString("id") == chosen }?.optJSONObject("params")
         mutableStateOf(
             chosenPackage?.params?.associate { parameter ->
                 parameter.key to (stored?.optDouble(parameter.key, parameter.default) ?: parameter.default)
