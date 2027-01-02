@@ -937,12 +937,13 @@ fun SwitchRow(label: String, about: String, on: Boolean, onToggle: () -> Unit) {
 /** The sound cleaners the Volume panel offers, in the engine's packages. */
 private val CLEANERS = listOf(
     Triple("concat.denoise", "Reduce noise", "Takes the hum and hiss out from behind the sound."),
+    Triple("concat.enhance-voice", "Enhance voice", "Reduces rumble, hiss, and uneven levels in the voice."),
 )
 
 /** The engine's loudness package, which Loudness adjustment sets on every clip with sound. */
 private const val LOUDNESS = "concat.loudness"
 
-/** The sound cleaners, kept off the audio effects shelf: the panel's, loudness, and Enhance voice, a tool of its own. */
+/** The sound cleaners shown in Volume rather than the general audio-effects shelf. */
 val CLEANER_IDS = CLEANERS.map { it.first }.toSet() + LOUDNESS + "concat.enhance-voice"
 
 private fun sliderToVolume(at: Float): Float = if (at <= 500f) at / 5f else 100f + (at - 500f) * 1.8f
