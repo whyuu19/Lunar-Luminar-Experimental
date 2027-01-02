@@ -1284,6 +1284,12 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                 Modifier.fillMaxWidth().background(Color(0xFF2C2C2C)).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (chosenPackage == null) {
+                    Text(
+                        "Transition package “$chosen” is unavailable in this build. The saved project link is preserved; choose another transition or None.",
+                        style = Type.Small.copy(color = Palette.TextSecondary),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Duration", style = Type.Small.copy(color = Palette.TextSecondary))
                     Spacer(Modifier.width(8.dp))
