@@ -108,6 +108,12 @@ data class PackageParameterPresentation(
     val max: Double,
     val step: Double,
     val default: Double,
+    val kind: String = "float",
+    val group: String = "",
+    val unit: String = "",
+    val animate: Boolean = false,
+    val values: List<Double> = emptyList(),
+    val labels: List<String> = emptyList(),
 )
 data class PackagePresentation(
     val id: String,
