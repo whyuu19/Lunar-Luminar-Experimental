@@ -192,7 +192,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
             val key = if (kind == "audio") "filters" else "videoEffects"
             val chain = vm.clipJson(clip.id)?.optJSONArray(key)
             (0 until (chain?.length() ?: 0))
-                .mapNotNull { chain?.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
+                .mapNotNull { chain?.optJSONObject(it)?.optString("id")?.takeIf { it.isNotBlank() } }
                 .filterNot { it in knownPackageIds }
                 .distinct()
         }
