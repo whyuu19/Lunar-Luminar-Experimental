@@ -182,6 +182,22 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     val layerSelected = clip?.kind == "layer"
     val onClip = target == Panel.Target.Clip && clip != null && !layerSelected
     val ids = remember(all) { all.map { it.id }.toSet() }
+    val knownPackageIds = remember(kind) {
+        when (kind) {
+            "audio" -> rememberPackages(vm, "audio").map { it.id }.toSet()
+            else -> (rememberPackages(vm, "effect") + rememberPackages(vm, "filter")).map { it.id }.toSet()
+        }
+    }
+    val unavailablePackageIds = remember(clip?.id, clip?.json, kind, knownPackageIds) {
+        if (clip == null) emptyList() else {
+            val key = if (kind == "audio") "filters" else "videoEffects"
+            val chain = vm.clipJson(clip.id)?.optJSONArray(key)
+            (0 until (chain?.length() ?: 0))
+                .mapNotNull { chain?.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
+                .filterNot { it in knownPackageIds }
+                .distinct()
+        }
+    }
     // what is applied now
     val current: String? = when {
         clip == null -> null
@@ -294,6 +310,15 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
             }
         } else {
             Tabs(categories, if (query.isBlank()) category else -1) { category = it }
+        }
+        if (unavailablePackageIds.isNotEmpty()) {
+            val shownIds = unavailablePackageIds.take(2).joinToString(", ")
+            val remainder = unavailablePackageIds.size - minOf(2, unavailablePackageIds.size)
+            Text(
+                "Unavailable package links: $shownIds${if (remainder > 0) " +$remainder" else ""}. Project references are preserved, but these packages cannot be adjusted here.",
+                style = Type.Small.copy(color = Palette.TextSecondary),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            )
         }
         if (keptTab && query.isBlank() && shown.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
