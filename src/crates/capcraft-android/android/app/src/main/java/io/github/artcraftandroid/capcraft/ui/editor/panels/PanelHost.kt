@@ -1145,9 +1145,17 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
         }
         val targets = if (all) main?.clips?.drop(1)?.map { it.id } ?: return else listOf(clipId)
         val batch = JSONArray()
+        var adjustedCount = 0
+        var skippedCount = 0
         targets.forEach { targetId ->
             val targetIndex = main?.clips?.indexOfFirst { it.id == targetId } ?: -1
-            val targetDuration = if (id == null) d else (durationLimit(targetIndex) ?: return@forEach).let { d.coerceIn(0.1f, it) }
+            val limit = if (id == null) null else durationLimit(targetIndex)
+            if (id != null && limit == null) {
+                skippedCount++
+                return@forEach
+            }
+            val targetDuration = if (limit == null) d else d.coerceIn(0.1f, limit)
+            if (id != null && targetDuration < d) adjustedCount++
             val targetValue: Any = if (id == null) JSONObject.NULL else JSONObject()
                 .put("id", id)
                 .put("duration", targetDuration.toDouble())
@@ -1161,6 +1169,13 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
             return
         }
         vm.applyTransitionBatch(batch)
+        if (all) {
+            vm.message = buildString {
+                append("Applied to ${batch.length()} cuts")
+                if (adjustedCount > 0) append("; duration adjusted on $adjustedCount")
+                if (skippedCount > 0) append("; $skippedCount skipped")
+            }
+        }
     }
     PanelFrame("Transitions", vm, tall = !browsing, towering = browsing, titleOnTop = true, header = {
         SearchField(query, { query = it }, "Search transitions")
@@ -1224,7 +1239,6 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                         .background(Color(0xF2333333))
                         .clickable {
                             applyTo(chosen, duration, true, parameterValues)
-                            vm.message = "Applied to all"
                         }
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
