@@ -35,6 +35,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -1261,30 +1263,103 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                     CapSlider(duration, 0.1f..longest, { "%.1fs".format(it) }, { duration = it }, { applyTo(chosen, duration, false, parameterValues) }, Modifier.weight(1f).padding(horizontal = 12.dp))
                     Text("%.1fs".format(longest), style = Type.Small.copy(color = Palette.TextSecondary))
                 }
-                chosenPackage?.params?.filter { it.max > it.min && it.max < 1e6 }?.forEach { parameter ->
-                    val current = (parameterValues[parameter.key] ?: parameter.default).coerceIn(parameter.min, parameter.max)
+                chosenPackage?.params?.forEach { parameter ->
+                    val current = parameterValues[parameter.key] ?: parameter.default
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(parameter.label, style = Type.Small.copy(color = Palette.Text))
-                            Spacer(Modifier.weight(1f))
-                            Text("%.2f".format(current), style = Type.Small.copy(color = Palette.TextSecondary))
+                        if (parameter.group.isNotBlank()) {
+                            Text(parameter.group, style = Type.Small.copy(color = Palette.TextSecondary))
                         }
-                        CapSlider(
-                            current.toFloat(),
-                            parameter.min.toFloat()..parameter.max.toFloat(),
-                            { "%.2f".format(it) },
-                            { value ->
-                                val step = parameter.step.takeIf { it > 0.0 }
-                                val raw = value.toDouble()
-                                val snapped = if (step != null) {
-                                    (parameter.min + kotlin.math.round((raw - parameter.min) / step) * step)
-                                        .coerceIn(parameter.min, parameter.max)
-                                } else raw
-                                parameterValues = parameterValues + (parameter.key to snapped)
-                            },
-                            { applyTo(chosen, duration, false, parameterValues) },
-                            Modifier.fillMaxWidth(),
-                        )
+                        when (parameter.kind) {
+                            "bool" -> Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(parameter.label, style = Type.Small.copy(color = Palette.Text))
+                                    if (parameter.unit.isNotBlank()) Text(parameter.unit, style = Type.Small.copy(color = Palette.TextSecondary))
+                                }
+                                androidx.compose.material3.Switch(
+                                    checked = current >= 0.5,
+                                    onCheckedChange = { enabled ->
+                                        val next = if (enabled) 1.0 else 0.0
+                                        parameterValues = parameterValues + (parameter.key to next)
+                                        applyTo(chosen, duration, false, parameterValues)
+                                    },
+                                )
+                            }
+                            "enum" -> {
+                                var expanded by remember(clipId, chosen, parameter.key) { mutableStateOf(false) }
+                                val selectedIndex = parameter.values.indices.minByOrNull { index ->
+                                    kotlin.math.abs(parameter.values[index] - current)
+                                }
+                                val selectedLabel = selectedIndex?.let { index ->
+                                    parameter.labels.getOrNull(index)?.takeIf { it.isNotBlank() }
+                                        ?: parameter.values[index].toString()
+                                } ?: "Choose"
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(parameter.label, style = Type.Small.copy(color = Palette.Text))
+                                    Spacer(Modifier.weight(1f))
+                                    Box {
+                                        Text(
+                                            selectedLabel + "  ▾",
+                                            style = Type.Small.copy(color = Palette.Text),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { expanded = true }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                            parameter.values.forEachIndexed { index, option ->
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            parameter.labels.getOrNull(index)?.takeIf { it.isNotBlank() }
+                                                                ?: option.toString(),
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        expanded = false
+                                                        parameterValues = parameterValues + (parameter.key to option)
+                                                        applyTo(chosen, duration, false, parameterValues)
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            "float", "int" -> if (parameter.max > parameter.min && parameter.max < 1e6) {
+                                val shown = current.coerceIn(parameter.min, parameter.max)
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(parameter.label, style = Type.Small.copy(color = Palette.Text))
+                                        Spacer(Modifier.weight(1f))
+                                        val number = if (parameter.kind == "int") shown.toLong().toString() else "%.2f".format(shown)
+                                        Text(number + parameter.unit, style = Type.Small.copy(color = Palette.TextSecondary))
+                                    }
+                                    CapSlider(
+                                        shown.toFloat(),
+                                        parameter.min.toFloat()..parameter.max.toFloat(),
+                                        { value -> if (parameter.kind == "int") value.roundToInt().toString() else "%.2f".format(value) },
+                                        { value ->
+                                            val raw = if (parameter.kind == "int") value.roundToInt().toDouble() else value.toDouble()
+                                            val step = parameter.step.takeIf { it > 0.0 }
+                                            val snapped = if (step != null) {
+                                                (parameter.min + kotlin.math.round((raw - parameter.min) / step) * step)
+                                                    .coerceIn(parameter.min, parameter.max)
+                                            } else raw
+                                            parameterValues = parameterValues + (parameter.key to snapped)
+                                        },
+                                        { applyTo(chosen, duration, false, parameterValues) },
+                                        Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                            else -> Text(
+                                "${parameter.label} · ${parameter.kind} control is not available yet",
+                                style = Type.Small.copy(color = Palette.TextSecondary),
+                            )
+                        }
                     }
                 }
             }
