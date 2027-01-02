@@ -41,6 +41,19 @@ A source-tree inventory at the current Phase 6 head found **250 built-in effect 
 
 This is a source-level audit; no build or runtime behavior is claimed.
 
+### Rust/UniFFI boundary trace — current blocker
+
+A follow-up source trace confirms that the parameter type vocabulary lives in `concat-effects::manifest::ParamType`, but that enum currently derives Serde traits only; it is not itself a UniFFI enum/record. The Android application crate's tracked Rust modules do not expose an obvious package-listing export carrying the full manifest parameter schema. The Kotlin legacy adapter calls `io.github.artcraftandroid.capcraft.core.packages(kind)`, then copies only the six scalar fields into `PackageParameterPresentation`.
+
+This means adding Kotlin fields or controls alone would be incomplete: the origin and generated-binding contract for `core.packages` must first be traced, then an explicit UniFFI-safe presentation record must be added at the actual export boundary. Do not assume a Serde enum is already visible to Kotlin, and do not fabricate enum options or compound values. The current source trace is sufficient to establish the missing metadata path, but not yet sufficient to safely change its producer.
+
+- [ ] Trace the actual producer/export for `core.packages(kind)` and its generated Kotlin binding.
+- [ ] Add a UniFFI-safe parameter presentation record preserving kind, enum numeric values/labels, and only compound fields that the project mutation schema can serialize.
+- [ ] Propagate the typed record through the legacy adapter and application presentation model.
+- [ ] Add enum selectors and bool toggles through the existing typed mutation path; retain numeric sliders for float/int only.
+- [ ] Keep color/point/wheel/curve controls deferred until their value representation and persistence contract are confirmed end-to-end.
+
+
 ## Mutation, history, and persistence boundary audit
 
 The current source path is not yet a fully independent canonical-project pipeline:
