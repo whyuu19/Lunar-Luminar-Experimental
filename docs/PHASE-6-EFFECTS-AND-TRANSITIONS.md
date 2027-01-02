@@ -77,7 +77,7 @@ The current source path is not yet a fully independent canonical-project pipelin
 - `ProjectWorkspace` has its own snapshot/history API, but the existing mutation-history audit documents it as a partial shadow mirror. It must not be described as the authoritative history for every editor mutation yet.
 - The ViewModel schedules project saving after successful mutations; the active legacy adapter applies the typed commands to `MobileSession`, whose native project history remains the current Undo/Redo authority. Save/reopen and undo/redo round-trips for every parameter family have not been runtime-verified.
 - Preview and export both build through `concat-export`: preview's `Monitor.frame` requests `preview_plan`, and `preview_plan` and export share `build_timeline`. Both paths resolve package effects through `Catalogue::builtin().shader_passes_at`, packaged transitions through `Catalogue::builtin().transition_pass`, and audio chains through the same built-in catalogue. This confirms a shared source-level evaluation route, not runtime pixel/audio parity.
-- The canonical `ProjectWorkspace` history remains a partial shadow mirror. This phase does not migrate global history ownership or claim canonical-history parity; that cross-cutting architecture work remains tracked in [Phase 2 mutation/history audit](PHASE-2-MUTATION-HISTORY-AUDIT.md).
+- The canonical `ProjectWorkspace` history remains a partial shadow mirror. This phase does not migrate global history ownership or claim canonical-history parity; that separate history-ownership caveat is documented in [Phase 2 mutation/history audit](PHASE-2-MUTATION-HISTORY-AUDIT.md).
 
 ## Phase 6 implementation increments
 
@@ -94,7 +94,17 @@ The current source path is not yet a fully independent canonical-project pipelin
 - [x] Snap Float/Int slider values relative to each parameter's declared minimum and step.
 - [x] Expose selected audio-effect parameters and Volume-panel controls for Noise Reduction and Enhance Voice through the current filters mutation path.
 - [x] Preserve Loudness adjustment as its intended automatic cross-clip measurement/target operation, with its user-facing switch and native one-step mutation.
+- [x] Make Volume-panel Noise Reduction and Enhance Voice bypass non-destructive by retaining the filter link and parameter values while toggling its `enabled` flag.
 - [x] Trace both preview and export to their shared package/shader/transition evaluation functions; defer runtime parity checks to Phase 11.
+
+### Increment 6.2 — Transition cut validity
+
+- [x] Reject applying an incoming transition to the first main-track clip, which has no preceding cut.
+- [x] Clamp apply-to-all transition duration separately for each destination cut using the shorter adjacent clip.
+- [x] Skip destination clips that cannot support the minimum transition duration instead of writing an invalid duration.
+- [x] Report applied, duration-adjusted, and skipped cut counts after apply-to-all.
+- [x] Trace per-cut duration and adjacency guards in the transition inspector; defer device/runtime behavior checks to Phase 11.
+
 
 ### Increment 6.3 — Typed package parameter metadata
 
@@ -105,14 +115,6 @@ The current source path is not yet a fully independent canonical-project pipelin
 - [x] Use the shared typed editor for all transition parameter kinds, including compound dotted-key values.
 - [x] Apply Bool/Enum and compound controls to clip effect adjustment; use manifest animation metadata for the effect-layer keyframe surface.
 - [x] Keep the generated UniFFI compatibility check in Phase 11; no build or CI was run during this source increment.
-
-### Increment 6.2 — Transition cut validity
-
-- [x] Reject applying an incoming transition to the first main-track clip, which has no preceding cut.
-- [x] Clamp apply-to-all transition duration separately for each destination cut using the shorter adjacent clip.
-- [x] Skip destination clips that cannot support the minimum transition duration instead of writing an invalid duration.
-- [x] Report applied, duration-adjusted, and skipped cut counts after apply-to-all.
-- [x] Trace per-cut duration and adjacency guards in the transition inspector; defer device/runtime behavior checks to Phase 11.
 
 ### Source-level closeout and deferred validation
 
@@ -130,6 +132,6 @@ The current source path is not yet a fully independent canonical-project pipelin
 
 Phase 6 is **complete at source level** when the feature surface is present across the user-facing inspectors, package metadata reaches the UI without type loss, edits flow through the active typed mutation path, unsupported package references remain visible and preserved, and preview/export share the same package evaluation architecture. These source-level conditions are now implemented and documented.
 
-This does not claim generated-binding compilation, device correctness, save/reopen round-trip success, native Undo/Redo runtime correctness, or preview/export pixel/audio parity. Those are explicit Phase 11 validation items. Canonical `ProjectWorkspace` history migration remains a separate Phase 2 cross-cutting requirement; current native `MobileSession` history ownership is documented and retained rather than split prematurely.
+This does not claim generated-binding compilation, device correctness, save/reopen round-trip success, native Undo/Redo runtime correctness, or preview/export pixel/audio parity. Those are explicit Phase 11 validation items. Canonical `ProjectWorkspace` history reconciliation remains a separately documented history-ownership caveat in the Phase 2 mutation/history audit; current native `MobileSession` history ownership is documented and retained rather than split prematurely.
 
 Final runtime/build/test validation is deferred to Phase 11 under the project testing policy.
