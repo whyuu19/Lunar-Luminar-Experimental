@@ -35,3 +35,14 @@ Built during the build, never in this repository:
 Downloaded at runtime, only when the user asks, never in this repository or the app: speech
 recognition, voice, background removal and picture enhancement models, each under the licence
 listed in THIRD_PARTY_NOTICES.md.
+
+
+Source provenance and product direction
+---------------------------------------
+
+This repository originated from a CapCraft Android source snapshot; see UPSTREAM.md.
+Lunar Luminar's approved direction is an independent product that may retain selected
+open-source components after component-level provenance and license review. This
+direction does not change the license of existing code or remove obligations attached
+to retained or modified components. The current source tree is still a modified
+fork/derivative; independence migration is not yet complete.
