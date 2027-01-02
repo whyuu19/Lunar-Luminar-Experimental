@@ -41,6 +41,11 @@ A source-tree inventory at the current Phase 6 head found **250 built-in effect 
 
 This is a source-level audit; no build or runtime behavior is claimed.
 
+
+
+**Schema detail confirmed from `concat-effects/src/manifest.rs`:** each `Param` also carries `group`, `unit`, `animate`, `values: Vec<f64>`, and `labels: Vec<String>`. The enum choices are numeric values paired positionally with labels; `Bool` is explicitly stored as 0/1. `Point`, `Wheel`, and `Curve` are compound values using dotted keys, not a single scalar. The Rust source therefore provides enough information to define a future presentation DTO, but the active Kotlin producer is still the unresolved `core.packages(kind)` binding. 
+
+**Safe implementation boundary:** a typed UI can preserve the current numeric mutation model for float/int/enum/bool because the manifest specifies numeric storage for all four. Enum controls must write the selected declared numeric value (not the list index); bool controls must write exactly 0 or 1. Compound types must remain unavailable until their dotted-key serialization and editor mutation semantics are explicitly carried through the application boundary.
 ### Rust/UniFFI boundary trace — current blocker
 
 A follow-up source trace confirms that the parameter type vocabulary lives in `concat-effects::manifest::ParamType`, but that enum currently derives Serde traits only; it is not itself a UniFFI enum/record. The Android application crate's tracked Rust modules do not expose an obvious package-listing export carrying the full manifest parameter schema. The Kotlin legacy adapter calls `io.github.artcraftandroid.capcraft.core.packages(kind)`, then copies only the six scalar fields into `PackageParameterPresentation`.
