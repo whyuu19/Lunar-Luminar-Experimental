@@ -289,6 +289,10 @@ impl Session {
             .map_err(|error| error.to_string())
     }
 
+    /// Applies an edit as part of the named gesture and returns the updated editor view.
+    ///
+    /// Repeated commands with the same gesture are grouped into one undo step.
+    /// Passing `None` records this command as its own undo step.
     pub fn apply_within(
         &mut self,
         gesture: Option<&str>,
