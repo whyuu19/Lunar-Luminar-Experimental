@@ -752,11 +752,11 @@ No build/test/CI success may be claimed before the relevant checks have actually
 ### Current state — 2027-01-02
 
 - **Implementation:** Phases 0–5 are complete at source level. Phase 6 (Effects and Transitions) is the next implementation phase and remains **ON HOLD** until the current focused Android build gate succeeds.
-- **Current verification run:** [Lunar Luminar Android Build run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) was manually dispatched by the user on branch `main`, testing commit [`c1802af`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c).
-- **Latest observed workflow state:** the job `Build Android debug APK (arm64-v8a)` is **IN PROGRESS**. Setup, checkout, dependency installation, Java 17, Android SDK/NDK, pinned Rust toolchain, cache, cargo-ndk, FFmpeg build, sherpa-onnx runtime fetch, and mobile environment verification have completed successfully. The **Build Lunar Luminar APK** step is running. The **Upload debug APK** step is still pending.
-- **Errors and artifact:** no failed step was reported in the latest GitHub API read. No artifact was available at that observation point. This is an in-progress result, not a green build; APK compilation and artifact upload are not yet confirmed.
-- **Source correction coverage:** Run #22's Kotlin JVM setter collision was corrected by renaming the ViewModel action to `updateProxyEnabled` and updating its UI callsite. Rust public API documentation warnings were also documented in follow-up commits. Run #23 is the first observed verification attempt against those corrections.
-- **Build/testing policy:** this is the narrowly authorized manual compile gate described in Section 9. Full test suites, device validation, performance testing, and Phase 11 stabilization remain deferred until Phases 0–10 are complete and the user authorizes that phase.
+- **Current verification run:** [Lunar Luminar Android Build run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) completed successfully on branch `main`, testing commit [`c1802af`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c).
+- **Build result:** workflow conclusion **SUCCESS**; the Android arm64-v8a debug APK build and upload steps both succeeded. All 17 job steps completed successfully.
+- **Artifact:** `Lunar-Luminar-debug-arm64`, 65,138,923 bytes (about 62.1 MiB), artifact ID `18464315378`. SHA-256: `6f7db5631513776b1ba75eadf35b76575992ed4d9d25eda0eda16fc61664d6c6`. The artifact expires on 2027-01-16. Download it from the [Run #23 artifacts section](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205).
+- **Source correction coverage:** Run #23 successfully verified the post-Run-#22 Kotlin/JVM setter correction and the follow-up Rust API documentation updates on commit `c1802af`.
+- **Build/testing policy:** this successful focused manual Android build gate does not replace the broader Phase 11 test stage. Full test suites, device validation, performance testing, and final stabilization remain deferred until Phases 0–10 are complete and the user authorizes Phase 11.
 
 ### Phase tracking
 
@@ -1218,7 +1218,7 @@ Final receipt detail: clip/project background JSON and timeline-extra key/value 
 
 ## Current implementation and CI gate — 2027-01-02
 
-Phases 0–5 are complete at source level. Phase 5's shared 2D compositor is integrated and documented. Phase 6 remains **ON HOLD** until the focused Android build gate below passes.
+Phases 0–5 are complete at source level. Phase 5's shared 2D compositor is integrated and documented. The focused Android build gate has now passed: [Run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) completed successfully and uploaded the arm64-v8a debug APK artifact. Phase 6 is no longer blocked by the compiler gate; implementation remains subject to the project's phase order and the user's explicit instruction to resume.
 
 ### Verified compiler corrections
 
@@ -1231,19 +1231,17 @@ Android build [run #22](https://github.com/whyuu19/Lunar-Luminar-Experimental/ac
 - **Workflow:** [Lunar Luminar Android Build — run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205)
 - **Branch / commit:** `main` / [`c1802af1d72aab5931cf1677609cced76a72597c`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c)
 - **Trigger:** manual `workflow_dispatch`, started by the user.
-- **Latest observed status:** workflow and job are **in progress**.
-- **Completed successfully:** setup job, checkout, build dependencies, Java 17, Android SDK/NDK, pinned Rust toolchain, dependency cache, cargo-ndk, FFmpeg Android build, sherpa-onnx runtime fetch, and mobile build-environment verification.
-- **Currently running:** `Build Lunar Luminar APK`.
-- **Pending:** `Upload debug APK`.
-- **Failure status:** no failed step was present in the latest GitHub API result.
-- **Artifact:** none was listed at the latest observation. APK creation and upload are not yet verified.
+- **Final workflow/job status:** **completed / success**.
+- **Steps:** all 17 job steps completed successfully, including `Build Lunar Luminar APK` and `Upload debug APK`.
+- **Artifact:** `Lunar-Luminar-debug-arm64` (65,138,923 bytes; about 62.1 MiB), ID `18464315378`, SHA-256 `6f7db5631513776b1ba75eadf35b76575992ed4d9d25eda0eda16fc61664d6c6`, expires 2027-01-16.
+- **Result:** the focused Android arm64-v8a debug build and artifact upload are verified successful. This does not certify device behavior or the full Phase 11 test matrix.
 
-Run #23 is testing the post-Run-#22 corrections for the first time. Do not mark the build green until the workflow concludes successfully and the APK upload step plus artifact are confirmed. If compilation fails, inspect the raw GitHub job log, correct the exact source error, commit the fix, and run a new manual build against the new `main` commit.
+Run #23 successfully verified the post-Run-#22 corrections. The downloadable artifact is available in the [Run #23 artifacts section](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205).
 
 ### Gate and phase policy
 
 - The user has authorized this focused manual Android Build CI run to verify the compiler corrections. This does not waive the project's broader test deferral policy.
-- Phase 6 remains **ON HOLD** until Run #23 (or its corrected successor) succeeds and the debug APK artifact is uploaded.
+- The Run #23 compiler/build gate has passed and the debug APK artifact is uploaded. The previous build blocker is cleared; Phase 6 may resume only when the user explicitly instructs continuation.
 - Full tests, device checks, performance benchmarks, and final stabilization remain assigned to Phase 11 after Phases 0–10 are complete and the user authorizes Phase 11.
 - TinyFish wallet balance is not a blocker for this user-dispatched GitHub Actions run; status and logs are being read directly from GitHub.
 
