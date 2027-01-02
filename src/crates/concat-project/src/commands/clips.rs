@@ -43,7 +43,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -63,7 +63,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -86,7 +86,7 @@ pub(super) fn apply(
                 return Ok(Outcome {
                     created_id: None,
                     applied: false,
-                                ..Outcome::default(),
+                                ..Outcome::default()
             });
             }
             let start = start.max(0.0);
@@ -119,7 +119,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: first,
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -162,7 +162,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -201,7 +201,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -251,7 +251,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -273,7 +273,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -395,7 +395,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -526,7 +526,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(media_id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -557,7 +557,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -704,7 +704,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(freeze_id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -742,7 +742,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(first.id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -779,7 +779,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(first.id.clone()),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -822,7 +822,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 

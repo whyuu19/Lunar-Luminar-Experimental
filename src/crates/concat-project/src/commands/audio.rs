@@ -104,7 +104,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: first_sound,
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -140,7 +140,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 

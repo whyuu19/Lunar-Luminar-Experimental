@@ -34,7 +34,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -52,7 +52,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -73,7 +73,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -93,7 +93,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: Some(id),
                 applied: true,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
@@ -107,7 +107,7 @@ pub(super) fn apply(
                 return Ok(Outcome {
                     created_id: None,
                     applied: false,
-                                ..Outcome::default(),
+                                ..Outcome::default()
             });
             };
             let to = index.min(timeline.tracks.len() - 1);
@@ -118,7 +118,7 @@ pub(super) fn apply(
             Ok(Outcome {
                 created_id: None,
                 applied: from != to,
-                            ..Outcome::default(),
+                            ..Outcome::default()
             })
         }
 
