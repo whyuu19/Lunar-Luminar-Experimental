@@ -90,6 +90,16 @@ Consequently, this phase does **not** claim that canonical persistence, save/reo
 - [x] Snap clip-effect slider values relative to each parameter's declared minimum and step.
 - [ ] Verify parameter-to-shader and CPU-fallback mapping through the shared preview/export evaluator in the final validation phase.
 
+### Increment 6.3 — Typed package parameter metadata
+
+- [x] Trace `core.packages(kind)` to `capcraft-android/src/frames.rs::packages` and its UniFFI `ParamInfo` record.
+- [x] Carry parameter kind, group, unit, animation capability, enum numeric values, and enum labels through the UniFFI record.
+- [x] Preserve typed metadata in Kotlin's `PackageParameterPresentation` and the legacy adapter.
+- [x] Render transition Bool parameters as 0/1 toggles and Enum parameters as labelled choices that write the declared numeric value.
+- [x] Keep Float/Int transition parameters on their numeric slider path; do not show Bool/Enum as generic sliders in clip effect adjustment.
+- [ ] Add the same Bool/Enum controls to clip effect/filter adjustment.
+- [ ] Verify generated binding compatibility in the final validation phase; no build or CI was run for this source increment.
+
 ### Increment 6.2 — Transition cut validity
 
 - [x] Reject applying an incoming transition to the first main-track clip, which has no preceding cut.
