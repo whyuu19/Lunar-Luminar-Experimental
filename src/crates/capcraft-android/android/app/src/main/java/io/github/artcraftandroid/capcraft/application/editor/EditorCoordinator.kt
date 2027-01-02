@@ -26,6 +26,14 @@ interface EditorCoordinator {
     suspend fun previewOverlayBoxes(playheadUs: Long): List<PreviewOverlayBoxPresentation>
     fun readTimelineExtra(key: String): String?
     fun readClipJson(clipId: String): String?
+    suspend fun sampleClipProperty(clipId: String, property: String, atMicroseconds: Long): Double?
+    suspend fun sampleEffectParameter(
+        clipId: String,
+        effectId: String,
+        parameter: String,
+        atMicroseconds: Long,
+        fallback: Double,
+    ): Double?
     fun readCaptionCount(): Int
     fun readCollage(): CollagePresentation?
     fun readProjectFonts(): List<ProjectFontPresentation>
@@ -199,6 +207,16 @@ sealed interface EditorMutation {
     ) : EditorMutation
     data class UpdateClipPropertiesBatch(val updates: List<ClipPropertiesUpdate>) : EditorMutation
     data class SetClipKeyframes(val updates: List<ClipKeyframeUpdate>, val gestureId: String? = null) : EditorMutation
+    data class ClearClipKeyframes(
+        val clipId: String,
+        val property: String,
+        val at: Double? = null,
+        val gestureId: String? = null,
+    ) : EditorMutation
+    data class SetEffectKeyframes(
+        val updates: List<EffectParameterKeyframeUpdate>,
+        val gestureId: String? = null,
+    ) : EditorMutation
     data class SplitClips(val clipIds: List<String>, val atMicroseconds: Long) : EditorMutation
     data class DuplicateClip(val clipId: String) : EditorMutation
     data class TrimClip(val clipId: String, val leadingEdge: Boolean, val deltaMicroseconds: Long) : EditorMutation
@@ -261,6 +279,16 @@ data class ClipKeyframeUpdate(
     val at: Double,
     val value: Double,
     val ease: List<Double>? = null,
+)
+
+data class EffectParameterKeyframeUpdate(
+    val clipId: String,
+    val effectId: String,
+    val parameter: String,
+    val at: Double,
+    val value: Double? = null,
+    val ease: List<Double>? = null,
+    val clearAll: Boolean = false,
 )
 
 /**

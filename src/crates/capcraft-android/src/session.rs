@@ -16,7 +16,7 @@ use concat_export::ExportClip;
 use concat_host::preview::FrameSpec;
 use concat_host::session::Session;
 use concat_project::commands::{ClipPatch, NewMedia};
-use concat_project::model::{ClipKind, MediaKind, Timeline, VideoSettings};
+use concat_project::model::{ClipKind, KeyEase, KeyProperty, MediaKind, Timeline, VideoSettings};
 use concat_project::{Command, DocumentSettings, Outcome};
 use serde_json::{Value, json};
 
@@ -101,6 +101,19 @@ pub struct SplitResult {
     pub timeline: TimelineView,
     /// One exact mapping for each successfully split source clip.
     pub lineage: Vec<SplitClipLineage>,
+}
+
+/// One animated effect-parameter edit. A value writes/replaces the key;
+/// no value clears the key at `at`; `clear_all` removes the entire parameter track.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct EffectKeyframeUpdate {
+    pub clip_id: String,
+    pub effect_id: String,
+    pub parameter: String,
+    pub at: f64,
+    pub value: Option<f64>,
+    pub ease: Vec<f64>,
+    pub clear_all: bool,
 }
 
 /// Where a picture or title sits on the frame at one instant. Positions and
@@ -1495,6 +1508,111 @@ impl MobileSession {
             height,
             rgba,
         })
+    }
+
+    /// Samples one typed clip property at an exact timeline instant using the
+    /// same canonical cubic-Bezier evaluator as the preview and export paths.
+    pub fn sample_clip_property(
+        &self,
+        clip_id: String,
+        property: String,
+        time_us: i64,
+    ) -> Result<f64, MobileError> {
+        let property = KeyProperty::from_name(&property)
+            .ok_or_else(|| MobileError::Failed(format!("Unsupported animated property: {property}")))?;
+        let state = self.lock();
+        let clip = state.session.project().active().clips.iter()
+            .find(|clip| clip.id == clip_id)
+            .ok_or_else(|| MobileError::Failed("That clip is no longer on the timeline.".to_owned()))?;
+        let at = ((seconds(time_us) - clip.start) / clip.duration.max(1e-6)).clamp(0.0, 1.0);
+        Ok(clip.value_at(property, at))
+    }
+
+    /// Samples one video-effect parameter with the exact evaluator used when
+    /// shader passes are built for preview/export. `fallback` is the
+    /// catalogue parameter default when no static value has been stored.
+    pub fn sample_effect_parameter(
+        &self,
+        clip_id: String,
+        effect_id: String,
+        parameter: String,
+        time_us: i64,
+        fallback: f64,
+    ) -> Result<f64, MobileError> {
+        if !fallback.is_finite() || parameter.trim().is_empty() {
+            return Err(MobileError::Failed("The effect parameter sample is invalid.".to_owned()));
+        }
+        let state = self.lock();
+        let clip = state.session.project().active().clips.iter()
+            .find(|clip| clip.id == clip_id)
+            .ok_or_else(|| MobileError::Failed("That clip is no longer on the timeline.".to_owned()))?;
+        let at = ((seconds(time_us) - clip.start) / clip.duration.max(1e-6)).clamp(0.0, 1.0);
+        let effect = clip.video_effects.iter()
+            .find(|effect| effect.id == effect_id)
+            .ok_or_else(|| MobileError::Failed("That effect is no longer on the clip.".to_owned()))?;
+        Ok(effect.value_at(&parameter, at, fallback))
+    }
+
+    /// Applies effect-key edits as one native transaction. The effect is
+    /// resolved by stable package id while the session lock is held, so a UI
+    /// index cannot accidentally target a different effect after reordering.
+    pub fn apply_effect_keyframes(
+        &self,
+        updates: Vec<EffectKeyframeUpdate>,
+        gesture: Option<String>,
+    ) -> Result<TimelineView, MobileError> {
+        if updates.is_empty() {
+            return Ok(self.view());
+        }
+        let mut state = self.lock();
+        let mut commands = Vec::with_capacity(updates.len());
+        for update in updates {
+            if update.clip_id.trim().is_empty()
+                || update.effect_id.trim().is_empty()
+                || update.parameter.trim().is_empty()
+                || !update.at.is_finite()
+                || update.value.is_some_and(|value| !value.is_finite())
+            {
+                return Err(MobileError::Failed("An effect keyframe contains invalid values.".to_owned()));
+            }
+            let entry = state.session.project().active().clips.iter()
+                .find(|clip| clip.id == update.clip_id)
+                .ok_or_else(|| MobileError::Failed("That clip is no longer on the timeline.".to_owned()))?
+                .video_effects.iter()
+                .position(|effect| effect.id == update.effect_id)
+                .ok_or_else(|| MobileError::Failed("That effect is no longer on the clip.".to_owned()))?;
+            let command = if update.clear_all {
+                Command::ClearEffectKeys {
+                    clip_id: update.clip_id,
+                    entry,
+                    key: update.parameter,
+                }
+            } else if let Some(value) = update.value {
+                let ease = match update.ease.as_slice() {
+                    [] => KeyEase::LINEAR,
+                    [x1, y1, x2, y2] => KeyEase([*x1, *y1, *x2, *y2]).sane(),
+                    _ => return Err(MobileError::Failed("An effect keyframe ease must contain four control points.".to_owned())),
+                };
+                Command::SetEffectKey {
+                    clip_id: update.clip_id,
+                    entry,
+                    key: update.parameter,
+                    at: update.at.clamp(0.0, 1.0),
+                    value,
+                    ease,
+                }
+            } else {
+                Command::ClearEffectKey {
+                    clip_id: update.clip_id,
+                    entry,
+                    key: update.parameter,
+                    at: update.at.clamp(0.0, 1.0),
+                }
+            };
+            commands.push(command);
+        }
+        let created = Self::apply_all(&mut state, commands, gesture.as_deref())?;
+        Ok(Self::changed(&mut state, created))
     }
 
     /// The keyframe button: a key at `time_us` on every property the clip

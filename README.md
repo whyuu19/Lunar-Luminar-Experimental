@@ -500,6 +500,20 @@ This is a source-level implementation closeout only. No Gradle build, tests, APK
 4. Bind transform, opacity, and approved effect parameters to animation tracks.
 5. Connect keyframe creation/editing and curve controls to canonical data.
 
+**Current execution status (2027-01-02) — Complete at source level**
+
+- The canonical model's typed `KeyProperty` set covers scale, X/Y offset, rotation, opacity, volume, and all seven numeric mask properties. Clip keys and effect-parameter key runs persist as normalized clip fractions in the existing serialized project schema; malformed legacy key records remain safely readable through the existing wire-tolerant decoders.
+- `KeyEase` stores cubic-Bezier control points and sanitizes non-finite / out-of-range X coordinates. Linear, In, Out, and In-Out presets remain available, and custom X1/Y1/X2/Y2 controls now expose the same four-point easing curve to the editor. Y handles support overshoot.
+- The canonical track evaluator remains the single source for interpolation. Native session sampling now returns a typed clip property or a video-effect parameter at a requested timeline microsecond, including the clip's static fallback where no key track is active. Effect sampling resolves a stable package ID while the native session lock is held.
+- Typed editor mutations now support adding/updating/removing an individual clip key, clearing a property track, and setting/removing/clearing effect-parameter keys. Effect key mutations resolve their current chain entry from the stable package ID and apply as one native command batch. The active coordinator records the resulting project snapshot in canonical history; gesture IDs group slider/Bezier drags into one user-facing Undo step.
+- The Animation panel retains the existing In/Out/Combo/Loop presets and adds a Curves workspace. The clip curve editor covers 2D transform, opacity, volume, and (when present) mask position, size, rotation, roundness, and feather. It supports value editing, add/remove/clear-track actions, easing presets, and custom Bezier handles.
+- The Effect Adjust panel samples each knob through the native evaluator, indicates whether a key exists at the playhead, adds/removes/clears its parameter track, draws an editable parameter curve, and exposes preset and custom easing controls. Reset removes that knob's keys before restoring its package default.
+- Volume, opacity, and blend-opacity sliders now display the native sampled value and edit the current key when a property is animated; otherwise they keep the existing static-property workflow. This avoids showing a stale base value while the playhead is between keys.
+- Multi-property clip-key writes use the project's atomic `Command::Batch` path. This also corrects the previous adapter route that passed a JSON array where `MobileSession.apply` expects one command object.
+- All animation remains a 2D property system. No 3D scene, skeletal rig, or 3D transform model was added.
+
+This is a source-level implementation closeout only. No Gradle/Rust build, tests, APK generation, device playback check, or CI was run. Runtime determinism, visual parity, frame pacing, and Undo/Redo behavior still require the final Phase 11 verification. See `docs/PHASE-4-ANIMATION-ENGINE.md`.
+
 **Completion criteria**
 - Property values can be sampled deterministically at any valid timeline time.
 - Keyframes serialize and reload correctly.
@@ -721,8 +735,8 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 - **Architecture direction:** agreed.
 - **README roadmap:** this document.
-- **Implementation roadmap:** Phase 0 — complete at source level; Phase 1 — complete at source level; Phase 2 — complete at source level; Phase 3 — Media Engine complete at source level. Phases 4–10 remain planned/in implementation; Phase 11 remains the only executable verification stage.
-- **New engine modules:** the canonical Project Core and timeline/session contracts are in place, and media probing, FFmpeg decoding, derivative generation, scheduling, bounded caches, and proxy integration are implemented. Animation, compositing, effects, preview hardening, export, and storage/recovery continue in their later phases.
+- **Implementation roadmap:** Phases 0–4 are complete at source level. Phases 5–10 remain planned/in implementation; Phase 11 remains the only executable verification stage.
+- **New engine modules:** the canonical Project Core, timeline/session contracts, media probing/FFmpeg decode/derivatives, bounded media scheduling/caches, user-controlled proxies, typed 2D animation tracks, cubic-Bezier sampling, and clip/effect keyframe editor controls are implemented. Compositing, effects/transitions, preview hardening, export, and storage/recovery continue in their later phases.
 - **Legacy UI coupling:** the active screen creates one `EditorWorkspaceServices` instance through `CapCraftApplication`; `EditorViewModel` consumes immutable application presentations and ports; and `LegacyEditorCoordinator` owns/releases the single native `MobileSession`. `TimelineView`, `ClipView`, `RowView`, and `RowKind` are aliases to immutable presentation records, not native models. Media import and metadata probing use the editor coordinator; filmstrips, stills, and waveforms use `ThumbnailCoordinator`; preview requests use `PreviewCoordinator`. UI widgets do not own native sessions, decoders, or engine worker dispatchers.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
@@ -734,7 +748,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | 1 | Project Core | **Complete** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, workspace aggregate, engine command adapter, project factory, and atomic document-store repository contract; durable platform storage remains Phase 9 |
 | 2 | Timeline Engine | **Complete at source level** — canonical mutation/history ownership, active editor ports, gesture correlation, and transaction evidence |
 | 3 | Media Engine | **Complete at source level** — import/probe metadata, async decode/derivatives, bounded scheduler/cache, and user-controlled proxy integration |
-| 4 | Animation Engine | Planned |
+| 4 | Animation Engine | **Complete at source level** — typed 2D clip/effect key tracks, cubic-Bezier evaluation, native sampling, canonical mutations, and curve/easing controls |
 | 5 | 2D Compositing Engine | Planned |
 | 6 | Effects and Transitions | Planned |
 | 7 | Preview Engine | Planned |

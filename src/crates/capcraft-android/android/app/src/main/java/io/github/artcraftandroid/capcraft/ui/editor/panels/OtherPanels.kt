@@ -209,14 +209,38 @@ private data class Chosen(val name: String, val seconds: Float)
 fun AnimationPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     var tab by remember { mutableIntStateOf(0) }
+    var showCurves by remember(clip.id) { mutableStateOf(false) }
     val third = if (loops(vm, clip.id)) "Loop" else "Combo"
-    // a search and the kept ones ahead of the tabs, as the reference's bar has them
+    // Presets remain intact; the curve workspace is a second, direct editing mode.
     var query by remember { mutableStateOf<String?>(null) }
     var kept by remember { mutableStateOf(false) }
     PanelFrame("Animations", vm, tall = true, titleOnTop = true, header = {
-        AnimHeader(third, tab, query, kept, onTab = { tab = it; kept = false }, onQuery = { query = it }, onKept = { kept = true })
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                if (showCurves) {
+                    Text("Keyframe curves", style = Type.Small.copy(color = Palette.DockText))
+                } else {
+                    AnimHeader(third, tab, query, kept, onTab = { tab = it; kept = false }, onQuery = { query = it }, onKept = { kept = true })
+                }
+            }
+            Text(
+                if (showCurves) "Presets" else "Curves",
+                style = Type.Small.copy(color = Palette.Accent),
+                modifier = Modifier.clickable {
+                    showCurves = !showCurves
+                    if (!showCurves) {
+                        query = null
+                        kept = false
+                    }
+                }.padding(horizontal = 8.dp, vertical = 8.dp),
+            )
+        }
     }) {
-        AnimationChoices(vm, clip.id, fixedTab = tab, query = query.orEmpty(), kept = kept)
+        if (showCurves) {
+            KeyframeCurveEditor(vm, clip.id)
+        } else {
+            AnimationChoices(vm, clip.id, fixedTab = tab, query = query.orEmpty(), kept = kept)
+        }
     }
 }
 

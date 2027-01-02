@@ -313,6 +313,8 @@ class LegacyEditorCoordinator(
             is EditorMutation.UpdateClipProperties -> mutation.gestureId
             is EditorMutation.ApplyVideoQualitySettings -> mutation.gestureId
             is EditorMutation.SetClipKeyframes -> mutation.gestureId
+            is EditorMutation.ClearClipKeyframes -> mutation.gestureId
+            is EditorMutation.SetEffectKeyframes -> mutation.gestureId
             is EditorMutation.SetClipSpeed -> mutation.gestureId
             is EditorMutation.SetClipSpeedCurve -> mutation.gestureId
             is EditorMutation.SetClipTransform -> mutation.gestureId
@@ -1387,6 +1389,26 @@ class LegacyEditorCoordinator(
         legacyTimeline?.rows?.firstNotNullOfOrNull { row ->
             row.clips.firstOrNull { it.id == clipId }?.json
         }
+
+    override suspend fun sampleClipProperty(
+        clipId: String,
+        property: String,
+        atMicroseconds: Long,
+    ): Double? = withContext(Threads.commands) {
+        legacySession?.sampleClipProperty(clipId, property, atMicroseconds)
+    }
+
+    override suspend fun sampleEffectParameter(
+        clipId: String,
+        effectId: String,
+        parameter: String,
+        atMicroseconds: Long,
+        fallback: Double,
+    ): Double? = withContext(Threads.commands) {
+        legacySession?.sampleEffectParameter(
+            clipId, effectId, parameter, atMicroseconds, fallback,
+        )
+    }
 
     override fun readCaptionCount(): Int =
         runCatching { legacySession?.captionCount()?.toInt() }.getOrDefault(0)

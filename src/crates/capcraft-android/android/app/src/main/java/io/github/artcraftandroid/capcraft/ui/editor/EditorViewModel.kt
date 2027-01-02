@@ -24,6 +24,7 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.editorUserMessage
 import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.ClipKeyframeUpdate
+import io.github.artcraftandroid.capcraft.application.editor.EffectParameterKeyframeUpdate
 import io.github.artcraftandroid.capcraft.application.editor.ClipPropertiesUpdate
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.export.ExportCallbacks
@@ -1156,6 +1157,183 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         return result
     }
 
+    private fun clipFractionAt(clip: ClipView, atMicroseconds: Long = playhead): Double =
+        ((atMicroseconds - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
+
+    private fun clipKeyTrack(clipId: String, property: String): org.json.JSONArray {
+        val keys = clipJson(clipId)?.optJSONArray("keys") ?: return org.json.JSONArray()
+        val result = org.json.JSONArray()
+        for (index in 0 until keys.length()) {
+            val key = keys.optJSONObject(index) ?: continue
+            if (key.optString("property") == property) result.put(key)
+        }
+        return result
+    }
+
+    fun setClipKeyframe(
+        clipId: String,
+        property: String,
+        at: Double,
+        value: Double,
+        ease: List<Double>? = null,
+        gestureId: String? = null,
+    ) {
+        if (clipId.isBlank() || property.isBlank() || !at.isFinite() || !value.isFinite()) return
+        dispatchMutation(
+            EditorMutation.SetClipKeyframes(
+                listOf(ClipKeyframeUpdate(clipId, property, at.coerceIn(0.0, 1.0), value, ease)),
+                gestureId?.let(::gestureTransactionId),
+            ),
+        )
+    }
+
+    fun clearClipKeyframe(
+        clipId: String,
+        property: String,
+        at: Double,
+        gestureId: String? = null,
+    ) {
+        if (clipId.isBlank() || property.isBlank() || !at.isFinite()) return
+        dispatchMutation(
+            EditorMutation.ClearClipKeyframes(
+                clipId, property, at.coerceIn(0.0, 1.0), gestureId?.let(::gestureTransactionId),
+            ),
+        )
+    }
+
+    fun clearClipKeyframeTrack(clipId: String, property: String) {
+        if (clipId.isBlank() || property.isBlank()) return
+        dispatchMutation(EditorMutation.ClearClipKeyframes(clipId, property))
+    }
+
+    /** Sets Volume/Opacity as a static property until its first key exists, then edits the playhead key. */
+    fun setAnimatedClipProperty(
+        clipId: String,
+        property: String,
+        value: Double,
+        gestureId: String? = null,
+    ) {
+        val item = clip(clipId) ?: return
+        val gesture = gestureId?.let(::gestureTransactionId)
+        val keys = clipKeyTrack(clipId, property)
+        if (keys.length() > 0) {
+            val at = clipFractionAt(item)
+            val current = (0 until keys.length()).mapNotNull { keys.optJSONObject(it) }
+                .filter { kotlin.math.abs(it.optDouble("at") - at) <= 0.002 }
+                .lastOrNull()
+            val ease = current?.optJSONArray("ease")?.let { array ->
+                (0 until array.length()).map { array.optDouble(it) }
+            }
+            dispatchMutation(
+                EditorMutation.SetClipKeyframes(
+                    listOf(ClipKeyframeUpdate(clipId, property, at, value, ease)),
+                    gesture,
+                ),
+            )
+        } else {
+            patch(clipId, JSONObject().put(property, value), gestureId)
+        }
+    }
+
+    private fun effectParameterKeys(clipId: String, effectId: String, parameter: String): org.json.JSONArray {
+        val chain = clipJson(clipId)?.optJSONArray("videoEffects") ?: return org.json.JSONArray()
+        for (index in 0 until chain.length()) {
+            val link = chain.optJSONObject(index) ?: continue
+            if (link.optString("id") == effectId) {
+                return link.optJSONObject("keys")?.optJSONArray(parameter) ?: org.json.JSONArray()
+            }
+        }
+        return org.json.JSONArray()
+    }
+
+    fun setEffectKeyframe(
+        clipId: String,
+        effectId: String,
+        parameter: String,
+        at: Double,
+        value: Double,
+        ease: List<Double>? = null,
+        gestureId: String? = null,
+    ) {
+        if (clipId.isBlank() || effectId.isBlank() || parameter.isBlank() || !at.isFinite() || !value.isFinite()) return
+        dispatchMutation(
+            EditorMutation.SetEffectKeyframes(
+                listOf(
+                    EffectParameterKeyframeUpdate(
+                        clipId, effectId, parameter, at.coerceIn(0.0, 1.0), value, ease,
+                    ),
+                ),
+                gestureId?.let(::gestureTransactionId),
+            ),
+        )
+    }
+
+    fun clearEffectKeyframe(
+        clipId: String,
+        effectId: String,
+        parameter: String,
+        at: Double,
+    ) {
+        if (clipId.isBlank() || effectId.isBlank() || parameter.isBlank() || !at.isFinite()) return
+        dispatchMutation(
+            EditorMutation.SetEffectKeyframes(
+                listOf(EffectParameterKeyframeUpdate(clipId, effectId, parameter, at.coerceIn(0.0, 1.0))),
+            ),
+        )
+    }
+
+    fun clearEffectKeyframeTrack(
+        clipId: String,
+        effectId: String,
+        parameter: String,
+        gestureId: String? = null,
+    ) {
+        if (clipId.isBlank() || effectId.isBlank() || parameter.isBlank()) return
+        dispatchMutation(
+            EditorMutation.SetEffectKeyframes(
+                listOf(EffectParameterKeyframeUpdate(clipId, effectId, parameter, 0.0, clearAll = true)),
+                gestureId?.let(::gestureTransactionId),
+            ),
+        )
+    }
+
+    /** Slider edits follow an existing parameter track; otherwise they update its static parameter. */
+    fun setEffectParameter(
+        clipId: String,
+        effectId: String,
+        parameter: String,
+        value: Double,
+        gestureId: String? = null,
+    ) {
+        if (!value.isFinite()) return
+        val track = effectParameterKeys(clipId, effectId, parameter)
+        if (track.length() > 0) {
+            val at = clip(clipId)?.let { clipFractionAt(it) } ?: return
+            val current = (0 until track.length()).mapNotNull { track.optJSONObject(it) }
+                .filter { kotlin.math.abs(it.optDouble("at") - at) <= 0.002 }
+                .lastOrNull()
+            val ease = current?.optJSONArray("ease")?.let { array ->
+                (0 until array.length()).map { array.optDouble(it) }
+            }
+            setEffectKeyframe(clipId, effectId, parameter, at, value, ease, gestureId)
+            return
+        }
+        val source = clipJson(clipId)?.optJSONArray("videoEffects") ?: return
+        val next = JSONArray()
+        var updated = false
+        for (index in 0 until source.length()) {
+            val link = JSONObject(source.getJSONObject(index).toString())
+            if (link.optString("id") == effectId) {
+                val params = JSONObject(link.optJSONObject("params")?.toString() ?: "{}")
+                params.put(parameter, value)
+                link.put("params", params)
+                updated = true
+            }
+            next.put(link)
+        }
+        if (updated) patch(clipId, JSONObject().put("videoEffects", next), gestureId)
+    }
+
     /** Sets one 2D transform property, editing the active key when the clip is animated. */
     fun setTransformProperty(clipId: String, property: String, value: Double, gestureId: String? = null) {
         val item = clip(clipId) ?: return
@@ -1388,6 +1566,26 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
 
     /** The clip as the engine holds it. */
     fun clipJson(id: String): JSONObject? = clip(id)?.json?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    /** Samples one clip property from the native cubic-Bezier evaluator. */
+    suspend fun sampleClipProperty(
+        clipId: String,
+        property: String,
+        atMicroseconds: Long = playhead,
+    ): Double? = runCatching {
+        editorCoordinator.sampleClipProperty(clipId, property, atMicroseconds)
+    }.getOrNull()
+
+    /** Samples one effect knob from the native parameter-track evaluator. */
+    suspend fun sampleEffectParameter(
+        clipId: String,
+        effectId: String,
+        parameter: String,
+        fallback: Double,
+        atMicroseconds: Long = playhead,
+    ): Double? = runCatching {
+        editorCoordinator.sampleEffectParameter(clipId, effectId, parameter, atMicroseconds, fallback)
+    }.getOrNull()
 
     fun toggleMainSound() {
         val main = timeline?.rows?.firstOrNull { it.kind == RowKind.MAIN } ?: return

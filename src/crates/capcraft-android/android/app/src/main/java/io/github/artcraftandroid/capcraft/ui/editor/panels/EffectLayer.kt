@@ -1,7 +1,9 @@
 package io.github.artcraftandroid.capcraft.ui.editor.panels
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,11 +20,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import io.github.artcraftandroid.capcraft.ui.editor.RowKind
@@ -33,7 +40,10 @@ import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.editor.EditorViewModel
 import io.github.artcraftandroid.capcraft.ui.editor.Thumbs
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private data class EffectParameterKey(val at: Double, val value: Double, val ease: List<Double>)
 
 /**
  * What an effect on the timeline treats, as the reference's Object sheet asks: every picture
@@ -70,6 +80,72 @@ fun EffectObjectPanel(vm: EditorViewModel) {
     }
 }
 
+/** A small editable effect-parameter curve. Tapping sets/replaces a key at that fraction and value. */
+@Composable
+private fun EffectParameterCurveGraph(
+    keys: List<EffectParameterKey>,
+    range: ClosedFloatingPointRange<Float>,
+    playhead: Double,
+    onPick: (Double, Double) -> Unit,
+) {
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .pointerInput(keys, range) {
+                detectTapGestures { point ->
+                    val at = (point.x / size.width).coerceIn(0f, 1f).toDouble()
+                    val fraction = 1.0 - (point.y / size.height).coerceIn(0f, 1f)
+                    val value = range.start + fraction * (range.endInclusive - range.start)
+                    onPick(at, value.toDouble())
+                }
+            },
+    ) {
+        val width = size.width
+        val height = size.height
+        val min = range.start.toDouble()
+        val max = range.endInclusive.toDouble()
+        fun xOf(at: Double) = (at.coerceIn(0.0, 1.0) * width).toFloat()
+        fun yOf(value: Double) = (height - ((value - min) / (max - min).coerceAtLeast(1e-9)).coerceIn(0.0, 1.0) * height).toFloat()
+        drawLine(Color(0xFF383838), Offset(0f, height / 2f), Offset(width, height / 2f), strokeWidth = 1f)
+        val path = Path()
+        for (step in 0..64) {
+            val at = step / 64.0
+            val value = when {
+                at <= keys.first().at -> keys.first().value
+                at >= keys.last().at -> keys.last().value
+                else -> {
+                    val index = keys.indexOfFirst { it.at >= at }.coerceAtLeast(1)
+                    val before = keys[index - 1]
+                    val after = keys[index]
+                    val fraction = ((at - before.at) / (after.at - before.at).coerceAtLeast(1e-9)).coerceIn(0.0, 1.0)
+                    val points = after.ease.takeIf { it.size == 4 } ?: listOf(0.0, 0.0, 1.0, 1.0)
+                    var low = 0.0
+                    var high = 1.0
+                    repeat(18) {
+                        val t = (low + high) / 2.0
+                        val u = 1.0 - t
+                        val x = 3 * u * u * t * points[0] + 3 * u * t * t * points[2] + t * t * t
+                        if (x < fraction) low = t else high = t
+                    }
+                    val t = (low + high) / 2.0
+                    val u = 1.0 - t
+                    val eased = 3 * u * u * t * points[1] + 3 * u * t * t * points[3] + t * t * t
+                    before.value + (after.value - before.value) * eased
+                }
+            }
+            val x = xOf(at)
+            val y = yOf(value)
+            if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, Palette.Accent, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f))
+        keys.forEach { key ->
+            drawCircle(Color.White, radius = 3.5f, center = Offset(xOf(key.at), yOf(key.value)))
+        }
+        drawLine(Color(0xAAFFFFFF), Offset(xOf(playhead), 0f), Offset(xOf(playhead), height), strokeWidth = 1f)
+    }
+}
+
 /**
  * An effect's own settings on the timeline, each on its slider, as the reference's Adjust sheet
  * for an effect: Reset at the left of the title, the tick at the right.
@@ -86,7 +162,10 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
     }
 
     fun reset() {
-        knobs.forEach { setKnob(vm, clip.id, p.id, it.key, it.default, "effect-reset") }
+        knobs.forEach {
+            vm.clearEffectKeyframeTrack(clip.id, p.id, it.key, "effect-reset")
+            setKnob(vm, clip.id, p.id, it.key, it.default, "effect-reset")
+        }
         vm.endGesture("effect-reset")
     }
 
@@ -111,29 +190,132 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
             }
             knobs.forEach { knob ->
                 key(knob.key) {
-                    // held while the finger is down, so the knob does not wait on the engine
+                    val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
+                    val keyTrack = remember(clip.json, knob.key) {
+                        val chain = vm.clipJson(clip.id)?.optJSONArray("videoEffects")
+                        val link = (0 until (chain?.length() ?: 0))
+                            .mapNotNull { chain?.optJSONObject(it) }
+                            .firstOrNull { it.optString("id") == p.id }
+                        val keys = link?.optJSONObject("keys")?.optJSONArray(knob.key)
+                        (0 until (keys?.length() ?: 0)).mapNotNull { index ->
+                            keys?.optJSONObject(index)?.let { key ->
+                                val easeArray = key.optJSONArray("ease")
+                                val ease = if (easeArray?.length() == 4) {
+                                    (0 until 4).map { easeArray.optDouble(it) }
+                                } else {
+                                    listOf(0.0, 0.0, 1.0, 1.0)
+                                }
+                                EffectParameterKey(key.optDouble("at"), key.optDouble("value"), ease)
+                            }
+                        }.sortedBy { it.at }
+                    }
+                    val keyTolerance = 33_334.0 / clip.durationUs.coerceAtLeast(33_334L)
+                    val currentKey = keyTrack.minByOrNull { abs(it.at - at) }
+                        ?.takeIf { abs(it.at - at) <= keyTolerance }
+                    val sampled by produceState(params.optDouble(knob.key, knob.default), clip.id, p.id, knob.key, vm.playhead, clip.json) {
+                        value = vm.sampleEffectParameter(clip.id, p.id, knob.key, knob.default) ?: params.optDouble(knob.key, knob.default)
+                    }
                     var held by remember { mutableStateOf<Float?>(null) }
                     val step = knob.step.takeIf { it > 0 } ?: 0.0
-                    ValueSlider(
-                        value = held ?: params.optDouble(knob.key, knob.default).toFloat(),
-                        range = knob.min.toFloat()..knob.max.toFloat(),
-                        label = { v -> if (step >= 1.0) "${v.roundToInt()}" else "%.1f".format(v) },
-                        onChange = { v ->
-                            val snapped = if (step > 0) (kotlin.math.round(v / step) * step) else v.toDouble()
-                            held = snapped.toFloat()
-                            setKnob(vm, clip.id, p.id, knob.key, snapped, "effect-${knob.key}")
-                        },
-                        onStart = { vm.beginGesture("effect-${knob.key}") },
-                        onDone = {
-                            held = null
-                            vm.endGesture("effect-${knob.key}")
-                        },
-                        onCancel = {
-                            held = null
-                            vm.endGesture("effect-${knob.key}", cancelled = true)
-                        },
-                        title = knob.label,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(knob.label, style = Type.Small, modifier = Modifier.weight(1f))
+                            Text(
+                                if (currentKey != null) "◆ Key" else "◇ Key",
+                                style = Type.Small.copy(color = if (currentKey != null) Palette.Accent else Palette.TextSecondary),
+                                modifier = Modifier.clickable {
+                                    if (currentKey != null) {
+                                        vm.clearEffectKeyframe(clip.id, p.id, knob.key, currentKey.at)
+                                    } else {
+                                        vm.setEffectKeyframe(clip.id, p.id, knob.key, at, sampled)
+                                    }
+                                }.padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                            if (keyTrack.isNotEmpty()) {
+                                Text(
+                                    "Clear",
+                                    style = Type.Small.copy(color = Palette.TextSecondary),
+                                    modifier = Modifier.clickable {
+                                        vm.clearEffectKeyframeTrack(clip.id, p.id, knob.key)
+                                    }.padding(horizontal = 4.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                        ValueSlider(
+                            value = held ?: sampled.toFloat().coerceIn(knob.min.toFloat(), knob.max.toFloat()),
+                            range = knob.min.toFloat()..knob.max.toFloat(),
+                            label = { v -> if (step >= 1.0) "${v.roundToInt()}" else "%.1f".format(v) },
+                            onChange = { v ->
+                                val snapped = if (step > 0) (kotlin.math.round(v / step) * step) else v.toDouble()
+                                held = snapped.toFloat()
+                                vm.setEffectParameter(clip.id, p.id, knob.key, snapped, "effect-${knob.key}")
+                            },
+                            onStart = { vm.beginGesture("effect-${knob.key}") },
+                            onDone = {
+                                held = null
+                                vm.endGesture("effect-${knob.key}")
+                            },
+                            onCancel = {
+                                held = null
+                                vm.endGesture("effect-${knob.key}", cancelled = true)
+                            },
+                        )
+                        if (keyTrack.isNotEmpty()) {
+                            EffectParameterCurveGraph(
+                                keys = keyTrack,
+                                range = knob.min.toFloat()..knob.max.toFloat(),
+                                playhead = at,
+                                onPick = { keyAt, keyValue ->
+                                    val existingEase = keyTrack.minByOrNull { abs(it.at - keyAt) }
+                                        ?.takeIf { abs(it.at - keyAt) <= 0.002 }?.ease
+                                    vm.setEffectKeyframe(
+                                        clip.id, p.id, knob.key, keyAt, keyValue,
+                                        existingEase ?: listOf(0.0, 0.0, 1.0, 1.0),
+                                    )
+                                },
+                            )
+                        }
+                        if (currentKey != null) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("Ease", style = Type.Tiny)
+                                listOf(
+                                    "Linear" to listOf(0.0, 0.0, 1.0, 1.0),
+                                    "In" to listOf(0.42, 0.0, 1.0, 1.0),
+                                    "Out" to listOf(0.0, 0.0, 0.58, 1.0),
+                                    "In · Out" to listOf(0.42, 0.0, 0.58, 1.0),
+                                ).forEach { (label, ease) ->
+                                    Text(
+                                        label,
+                                        style = Type.Tiny.copy(
+                                            color = if (currentKey.ease.zip(ease).all { (a, b) -> abs(a - b) < 0.005 }) Palette.Accent else Palette.TextSecondary,
+                                        ),
+                                        modifier = Modifier.clickable {
+                                            vm.setEffectKeyframe(clip.id, p.id, knob.key, currentKey.at, currentKey.value, ease)
+                                        }.padding(horizontal = 3.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                            KeyframeEaseControls(
+                                ease = currentKey.ease,
+                                onChange = { points ->
+                                    vm.setEffectKeyframe(
+                                        clip.id, p.id, knob.key, currentKey.at, currentKey.value,
+                                        points, "effect-ease-${knob.key}",
+                                    )
+                                },
+                                onStart = { vm.beginGesture("effect-ease-${knob.key}") },
+                                onDone = { vm.endGesture("effect-ease-${knob.key}") },
+                                onCancel = { vm.endGesture("effect-ease-${knob.key}", cancelled = true) },
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))

@@ -3,6 +3,7 @@ package io.github.artcraftandroid.capcraft.application.legacy
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
 import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.core.MobileSession
+import io.github.artcraftandroid.capcraft.core.EffectKeyframeUpdate as NativeEffectKeyframeUpdate
 import io.github.artcraftandroid.capcraft.core.TimelineView
 import io.github.artcraftandroid.capcraft.engine.Threads
 import kotlinx.coroutines.withContext
@@ -60,7 +61,48 @@ internal class LegacyAnimationMutationExecutor {
                 update.ease?.let { command.put("ease", JSONArray(it)) }
                 batch.put(command)
             }
-            active.apply(batch.toString(), mutation.gestureId)
+            // Wrap the array in the canonical Batch command so MobileSession.apply
+            // receives one typed command and keeps the pointer gesture identity.
+            active.apply(
+                JSONObject().put("op", "batch").put("commands", batch).toString(),
+                mutation.gestureId,
+            )
+        }
+        is EditorMutation.ClearClipKeyframes -> executeWithFailureEvidence(
+            operation = "ClearClipKeyframes",
+            affectedClipIds = setOf(mutation.clipId),
+        ) {
+            val command = if (mutation.at == null) {
+                JSONObject().put("op", "clearClipKeys")
+                    .put("clipId", mutation.clipId)
+                    .put("property", mutation.property)
+            } else {
+                JSONObject().put("op", "clearClipKey")
+                    .put("clipId", mutation.clipId)
+                    .put("property", mutation.property)
+                    .put("at", mutation.at)
+            }
+            active.apply(command.toString(), mutation.gestureId)
+        }
+        is EditorMutation.SetEffectKeyframes -> executeWithFailureEvidence(
+            operation = "SetEffectKeyframes",
+            affectedClipIds = mutation.updates.map { it.clipId }.toSet(),
+        ) {
+            require(mutation.updates.isNotEmpty()) { "At least one effect keyframe update is required." }
+            active.applyEffectKeyframes(
+                mutation.updates.map { update ->
+                    NativeEffectKeyframeUpdate(
+                        clipId = update.clipId,
+                        effectId = update.effectId,
+                        parameter = update.parameter,
+                        at = update.at,
+                        value = update.value,
+                        ease = update.ease.orEmpty(),
+                        clearAll = update.clearAll,
+                    )
+                },
+                mutation.gestureId,
+            )
         }
         is EditorMutation.SetClipSpeed -> executeWithFailureEvidence(
             operation = "SetClipSpeed",
@@ -242,6 +284,20 @@ private fun animationAppliedSideEffects(
                 io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
                 mutation.updates.map { it.clipId }.toSet(),
                 "keyframe updates applied",
+            ),
+        )
+        is EditorMutation.ClearClipKeyframes -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                setOf(mutation.clipId),
+                "clip keyframe(s) cleared",
+            ),
+        )
+        is EditorMutation.SetEffectKeyframes -> listOf(
+            applied(
+                io.github.artcraftandroid.capcraft.application.editor.MutationSideEffectKind.CLIP_PROPERTY_CHANGED,
+                mutation.updates.map { it.clipId }.toSet(),
+                "effect parameter keyframe(s) applied",
             ),
         )
         is EditorMutation.SetClipSpeed -> listOf(

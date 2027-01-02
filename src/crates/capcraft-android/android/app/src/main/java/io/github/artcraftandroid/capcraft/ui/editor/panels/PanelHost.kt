@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -756,7 +757,12 @@ private fun BlendPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
     val json = remember(clip.json) { vm.clipJson(clip.id) }
     val current = json?.optString("blend")?.ifEmpty { "normal" } ?: "normal"
-    var v by remember(clip.id) { mutableFloatStateOf(((json?.optDouble("opacity", 1.0) ?: 1.0) * 100).toFloat()) }
+    val baseOpacity = json?.optDouble("opacity", 1.0) ?: 1.0
+    val sampledOpacity by produceState(baseOpacity, clip.id, vm.playhead, vm.timeline?.revision) {
+        value = vm.sampleClipProperty(clip.id, "opacity", vm.playhead) ?: baseOpacity
+    }
+    var heldOpacity by remember(clip.id) { mutableFloatStateOf(Float.NaN) }
+    val v = if (heldOpacity.isNaN()) (sampledOpacity * 100).toFloat() else heldOpacity
     PanelFrame("Splice", vm, height = 190.dp) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp, top = 10.dp)) {
             BLENDS.forEach { (id, label) ->
@@ -768,9 +774,15 @@ private fun BlendPanel(vm: EditorViewModel) {
             }
         }
         ValueSlider(v, 0f..100f, { "${it.roundToInt()}" }, {
-            v = it
-            vm.patch(clip.id, JSONObject().put("opacity", it / 100.0), gesture = "blend-opacity")
-        }, { vm.endGesture("blend-opacity") }, onStart = { vm.beginGesture("blend-opacity") }, onCancel = { vm.endGesture("blend-opacity", cancelled = true) })
+            heldOpacity = it
+            vm.setAnimatedClipProperty(clip.id, "opacity", it / 100.0, gestureId = "blend-opacity")
+        }, {
+            heldOpacity = Float.NaN
+            vm.endGesture("blend-opacity")
+        }, onStart = { vm.beginGesture("blend-opacity") }, onCancel = {
+            heldOpacity = Float.NaN
+            vm.endGesture("blend-opacity", cancelled = true)
+        })
     }
 }
 
@@ -779,8 +791,13 @@ private fun BlendPanel(vm: EditorViewModel) {
 @Composable
 private fun VolumePanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
-    // the slider's middle is 100%: the left half runs to silence, the right half up to 1000%
-    var at by remember(clip.id) { mutableFloatStateOf(volumeToSlider((clip.volume * 100).toFloat())) }
+    // The displayed number is sampled by the engine at the playhead; dragging edits a key
+    // when this property already has a track and otherwise changes its static base value.
+    val sampledVolume by produceState(clip.volume, clip.id, vm.playhead, vm.timeline?.revision) {
+        value = vm.sampleClipProperty(clip.id, "volume", vm.playhead) ?: clip.volume
+    }
+    var heldVolume by remember(clip.id) { mutableFloatStateOf(Float.NaN) }
+    val at = if (heldVolume.isNaN()) volumeToSlider((sampledVolume * 100).toFloat()) else heldVolume
     val chain = remember(clip.json) {
         vm.clipJson(clip.id)?.optJSONArray("filters")?.let { c -> (0 until c.length()).map { c.getJSONObject(it).optString("id") } }.orEmpty()
     }
@@ -817,13 +834,19 @@ private fun VolumePanel(vm: EditorViewModel) {
                 range = 0f..1000f,
                 label = { "${sliderToVolume(it).roundToInt()}" },
                 onChange = {
-                    at = if (abs(it - 500f) < 15f) 500f else it
-                    vm.patch(clip.id, JSONObject().put("volume", sliderToVolume(at) / 100.0), gesture = "volume")
+                    heldVolume = if (abs(it - 500f) < 15f) 500f else it
+                    vm.setAnimatedClipProperty(clip.id, "volume", sliderToVolume(heldVolume) / 100.0, "volume")
                 },
-                onDone = { vm.endGesture("volume") },
+                onDone = {
+                    heldVolume = Float.NaN
+                    vm.endGesture("volume")
+                },
                 modifier = Modifier.weight(1f),
                 onStart = { vm.beginGesture("volume") },
-                onCancel = { vm.endGesture("volume", cancelled = true) },
+                onCancel = {
+                    heldVolume = Float.NaN
+                    vm.endGesture("volume", cancelled = true)
+                },
             )
             Spacer(Modifier.width(12.dp))
             Text("1000", style = Type.Body.copy(color = Palette.TextSecondary), modifier = Modifier.padding(bottom = 6.dp))
@@ -914,21 +937,31 @@ fun CheckChip(label: String, on: Boolean, onClick: () -> Unit) {
 @Composable
 private fun OpacityPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip ?: run { vm.panel = null; return }
-    val start = remember(clip.id) { vm.clipJson(clip.id)?.optDouble("opacity", 1.0) ?: 1.0 }
-    var v by remember(clip.id) { mutableFloatStateOf((start * 100).toFloat()) }
+    val baseOpacity = remember(clip.json) { vm.clipJson(clip.id)?.optDouble("opacity", 1.0) ?: 1.0 }
+    val sampledOpacity by produceState(baseOpacity, clip.id, vm.playhead, vm.timeline?.revision) {
+        value = vm.sampleClipProperty(clip.id, "opacity", vm.playhead) ?: baseOpacity
+    }
+    var heldOpacity by remember(clip.id) { mutableFloatStateOf(Float.NaN) }
+    val shownOpacity = if (heldOpacity.isNaN()) (sampledOpacity * 100).toFloat() else heldOpacity
     PanelFrame("Opacity", vm, height = 170.dp) {
         Spacer(Modifier.height(40.dp))
         ValueSlider(
-            value = v,
+            value = shownOpacity,
             range = 0f..100f,
             label = { "${it.roundToInt()}" },
             onChange = {
-                v = it
-                vm.patch(clip.id, JSONObject().put("opacity", v / 100.0), gesture = "opacity")
+                heldOpacity = it
+                vm.setAnimatedClipProperty(clip.id, "opacity", it / 100.0, "opacity")
             },
-            onDone = { vm.endGesture("opacity") },
+            onDone = {
+                heldOpacity = Float.NaN
+                vm.endGesture("opacity")
+            },
             onStart = { vm.beginGesture("opacity") },
-            onCancel = { vm.endGesture("opacity", cancelled = true) },
+            onCancel = {
+                heldOpacity = Float.NaN
+                vm.endGesture("opacity", cancelled = true)
+            },
         )
     }
 }

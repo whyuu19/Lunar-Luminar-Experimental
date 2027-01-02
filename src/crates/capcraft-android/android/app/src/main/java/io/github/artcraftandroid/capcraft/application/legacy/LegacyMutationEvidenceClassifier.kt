@@ -48,6 +48,8 @@ internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcra
         is EditorMutation.SetClipLoudnessMatch -> setOf(clipId)
         is EditorMutation.AddCutoutStroke -> setOf(clipId)
         is EditorMutation.SetClipKeyframes -> updates.map { it.clipId }.toSet()
+        is EditorMutation.ClearClipKeyframes -> setOf(clipId)
+        is EditorMutation.SetEffectKeyframes -> updates.map { it.clipId }.toSet()
         is EditorMutation.ToggleClipKeyframe -> setOf(clipId)
         is EditorMutation.SetClipSpeed -> setOf(clipId)
         is EditorMutation.SetClipSpeedCurve -> setOf(clipId)
@@ -88,6 +90,8 @@ internal fun EditorMutation.legacyUnverifiedSideEffects(): List<io.github.artcra
         is EditorMutation.SetClipLoudnessMatch,
         is EditorMutation.AddCutoutStroke,
         is EditorMutation.SetClipKeyframes,
+        is EditorMutation.ClearClipKeyframes,
+        is EditorMutation.SetEffectKeyframes,
         is EditorMutation.ToggleClipKeyframe,
         is EditorMutation.SetClipSpeed,
         is EditorMutation.SetClipSpeedCurve,
@@ -160,6 +164,8 @@ internal fun EditorMutation.legacyAppliedSideEffects(
         is EditorMutation.SetClipLoudnessMatch,
         is EditorMutation.AddCutoutStroke,
         is EditorMutation.SetClipKeyframes,
+        is EditorMutation.ClearClipKeyframes,
+        is EditorMutation.SetEffectKeyframes,
         is EditorMutation.ToggleClipKeyframe,
         is EditorMutation.SetClipSpeed,
         is EditorMutation.SetClipSpeedCurve,
@@ -186,6 +192,8 @@ internal fun EditorMutation.legacyAppliedSideEffects(
         is EditorMutation.SetClipLoudnessMatch -> setOf(clipId)
         is EditorMutation.AddCutoutStroke -> setOf(clipId)
         is EditorMutation.SetClipKeyframes -> updates.map { it.clipId }.toSet()
+        is EditorMutation.ClearClipKeyframes -> setOf(clipId)
+        is EditorMutation.SetEffectKeyframes -> updates.map { it.clipId }.toSet()
         is EditorMutation.ToggleClipKeyframe -> setOf(clipId)
         is EditorMutation.SetClipSpeed -> setOf(clipId)
         is EditorMutation.SetClipSpeedCurve -> setOf(clipId)
