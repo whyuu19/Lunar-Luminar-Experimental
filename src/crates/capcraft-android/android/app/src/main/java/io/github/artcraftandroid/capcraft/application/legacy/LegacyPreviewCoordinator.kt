@@ -27,10 +27,14 @@ class LegacyPreviewCoordinator(
     ): Bitmap? {
         require(atMicroseconds >= 0L && width >= 2 && height >= 2)
         val activeSession = sessionProvider() ?: return null
-        return withContext(Threads.thumbnails) {
-            runCatching {
-                activeSession.frameWith(atMicroseconds, mediaId, width.toUInt(), height.toUInt())
-            }.getOrNull()?.toBitmap()
+        return try {
+            withContext(Threads.thumbnails) {
+                activeSession.frameWith(atMicroseconds, mediaId, width.toUInt(), height.toUInt()).toBitmap()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
     }
 
