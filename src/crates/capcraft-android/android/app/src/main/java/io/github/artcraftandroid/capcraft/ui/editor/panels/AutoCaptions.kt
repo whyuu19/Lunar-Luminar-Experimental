@@ -125,7 +125,7 @@ fun CaptionTemplatesPanel(vm: EditorViewModel) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     looks.forEachIndexed { i, l ->
                         val index = row * 4 + i
-                        LookChip(l, index == chosen) {
+                        LookChip(vm, l, index == chosen) {
                             chosen = index
                             dressCaptions(vm, l)
                         }
