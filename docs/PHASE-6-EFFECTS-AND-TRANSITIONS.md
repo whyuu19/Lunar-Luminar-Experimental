@@ -32,10 +32,11 @@ A source-tree inventory at the current Phase 6 head found **250 built-in effect 
 
 **Migration rule:** keep existing IDs resolvable for old projects. Any future namespace migration must add explicit aliases/replacement mappings and a tested project-file migration; do not rewrite package IDs in place or discard compatibility links. Review display names, categories, descriptions, comments, and attribution separately from stable IDs.
 
-**Parameter UI gap confirmed:** the Rust manifest supports `float`, `int`, `bool`, `enum`, `color`, `point`, `wheel`, and `curve`. The current Kotlin `PackageParameterPresentation` only carries key, label, min, max, step, and default. It drops parameter kind, enum values, and enum labels before the transition inspector receives metadata. Consequently the current inspector cannot correctly render a declared enum such as a transition direction selector; it can only infer a numeric range and may show a slider instead.
+**Parameter UI gap confirmed and partially addressed:** the Rust manifest supports `float`, `int`, `bool`, `enum`, `color`, `point`, `wheel`, and `curve`. The Android export now carries parameter kind, group, unit, animation capability, enum numeric values, and enum labels through its UniFFI `ParamInfo` record. Kotlin's presentation DTO and legacy adapter preserve those fields. The transition inspector now renders Bool as a 0/1 toggle, Enum as a labelled dropdown that writes the declared numeric value, and Float/Int as ranged sliders; compound controls remain visibly deferred rather than being misrepresented as sliders.
 
-- [ ] Extend the Rust-to-Kotlin package metadata contract to preserve parameter kind, enum values/labels, and compound parameter metadata.
-- [ ] Render enum parameters as labelled choices and bool parameters as toggles; do not present them as generic sliders.
+- [x] Extend the Rust-to-Kotlin package metadata contract with typed scalar and descriptive metadata.
+- [x] Render transition enum parameters as labelled choices and bool parameters as toggles.
+- [ ] Apply the same typed controls to clip effect/filter adjustment surfaces.
 - [ ] Add purpose-built editors for color, point, wheel, and curve parameters where the package catalogue actually declares them.
 - [ ] Preserve existing numeric slider behavior and serialize every selected value through the same transition mutation path.
 
@@ -43,20 +44,23 @@ This is a source-level audit; no build or runtime behavior is claimed.
 
 
 
-**Schema detail confirmed from `concat-effects/src/manifest.rs`:** each `Param` also carries `group`, `unit`, `animate`, `values: Vec<f64>`, and `labels: Vec<String>`. The enum choices are numeric values paired positionally with labels; `Bool` is explicitly stored as 0/1. `Point`, `Wheel`, and `Curve` are compound values using dotted keys, not a single scalar. The Rust source therefore provides enough information to define a future presentation DTO, but the active Kotlin producer is still the unresolved `core.packages(kind)` binding. 
+**Schema detail confirmed from `concat-effects/src/manifest.rs`:** each `Param` carries `group`, `kind`, `unit`, `animate`, `values: Vec<f64>`, and `labels: Vec<String>`. Enum choices are numeric values paired positionally with labels; Bool is stored as 0/1. Point, Wheel, and Curve use dotted keys and are compound values, not single scalars. The Android package producer is `src/crates/capcraft-android/src/frames.rs::packages`; its UniFFI `ParamInfo` record is the generated Kotlin source for `core.packages(kind)`. 
 
 **Safe implementation boundary:** a typed UI can preserve the current numeric mutation model for float/int/enum/bool because the manifest specifies numeric storage for all four. Enum controls must write the selected declared numeric value (not the list index); bool controls must write exactly 0 or 1. Compound types must remain unavailable until their dotted-key serialization and editor mutation semantics are explicitly carried through the application boundary.
-### Rust/UniFFI boundary trace — current blocker
+### Rust/UniFFI boundary trace — resolved
 
-A follow-up source trace confirms that the parameter type vocabulary lives in `concat-effects::manifest::ParamType`, but that enum currently derives Serde traits only; it is not itself a UniFFI enum/record. The Android application crate's tracked Rust modules do not expose an obvious package-listing export carrying the full manifest parameter schema. The Kotlin legacy adapter calls `io.github.artcraftandroid.capcraft.core.packages(kind)`, then copies only the six scalar fields into `PackageParameterPresentation`.
+The producer has been located at `src/crates/capcraft-android/src/frames.rs::packages`. It constructs `PackageInfo` and `ParamInfo` and is the function exported by UniFFI as `core.packages(kind)`. The previous Kotlin adapter copied only six scalar fields, which was the exact metadata loss point. The Rust `ParamType` enum is Serde-only and is therefore mapped explicitly to stable lowercase strings in `ParamInfo`; no assumption is made that the Serde enum itself crosses UniFFI.
 
-This means adding Kotlin fields or controls alone would be incomplete: the origin and generated-binding contract for `core.packages` must first be traced, then an explicit UniFFI-safe presentation record must be added at the actual export boundary. Do not assume a Serde enum is already visible to Kotlin, and do not fabricate enum options or compound values. The current source trace is sufficient to establish the missing metadata path, but not yet sufficient to safely change its producer.
+The source-level fix extends `ParamInfo` with kind, group, unit, animate, enum values, and enum labels, then carries them through `PackageParameterPresentation` and `LegacyEditorCoordinator`. Transition controls consume the typed metadata. The record deliberately carries compound-kind identity but does not invent a scalar representation for Color/Point/Wheel/Curve.
 
-- [ ] Trace the actual producer/export for `core.packages(kind)` and its generated Kotlin binding.
-- [ ] Add a UniFFI-safe parameter presentation record preserving kind, enum numeric values/labels, and only compound fields that the project mutation schema can serialize.
-- [ ] Propagate the typed record through the legacy adapter and application presentation model.
-- [ ] Add enum selectors and bool toggles through the existing typed mutation path; retain numeric sliders for float/int only.
+- [x] Trace the actual producer/export for `core.packages(kind)` and its generated Kotlin binding.
+- [x] Add a UniFFI-safe parameter presentation record for kind, enum values/labels, group, unit, and animation capability.
+- [x] Propagate the typed record through the legacy adapter and application presentation model.
+- [x] Add transition enum selectors and bool toggles; Float/Int remain numeric sliders.
+- [ ] Apply typed controls to clip effect/filter adjustment.
 - [ ] Keep color/point/wheel/curve controls deferred until their value representation and persistence contract are confirmed end-to-end.
+
+**Validation note:** no Rust/Gradle build or CI was run for this increment, in accordance with the Phase 0–10 testing deferral.
 
 
 ## Mutation, history, and persistence boundary audit
