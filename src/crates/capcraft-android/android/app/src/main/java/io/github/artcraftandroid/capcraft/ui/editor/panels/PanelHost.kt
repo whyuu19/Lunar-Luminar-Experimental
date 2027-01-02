@@ -1327,12 +1327,14 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                         style = Type.Small.copy(color = Palette.TextSecondary),
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Duration", style = Type.Small.copy(color = Palette.TextSecondary))
-                    Spacer(Modifier.width(8.dp))
-                    Text("0.1s", style = Type.Small.copy(color = Palette.TextSecondary))
-                    CapSlider(duration, 0.1f..longest, { "%.1fs".format(it) }, { duration = it }, { applyTo(chosen, duration, false, parameterValues) }, Modifier.weight(1f).padding(horizontal = 12.dp))
-                    Text("%.1fs".format(longest), style = Type.Small.copy(color = Palette.TextSecondary))
+                if (chosenPackage != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Duration", style = Type.Small.copy(color = Palette.TextSecondary))
+                        Spacer(Modifier.width(8.dp))
+                        Text("0.1s", style = Type.Small.copy(color = Palette.TextSecondary))
+                        CapSlider(duration, 0.1f..longest, { "%.1fs".format(it) }, { duration = it }, { applyTo(chosen, duration, false, parameterValues) }, Modifier.weight(1f).padding(horizontal = 12.dp))
+                        Text("%.1fs".format(longest), style = Type.Small.copy(color = Palette.TextSecondary))
+                    }
                 }
                 chosenPackage?.params?.forEach { parameter ->
                     androidx.compose.runtime.key(parameter.key) {
