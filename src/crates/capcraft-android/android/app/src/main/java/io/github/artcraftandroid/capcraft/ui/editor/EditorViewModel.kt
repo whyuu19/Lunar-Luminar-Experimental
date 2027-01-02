@@ -32,6 +32,7 @@ import io.github.artcraftandroid.capcraft.application.export.ExportDimensions
 import io.github.artcraftandroid.capcraft.application.export.ExportRunRequest
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
 import io.github.artcraftandroid.capcraft.application.preview.PreviewQuality
+import io.github.artcraftandroid.capcraft.application.diagnostics.PerformanceDiagnosticsPresentation
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
 import kotlinx.coroutines.CancellationException
@@ -153,6 +154,20 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         private set
 
     private val previewRequestSequence = AtomicLong(0L)
+
+    var previewDiagnostics by mutableStateOf<PerformanceDiagnosticsPresentation?>(null)
+        private set
+
+    fun refreshPreviewDiagnostics() {
+        previewDiagnostics = runCatching {
+            (getApplication<Application>() as CapCraftApplication).performanceDiagnostics.snapshot()
+        }.getOrNull()
+        if (previewDiagnostics == null) message = "Preview diagnostics are unavailable."
+    }
+
+    fun dismissPreviewDiagnostics() {
+        previewDiagnostics = null
+    }
 
     var proxyStatuses by mutableStateOf<List<MediaProxyStatusPresentation>>(emptyList())
         private set
