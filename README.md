@@ -779,6 +779,8 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 Update this table and the relevant phase section whenever project scope, architecture, implementation status, or completion criteria change.
 
+For Phase 6 scope, implementation increments, and completion criteria, see [Phase 6 — Effects and Transitions](docs/PHASE-6-EFFECTS-AND-TRANSITIONS.md).
+
 ---
 
 ## 11. Reference and originality
