@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -347,6 +348,35 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
                         }
                     }
                 }
+            }
+        }
+        // Bypass is a persisted project property, not a destructive removal.
+        if (current != null && clip != null) {
+            val chainKey = if (kind == "audio") "filters" else "videoEffects"
+            val chain = vm.clipJson(clip.id)?.optJSONArray(chainKey)
+            val currentLink = (0 until (chain?.length() ?: 0))
+                .mapNotNull { chain?.optJSONObject(it) }
+                .firstOrNull { it.optString("id") == current }
+            val enabled = currentLink?.optBoolean("enabled", true) ?: true
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Enabled", style = Type.Body.copy(color = Palette.DockText))
+                Spacer(Modifier.weight(1f))
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { next ->
+                        val source = vm.clipJson(clip.id)?.optJSONArray(chainKey) ?: return@Switch
+                        val updated = JSONArray()
+                        for (index in 0 until source.length()) {
+                            val link = JSONObject(source.getJSONObject(index).toString())
+                            if (link.optString("id") == current) link.put("enabled", next)
+                            updated.put(link)
+                        }
+                        vm.patch(clip.id, JSONObject().put(chainKey, updated))
+                    },
+                )
             }
         }
         // strength: a layer's opacity, or the package's intensity on a clip
