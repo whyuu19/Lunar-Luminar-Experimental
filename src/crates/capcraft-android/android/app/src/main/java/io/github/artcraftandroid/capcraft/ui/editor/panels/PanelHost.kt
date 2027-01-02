@@ -801,9 +801,12 @@ private fun VolumePanel(vm: EditorViewModel) {
     }
     var heldVolume by remember(clip.id) { mutableFloatStateOf(Float.NaN) }
     val at = if (heldVolume.isNaN()) volumeToSlider((sampledVolume * 100).toFloat()) else heldVolume
-    val chain = remember(clip.json) {
-        vm.clipJson(clip.id)?.optJSONArray("filters")?.let { c -> (0 until c.length()).map { c.getJSONObject(it).optString("id") } }.orEmpty()
+    val filterLinks = remember(clip.json) {
+        val source = vm.clipJson(clip.id)?.optJSONArray("filters") ?: JSONArray()
+        (0 until source.length()).mapNotNull { source.optJSONObject(it)?.let { link -> JSONObject(link.toString()) } }
     }
+    val chain = remember(filterLinks) { filterLinks.map { it.optString("id") } }
+    val audioPackages = rememberPackages(vm, "audio").associateBy { it.id }
 
     /** Puts the cleaning package [id] on the clip's sound, or takes it off. */
     fun toggle(id: String) {
@@ -860,6 +863,36 @@ private fun VolumePanel(vm: EditorViewModel) {
                 CLEANERS.forEachIndexed { i, (id, label, about) ->
                     if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFF333333)))
                     SwitchRow(label, about, id in chain) { toggle(id) }
+                    val packageInfo = audioPackages[id]
+                    val activeLink = filterLinks.firstOrNull { it.optString("id") == id }
+                    if (id in chain && packageInfo != null && packageInfo.params.isNotEmpty()) {
+                        val params = activeLink?.optJSONObject("params") ?: JSONObject()
+                        Column(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("$label settings", style = Type.Small.copy(color = Palette.TextSecondary))
+                            packageInfo.params.forEach { parameter ->
+                                androidx.compose.runtime.key(parameter.key) {
+                                    PackageParameterEditor(
+                                        parameter = parameter,
+                                        params = params,
+                                        gesturePrefix = "volume-audio-$id",
+                                        onValue = { key, value, gesture ->
+                                            updateAudioParameters(vm, clip.id, id, mapOf(key to value), emptySet(), gesture)
+                                        },
+                                        onBatch = { updates, removals, gesture ->
+                                            updateAudioParameters(vm, clip.id, id, updates, removals, gesture)
+                                        },
+                                        onGestureStart = vm::beginGesture,
+                                        onGestureEnd = { gesture, cancelled ->
+                                            vm.endGesture(gesture, cancelled = cancelled)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 if (!sound) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFF333333)))
