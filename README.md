@@ -753,7 +753,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 ### Current state — 2027-01-02
 
-- **Implementation:** Phases 0–5 are complete at source level. Phase 6 (Effects and Transitions) is in progress. Ranged numeric transition parameters persist in project state and use declared-step snapping; effect/filter/audio packages expose non-destructive bypass; clip effect adjustment now exposes every ranged numeric package parameter with min-relative step snapping. Broader integration and parity work remains.
+- **Implementation:** Phases 0–5 are complete at source level. Phase 6 (Effects and Transitions) is in progress. Ranged numeric transition parameters persist in project state and use declared-step snapping; effect/filter/audio packages expose non-destructive bypass; clip effect adjustment exposes ranged numeric package parameters with min-relative step snapping. The Rust-to-UniFFI package metadata boundary is now traced and extended with typed parameter metadata; the transition inspector renders enum choices and bool toggles instead of treating them as sliders. Typed controls for clip effect/filter adjustment and compound parameter editors remain outstanding.
 - **Current verification run:** [Lunar Luminar Android Build run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) completed successfully on branch `main`, testing commit [`c1802af`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c).
 - **Build result:** workflow conclusion **SUCCESS**; the Android arm64-v8a debug APK build and upload steps both succeeded. All 17 job steps completed successfully.
 - **Artifact:** `Lunar-Luminar-debug-arm64`, 65,138,923 bytes (about 62.1 MiB), artifact ID `18464315378`. SHA-256: `6f7db5631513776b1ba75eadf35b76575992ed4d9d25eda0eda16fc61664d6c6`. The artifact expires on 2027-01-16. Download it from the [Run #23 artifacts section](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205).
@@ -770,7 +770,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | 3 | Media Engine | **Complete at source level** |
 | 4 | Animation Engine | **Complete at source level** |
 | 5 | 2D Compositing Engine | **Complete at source level** |
-| 6 | Effects and Transitions | **In progress** — transition cut guards/feedback and package-identity/parameter-metadata audit documented; typed parameter UI and end-to-end parity remain pending |
+| 6 | Effects and Transitions | **In progress** — transition cut guards/feedback, typed Rust-to-UniFFI metadata, and transition enum/bool controls implemented at source level; effect/filter typed controls, compound editors, and end-to-end parity remain pending |
 | 7 | Preview Engine | Planned |
 | 8 | Export Engine | Planned |
 | 9 | Storage and Recovery Hardening | Planned |
