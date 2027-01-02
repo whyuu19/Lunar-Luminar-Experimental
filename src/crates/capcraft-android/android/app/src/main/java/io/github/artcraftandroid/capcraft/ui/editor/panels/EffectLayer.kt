@@ -154,7 +154,7 @@ private fun EffectParameterCurveGraph(
 fun LayerAdjustPanel(vm: EditorViewModel) {
     val clip = vm.selectedClip?.takeIf { it.kind == "layer" } ?: run { vm.panel = null; return }
     val p = rememberPackages(vm, "effect").firstOrNull { it.id == clip.effectId } ?: run { vm.panel = null; return }
-    val knobs = adjustable(p)
+    val knobs = p.params
     val params = remember(clip.json) {
         val chain = vm.clipJson(clip.id)?.optJSONArray("videoEffects")
         (0 until (chain?.length() ?: 0)).map { chain!!.getJSONObject(it) }
@@ -162,9 +162,35 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
     }
 
     fun reset() {
-        knobs.forEach {
-            vm.clearEffectKeyframeTrack(clip.id, p.id, it.key, "effect-reset")
-            setKnob(vm, clip.id, p.id, it.key, it.default, "effect-reset")
+        val curveRemovals = linkedSetOf<String>()
+        knobs.forEach { parameter ->
+            when (parameter.kind) {
+                "wheel" -> {
+                    listOf("x", "y").forEach { axis ->
+                        val key = "${parameter.key}.$axis"
+                        vm.clearEffectKeyframeTrack(clip.id, p.id, key, "effect-reset")
+                    }
+                    vm.clearEffectKeyframeTrack(clip.id, p.id, "${parameter.key}.m", "effect-reset")
+                    setKnob(vm, clip.id, p.id, "${parameter.key}.x", 0.0, "effect-reset")
+                    setKnob(vm, clip.id, p.id, "${parameter.key}.y", 0.0, "effect-reset")
+                    setKnob(vm, clip.id, p.id, "${parameter.key}.m", parameter.default, "effect-reset")
+                }
+                "point" -> {
+                    setKnob(vm, clip.id, p.id, "${parameter.key}.x", 0.5, "effect-reset")
+                    setKnob(vm, clip.id, p.id, "${parameter.key}.y", 0.5, "effect-reset")
+                }
+                "curve" -> (0 until 8).forEach { index ->
+                    curveRemovals += "${parameter.key}.$index.x"
+                    curveRemovals += "${parameter.key}.$index.y"
+                }
+                else -> {
+                    vm.clearEffectKeyframeTrack(clip.id, p.id, parameter.key, "effect-reset")
+                    setKnob(vm, clip.id, p.id, parameter.key, parameter.default, "effect-reset")
+                }
+            }
+        }
+        if (curveRemovals.isNotEmpty()) {
+            setCompoundKnobs(vm, clip.id, p.id, emptyMap(), curveRemovals, "effect-reset")
         }
         vm.endGesture("effect-reset")
     }
@@ -190,6 +216,21 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
             }
             knobs.forEach { knob ->
                 key(knob.key) {
+                    if (knob.kind !in setOf("float", "int") || knob.max <= knob.min || knob.max >= 1e6) {
+                        PackageParameterEditor(
+                            parameter = knob,
+                            params = params,
+                            gesturePrefix = "layer-effect-${p.id}",
+                            onValue = { key, value, gesture -> setKnob(vm, clip.id, p.id, key, value, gesture) },
+                            onBatch = { updates, removals, gesture ->
+                                setCompoundKnobs(vm, clip.id, p.id, updates, removals, gesture)
+                            },
+                            onGestureStart = vm::beginGesture,
+                            onGestureEnd = { gesture, cancelled ->
+                                vm.endGesture(gesture, cancelled = cancelled)
+                            },
+                        )
+                    } else {
                     val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
                     val keyTrack = remember(clip.json, knob.key) {
                         val chain = vm.clipJson(clip.id)?.optJSONArray("videoEffects")
@@ -247,9 +288,12 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
                         ValueSlider(
                             value = held ?: sampled.toFloat().coerceIn(knob.min.toFloat(), knob.max.toFloat()),
                             range = knob.min.toFloat()..knob.max.toFloat(),
-                            label = { v -> if (step >= 1.0) "${v.roundToInt()}" else "%.1f".format(v) },
+                            label = { v -> (if (knob.kind == "int" || step >= 1.0) "${v.roundToInt()}" else "%.2f".format(v)) + knob.unit },
                             onChange = { v ->
-                                val snapped = if (step > 0) (kotlin.math.round(v / step) * step) else v.toDouble()
+                                val raw = if (knob.kind == "int") v.roundToInt().toDouble() else v.toDouble()
+                                val snapped = if (step > 0) {
+                                    (knob.min + kotlin.math.round((raw - knob.min) / step) * step).coerceIn(knob.min, knob.max)
+                                } else raw
                                 held = snapped.toFloat()
                                 vm.setEffectParameter(clip.id, p.id, knob.key, snapped, "effect-${knob.key}")
                             },
@@ -315,6 +359,7 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
                                 onCancel = { vm.endGesture("effect-ease-${knob.key}", cancelled = true) },
                             )
                         }
+                    }
                     }
                 }
             }
