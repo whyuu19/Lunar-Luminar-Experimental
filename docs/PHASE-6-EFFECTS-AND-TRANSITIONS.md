@@ -32,11 +32,11 @@ A source-tree inventory at the current Phase 6 head found **250 built-in effect 
 
 **Migration rule:** keep existing IDs resolvable for old projects. Any future namespace migration must add explicit aliases/replacement mappings and a tested project-file migration; do not rewrite package IDs in place or discard compatibility links. Review display names, categories, descriptions, comments, and attribution separately from stable IDs.
 
-**Typed package parameter editors are implemented at source level for all eight manifest kinds:** `float`, `int`, `bool`, `enum`, `color`, `point`, `wheel`, and `curve`. A shared Compose editor is used by clip-effect adjustment, effect-layer adjustment, transition inspection, and the selected audio-effect settings surface. Float/Int use range- and step-aware sliders; Bool uses an exact 0/1 toggle; Enum writes the selected declared numeric value; Color edits packed RGBA channels; Point edits its documented `.x`/`.y` values; Wheel edits its unit-disc `.x`/`.y` puck and `.m` master; Curve edits up to eight dotted-key control points, preserving endpoints and letting the engine calculate monotone slopes. The editor never serializes compound values as invented scalar fields.
+**Typed package parameter editors are implemented at source level for all eight manifest kinds:** `float`, `int`, `bool`, `enum`, `color`, `point`, `wheel`, and `curve`. A shared Compose editor is used by clip-effect adjustment, filter adjustment for parameters beyond the dedicated intensity slider, effect-layer adjustment, transition inspection, and the selected audio-effect settings surface. Float/Int use range- and step-aware sliders; Bool uses an exact 0/1 toggle; Enum writes the selected declared numeric value; Color edits packed RGBA channels; Point edits its documented `.x`/`.y` values; Wheel edits its unit-disc `.x`/`.y` puck and `.m` master; Curve edits up to eight dotted-key control points, preserving endpoints and letting the engine calculate monotone slopes. The editor never serializes compound values as invented scalar fields.
 
 - [x] Extend the Rust-to-Kotlin package metadata contract with parameter kind, group, unit, animation capability, and enum choices.
 - [x] Render every declared parameter kind with its documented scalar or dotted-key representation.
-- [x] Use the same typed controls for clip effects, effect layers, transitions, and selected audio effects.
+- [x] Use the same typed controls for clip effects, filter parameters beyond intensity, effect layers, transitions, and selected audio effects.
 - [x] Respect each parameter's `animate` declaration in effect-layer controls. Float/Int retain sampled sliders and parameter graphs; animated Color/Point/Wheel/Bool/Enum expose per-channel keyframe add/remove/clear controls; Curve remains non-animatable as required by the manifest.
 - [x] Write edits through the active ViewModel mutation boundary; retain the existing native project model and parameter serialization.
 - [x] Surface unavailable package links in the relevant inspectors without deleting or rewriting saved project references.
@@ -90,7 +90,7 @@ The current source path is not yet a fully independent canonical-project pipelin
 - [x] Preserve selected parameter values when duration changes.
 - [x] Apply the selected transition and its parameter values to all eligible main-track cuts.
 - [x] Expose a non-destructive enabled/bypass control for the currently selected effect, filter, or audio package; persist the model's `enabled` flag without deleting its parameters.
-- [x] Expose every declared package parameter through typed controls in clip-effect adjustment.
+- [x] Expose every declared clip-effect parameter and every non-intensity filter parameter through typed controls; keep filter intensity on its dedicated strength slider.
 - [x] Snap Float/Int slider values relative to each parameter's declared minimum and step.
 - [x] Expose selected audio-effect parameters and Volume-panel controls for Noise Reduction and Enhance Voice through the current filters mutation path.
 - [x] Preserve Loudness adjustment as its intended automatic cross-clip measurement/target operation, with its user-facing switch and native one-step mutation.
@@ -119,7 +119,7 @@ The current source path is not yet a fully independent canonical-project pipelin
 ### Source-level closeout and deferred validation
 
 - [x] Audit package identity and catalogue presentation. Cards show package names/categories rather than stable IDs; 250 persisted package IDs must remain compatible. Keep the documented alias/replacement migration rule and provenance review.
-- [x] Confirm effect/filter packages, effect layers, audio-effect settings, transition selection, bypass, and parameter editors have user-facing entry points.
+- [x] Confirm effect/filter packages, effect layers, audio-effect settings, transition selection, bypass, dedicated filter intensity, and typed package parameter inspectors have user-facing entry points.
 - [x] Trace add/remove, bypass, parameter, and transition changes through the ViewModel's typed command/mutation boundary into the currently active native project session.
 - [x] Add visible unavailable-package feedback while preserving the original stored links.
 - [x] Confirm preview and export share the `concat-export` timeline/package evaluation path at source level.
