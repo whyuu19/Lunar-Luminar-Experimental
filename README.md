@@ -770,7 +770,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | 3 | Media Engine | **Complete at source level** |
 | 4 | Animation Engine | **Complete at source level** |
 | 5 | 2D Compositing Engine | **Complete at source level** |
-| 6 | Effects and Transitions | **In progress** — transition parameters, package bypass, and complete ranged numeric clip-effect controls integrated; remaining end-to-end parity work pending |
+| 6 | Effects and Transitions | **In progress** — transition cut guards/feedback and package-identity/parameter-metadata audit documented; typed parameter UI and end-to-end parity remain pending |
 | 7 | Preview Engine | Planned |
 | 8 | Export Engine | Planned |
 | 9 | Storage and Recovery Hardening | Planned |
