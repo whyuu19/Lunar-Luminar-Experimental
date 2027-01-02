@@ -107,6 +107,16 @@ pub struct ParamInfo {
     pub step: f64,
     /// Unit, e.g. "%".
     pub unit: String,
+    /// Control kind: float, int, bool, enum, color, point, wheel or curve.
+    pub kind: String,
+    /// Optional inspector section heading.
+    pub group: String,
+    /// Whether the parameter supports keyframes.
+    pub animate: bool,
+    /// Declared numeric choices for enum parameters.
+    pub values: Vec<f64>,
+    /// Labels paired positionally with enum values.
+    pub labels: Vec<String>,
 }
 
 /// Every package of `kind` ("effect", "filter", "audio", "transition"), in
@@ -146,6 +156,20 @@ pub fn packages(kind: String) -> Vec<PackageInfo> {
                         default: param.default,
                         step: param.step,
                         unit: param.unit.clone(),
+                        kind: match param.kind {
+                            concat_effects::ParamType::Float => "float",
+                            concat_effects::ParamType::Int => "int",
+                            concat_effects::ParamType::Bool => "bool",
+                            concat_effects::ParamType::Enum => "enum",
+                            concat_effects::ParamType::Color => "color",
+                            concat_effects::ParamType::Point => "point",
+                            concat_effects::ParamType::Wheel => "wheel",
+                            concat_effects::ParamType::Curve => "curve",
+                        }.to_owned(),
+                        group: param.group.clone(),
+                        animate: param.animate,
+                        values: param.values.clone(),
+                        labels: param.labels.clone(),
                     })
                     .collect(),
             }
