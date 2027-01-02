@@ -734,6 +734,8 @@ Testing begins only after Phases 0–10 are complete and the user authorizes Pha
 - If errors appear, fix them during Phase 11 and repeat the necessary checks.
 - The testing stage is complete only when all required CI checks are green and the test/device verification report is recorded.
 
+**Narrow, user-authorized exception currently in effect (2027-01-02):** the user explicitly authorized a manually dispatched Android Build workflow to verify the Kotlin/JVM compiler corrections after Run #22. This focused compile gate is not Phase 11 and does not authorize broad tests, device checks, benchmarks, or unrelated CI. The workflow remains manual-only; report its exact run state and do not treat a running or partially green job as a successful build.
+
 No build/test/CI success may be claimed before the relevant checks have actually run. An automatically triggered workflow during Phases 0–10 is a process violation and must be disabled before continuing implementation.
 
 ---
@@ -745,33 +747,33 @@ No build/test/CI success may be claimed before the relevant checks have actually
 - Removed the previous Rust engine workspace and legacy native/JNI engine implementation.
 - Removed legacy Kotlin engine implementation and old engine bootstrap wiring.
 - Preserved the existing Android application shell and UI source.
-- Removed obsolete architecture/readme documents during the engine migration.
+- Established the Kotlin/C++ hybrid engine structure and the canonical project/timeline contracts.
 
-### Current state
+### Current state — 2027-01-02
 
-- **Architecture direction:** agreed.
-- **README roadmap:** this document.
-- **Implementation roadmap:** Phases 0–5 are complete at source level. Phases 6–10 remain planned/in implementation; Phase 11 remains the only executable verification stage.
-- **New engine modules:** the canonical Project Core, timeline/session contracts, media probing/FFmpeg decode/derivatives, bounded media scheduling/caches, user-controlled proxies, typed 2D animation tracks, cubic-Bezier sampling, clip/effect keyframe controls, and the shared backend-neutral 2D compositor are implemented. Effects/transitions, preview hardening, export, and storage/recovery continue in their later phases.
-- **Legacy UI coupling:** the active screen creates one `EditorWorkspaceServices` instance through `CapCraftApplication`; `EditorViewModel` consumes immutable application presentations and ports; and `LegacyEditorCoordinator` owns/releases the single native `MobileSession`. `TimelineView`, `ClipView`, `RowView`, and `RowKind` are aliases to immutable presentation records, not native models. Media import and metadata probing use the editor coordinator; filmstrips, stills, and waveforms use `ThumbnailCoordinator`; preview requests use `PreviewCoordinator`. UI widgets do not own native sessions, decoders, or engine worker dispatchers.
-- **Build/tests/device validation:** intentionally deferred; no success is implied.
+- **Implementation:** Phases 0–5 are complete at source level. Phase 6 (Effects and Transitions) is the next implementation phase and remains **ON HOLD** until the current focused Android build gate succeeds.
+- **Current verification run:** [Lunar Luminar Android Build run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) was manually dispatched by the user on branch `main`, testing commit [`c1802af`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c).
+- **Latest observed workflow state:** the job `Build Android debug APK (arm64-v8a)` is **IN PROGRESS**. Setup, checkout, dependency installation, Java 17, Android SDK/NDK, pinned Rust toolchain, cache, cargo-ndk, FFmpeg build, sherpa-onnx runtime fetch, and mobile environment verification have completed successfully. The **Build Lunar Luminar APK** step is running. The **Upload debug APK** step is still pending.
+- **Errors and artifact:** no failed step was reported in the latest GitHub API read. No artifact was available at that observation point. This is an in-progress result, not a green build; APK compilation and artifact upload are not yet confirmed.
+- **Source correction coverage:** Run #22's Kotlin JVM setter collision was corrected by renaming the ViewModel action to `updateProxyEnabled` and updating its UI callsite. Rust public API documentation warnings were also documented in follow-up commits. Run #23 is the first observed verification attempt against those corrections.
+- **Build/testing policy:** this is the narrowly authorized manual compile gate described in Section 9. Full test suites, device validation, performance testing, and Phase 11 stabilization remain deferred until Phases 0–10 are complete and the user authorizes that phase.
 
 ### Phase tracking
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Architecture foundation and legacy decoupling | **Complete** — app-owned presentation/ports, UI legacy dependency scan clean (57 Kotlin files), session/catalog/media/preview/export adapters isolated, and close/release/cancellation ownership documented |
-| 1 | Project Core | **Complete** — canonical snapshot, typed IDs/properties, integrity validator, deterministic schema-v1 codec/migration hooks, revision-aware commands/history, workspace aggregate, engine command adapter, project factory, and atomic document-store repository contract; durable platform storage remains Phase 9 |
-| 2 | Timeline Engine | **Complete at source level** — canonical mutation/history ownership, active editor ports, gesture correlation, and transaction evidence |
-| 3 | Media Engine | **Complete at source level** — import/probe metadata, async decode/derivatives, bounded scheduler/cache, and user-controlled proxy integration |
-| 4 | Animation Engine | **Complete at source level** — typed 2D clip/effect key tracks, cubic-Bezier evaluation, native sampling, canonical mutations, and curve/easing controls |
-| 5 | 2D Compositing Engine | **Complete at source level** — backend-neutral frame plan/compositor contract, stable bottom-to-top ordering, evaluated transforms, alpha/blend/mask support, and shared preview/export composition |
-| 6 | Effects and Transitions | Planned |
+| 0 | Architecture foundation and legacy decoupling | **Complete at source level** |
+| 1 | Project Core | **Complete at source level** |
+| 2 | Timeline Engine | **Complete at source level** |
+| 3 | Media Engine | **Complete at source level** |
+| 4 | Animation Engine | **Complete at source level** |
+| 5 | 2D Compositing Engine | **Complete at source level** |
+| 6 | Effects and Transitions | **ON HOLD** — resume only after Run #23 and its APK upload succeed |
 | 7 | Preview Engine | Planned |
 | 8 | Export Engine | Planned |
 | 9 | Storage and Recovery Hardening | Planned |
 | 10 | Implementation Closure and Integration Freeze | Planned |
-| 11 | Final Testing, CI, and Stabilization | Deferred until Phases 0–10 are complete |
+| 11 | Final Testing, CI, and Stabilization | Deferred until Phases 0–10 are complete and the user authorizes testing |
 
 Update this table and the relevant phase section whenever project scope, architecture, implementation status, or completion criteria change.
 
@@ -1216,12 +1218,33 @@ Final receipt detail: clip/project background JSON and timeline-extra key/value 
 
 ## Current implementation and CI gate — 2027-01-02
 
-Phases 0–5 are complete at source level. Phase 5's shared 2D compositor is integrated and documented; source-level closeout did not itself claim a successful executable build.
+Phases 0–5 are complete at source level. Phase 5's shared 2D compositor is integrated and documented. Phase 6 remains **ON HOLD** until the focused Android build gate below passes.
 
-The six Kotlin compile-source corrections and subsequent editor callback fixes are committed. Android build [run #21](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53288011704) exposed a wrong RowView identity property, corrected to the native `trackId` contract in [`ccf9259`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/ccf925996e8737d8649cea958b13ffc97662aa8c).
+### Verified compiler corrections
 
-The next Android build [run #22](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53289670599) reached Kotlin compilation and failed because the `EditorViewModel.proxyEnabled` property setter collided with a method named `setProxyEnabled(Boolean)`. That issue has been corrected in [`edfa726`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/edfa726e35fe37b635f3c609dd07c331b520b5fb) and [`f6d4f7e`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/f6d4f7e07587bb61550013f7b16dea991615bdf1). Rust API documentation warnings from the same run were addressed in [`33e563a`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/33e563a8534045f56ed187bd81f57c62d480293a) and [`0bd437f`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/0bd437feff0d0aa09a78bdec65d39e74e1539c1c).
+Android build [run #21](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53288011704) exposed an incorrect `RowView` identity property. The source now uses the native `trackId` contract in [`ccf9259`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/ccf925996e8737d8649cea958b13ffc97662aa8c).
 
-These post-run source fixes are committed and readback-verified, but **have not yet passed a fresh build**. The next workflow dispatch is blocked by a negative TinyFish automation-wallet balance. No new CI run or APK artifact is claimed. Phase 6 remains **ON HOLD** until a fresh Android build against current `main` completes successfully and the APK artifact uploads.
+Android build [run #22](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53289670599) reached Kotlin compilation and failed because the `EditorViewModel.proxyEnabled` property setter collided with a method named `setProxyEnabled(Boolean)`. The ViewModel action was renamed to `updateProxyEnabled` in [`edfa726`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/edfa726e35fe37b635f3c609dd07c331b520b5fb), and its UI callsite was updated in [`f6d4f7e`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/f6d4f7e07587bb61550013f7b16dea991615bdf1). Rust API documentation warnings from that run were addressed in [`33e563a`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/33e563a8534045f56ed187bd81f57c62d480293a) and [`0bd437f`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/0bd437feff0d0aa09a78bdec65d39e74e1539c1c).
 
-See [CI status and next gate](docs/CI-STATUS.md) for the full run details, source commits, and verification blocker.
+### Current Android build — Run #23
+
+- **Workflow:** [Lunar Luminar Android Build — run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205)
+- **Branch / commit:** `main` / [`c1802af1d72aab5931cf1677609cced76a72597c`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c)
+- **Trigger:** manual `workflow_dispatch`, started by the user.
+- **Latest observed status:** workflow and job are **in progress**.
+- **Completed successfully:** setup job, checkout, build dependencies, Java 17, Android SDK/NDK, pinned Rust toolchain, dependency cache, cargo-ndk, FFmpeg Android build, sherpa-onnx runtime fetch, and mobile build-environment verification.
+- **Currently running:** `Build Lunar Luminar APK`.
+- **Pending:** `Upload debug APK`.
+- **Failure status:** no failed step was present in the latest GitHub API result.
+- **Artifact:** none was listed at the latest observation. APK creation and upload are not yet verified.
+
+Run #23 is testing the post-Run-#22 corrections for the first time. Do not mark the build green until the workflow concludes successfully and the APK upload step plus artifact are confirmed. If compilation fails, inspect the raw GitHub job log, correct the exact source error, commit the fix, and run a new manual build against the new `main` commit.
+
+### Gate and phase policy
+
+- The user has authorized this focused manual Android Build CI run to verify the compiler corrections. This does not waive the project's broader test deferral policy.
+- Phase 6 remains **ON HOLD** until Run #23 (or its corrected successor) succeeds and the debug APK artifact is uploaded.
+- Full tests, device checks, performance benchmarks, and final stabilization remain assigned to Phase 11 after Phases 0–10 are complete and the user authorizes Phase 11.
+- TinyFish wallet balance is not a blocker for this user-dispatched GitHub Actions run; status and logs are being read directly from GitHub.
+
+See this README's [current repository status](#10-current-repository-status) and the [CI status record](docs/CI-STATUS.md) for the live verification gate.
