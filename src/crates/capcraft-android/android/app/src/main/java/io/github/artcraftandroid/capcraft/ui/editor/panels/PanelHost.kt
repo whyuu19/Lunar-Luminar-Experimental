@@ -1228,7 +1228,7 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                     Text("%.1fs".format(longest), style = Type.Small.copy(color = Palette.TextSecondary))
                 }
                 chosenPackage?.params?.filter { it.max > it.min && it.max < 1e6 }?.forEach { parameter ->
-                    val current = parameterValues[parameter.key] ?: parameter.default
+                    val current = (parameterValues[parameter.key] ?: parameter.default).coerceIn(parameter.min, parameter.max)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(parameter.label, style = Type.Small.copy(color = Palette.Text))
