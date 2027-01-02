@@ -2,6 +2,7 @@ package io.github.artcraftandroid.capcraft.application.legacy
 
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionBoundary
 import io.github.artcraftandroid.capcraft.application.editor.MutationFailureEvidence
+import io.github.artcraftandroid.capcraft.application.editor.MutationOrigin
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionCompletion
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionRequest
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationTransaction

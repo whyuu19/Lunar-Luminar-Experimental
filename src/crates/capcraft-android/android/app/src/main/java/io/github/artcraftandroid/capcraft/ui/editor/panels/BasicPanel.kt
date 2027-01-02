@@ -20,7 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.artcraftandroid.capcraft.application.editor.ClipTransformPresentation
+import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.ui.Glyph
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -40,7 +40,7 @@ fun BasicPanel(vm: EditorViewModel) {
     val hasOpenSession = vm.hasOpenSession
     val playhead = vm.playhead
     // Evaluated transform values arrive through an immutable application query port.
-    val box by produceState<ClipTransformPresentation?>(null, hasOpenSession, vm.timeline?.revision, playhead, clip.id) {
+    val box by produceState<PreviewOverlayBoxPresentation?>(null, hasOpenSession, vm.timeline?.revision, playhead, clip.id) {
         if (!hasOpenSession) return@produceState
         value = vm.readClipTransform(clip.id, playhead)
     }

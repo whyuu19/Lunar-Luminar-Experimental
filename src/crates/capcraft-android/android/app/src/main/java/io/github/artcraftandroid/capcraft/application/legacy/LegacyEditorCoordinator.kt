@@ -14,6 +14,7 @@ import io.github.artcraftandroid.capcraft.application.editor.MediaProxyStatusPre
 import io.github.artcraftandroid.capcraft.application.editor.FontFacePresentation
 import io.github.artcraftandroid.capcraft.application.editor.PackagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.PackageParameterPresentation
+import io.github.artcraftandroid.capcraft.application.editor.ProjectFontPresentation
 import io.github.artcraftandroid.capcraft.application.editor.CollagePresentation
 import io.github.artcraftandroid.capcraft.application.editor.EditorProcessingCallbacks
 import io.github.artcraftandroid.capcraft.application.editor.SpeechModelCatalog
@@ -23,6 +24,7 @@ import io.github.artcraftandroid.capcraft.application.editor.EditorTranscriptCal
 import io.github.artcraftandroid.capcraft.application.editor.TranscriptLineData
 import io.github.artcraftandroid.capcraft.application.editor.EditorIntent
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutation
+import io.github.artcraftandroid.capcraft.application.editor.EditorValue
 import io.github.artcraftandroid.capcraft.application.editor.EditorWorkspaceState
 import io.github.artcraftandroid.capcraft.application.editor.OpenEditorWorkspace
 import io.github.artcraftandroid.capcraft.application.editor.EditorMutationExecutionBoundary

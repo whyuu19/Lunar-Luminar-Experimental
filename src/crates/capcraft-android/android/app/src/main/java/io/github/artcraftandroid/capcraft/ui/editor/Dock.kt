@@ -55,7 +55,6 @@ import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.common.MediaKinds
 import io.github.artcraftandroid.capcraft.ui.common.MediaPick
-import io.github.artcraftandroid.capcraft.ui.editor.panels.collage
 
 /** One tool of the bottom bar. */
 data class Tool(
