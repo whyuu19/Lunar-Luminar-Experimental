@@ -449,14 +449,36 @@ internal fun adjustable(p: PackagePresentation) = p.params.filter {
     it.kind in setOf("float", "int") && it.max > it.min && it.max < 1e6
 }
 
-/** Sets knob [key] of the [pkg] link on [clipId]'s chain to [value]. */
+/** Sets one package parameter through the ViewModel's keyframe-aware typed mutation path. */
 internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: String, value: Double, gesture: String) {
-    val chain = vm.clipJson(clipId)?.optJSONArray("videoEffects") ?: return
-    for (i in 0 until chain.length()) {
-        val link = chain.getJSONObject(i)
-        if (link.optString("id") == pkg) link.put("params", (link.optJSONObject("params") ?: JSONObject()).put(key, value))
+    vm.setEffectParameter(clipId, pkg, key, value, gesture)
+}
+
+/** Atomically changes/removes compound dotted keys on a video-effect package. */
+internal fun setCompoundKnobs(
+    vm: EditorViewModel,
+    clipId: String,
+    pkg: String,
+    updates: Map<String, Double>,
+    removals: Set<String>,
+    gesture: String,
+) {
+    if (updates.isEmpty() && removals.isEmpty()) return
+    val source = vm.clipJson(clipId)?.optJSONArray("videoEffects") ?: return
+    val next = JSONArray()
+    var found = false
+    for (index in 0 until source.length()) {
+        val link = JSONObject(source.getJSONObject(index).toString())
+        if (link.optString("id") == pkg) {
+            val params = JSONObject(link.optJSONObject("params")?.toString() ?: "{}")
+            removals.forEach(params::remove)
+            updates.forEach { (key, value) -> if (value.isFinite()) params.put(key, value) }
+            link.put("params", params)
+            found = true
+        }
+        next.put(link)
     }
-    vm.patch(clipId, JSONObject().put("videoEffects", chain), gesture)
+    if (found) vm.patch(clipId, JSONObject().put("videoEffects", next), gesture)
 }
 
 /** A chosen effect's own settings on a clip, each on its slider, as the reference's Adjust shows them. */
@@ -470,101 +492,26 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
         Spacer(Modifier.width(6.dp))
         Text(p.name, style = Type.BodyStrong)
     }
-    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        p.params.forEach { knob ->
-            androidx.compose.runtime.key(knob.key) {
-                val current = params.optDouble(knob.key, knob.default)
-                when (knob.kind) {
-                    "bool" -> Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(knob.label, style = Type.Body.copy(color = Palette.Text))
-                            if (knob.group.isNotBlank()) Text(knob.group, style = Type.Small.copy(color = Palette.TextSecondary))
-                        }
-                        Switch(
-                            checked = current >= 0.5,
-                            onCheckedChange = { enabled ->
-                                setKnob(vm, clipId, p.id, knob.key, if (enabled) 1.0 else 0.0, "effect-${knob.key}")
-                            },
-                        )
-                    }
-                    "enum" -> {
-                        var expanded by remember(p.id, knob.key) { mutableStateOf(false) }
-                        val selectedIndex = knob.values.indices.minByOrNull { index ->
-                            kotlin.math.abs(knob.values[index] - current)
-                        }
-                        val selectedLabel = selectedIndex?.let { index ->
-                            knob.labels.getOrNull(index)?.takeIf { it.isNotBlank() } ?: knob.values[index].toString()
-                        } ?: "Choose"
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(knob.label, style = Type.Body.copy(color = Palette.Text))
-                                if (knob.group.isNotBlank()) Text(knob.group, style = Type.Small.copy(color = Palette.TextSecondary))
-                            }
-                            Box {
-                                Text(
-                                    selectedLabel + "  ▾",
-                                    style = Type.Small.copy(color = Palette.Text),
-                                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { expanded = true }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                )
-                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                    knob.values.forEachIndexed { index, option ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(knob.labels.getOrNull(index)?.takeIf { it.isNotBlank() } ?: option.toString())
-                                            },
-                                            onClick = {
-                                                expanded = false
-                                                setKnob(vm, clipId, p.id, knob.key, option, "effect-${knob.key}")
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    "float", "int" -> if (knob.max > knob.min && knob.max < 1e6) {
-                        var held by remember { mutableStateOf<Float?>(null) }
-                        val step = knob.step.takeIf { it > 0 } ?: 0.0
-                        ValueSlider(
-                            value = held ?: current.toFloat(),
-                            range = knob.min.toFloat()..knob.max.toFloat(),
-                            label = { v ->
-                                if (knob.kind == "int" || step >= 1.0) "${v.roundToInt()}" else "%.1f".format(v) + knob.unit
-                            },
-                            onChange = { v ->
-                                val raw = if (knob.kind == "int") v.roundToInt().toDouble() else v.toDouble()
-                                val snapped = if (step > 0) (knob.min + kotlin.math.round((raw - knob.min) / step) * step).coerceIn(knob.min, knob.max) else raw
-                                held = snapped.toFloat()
-                                setKnob(vm, clipId, p.id, knob.key, snapped, "effect-${knob.key}")
-                            },
-                            onStart = { vm.beginGesture("effect-${knob.key}") },
-                            onDone = {
-                                held = null
-                                vm.endGesture("effect-${knob.key}")
-                            },
-                            onCancel = {
-                                held = null
-                                vm.endGesture("effect-${knob.key}", cancelled = true)
-                            },
-                            title = knob.label,
-                        )
-                    }
-                    else -> Text(
-                        "${knob.label} · ${knob.kind} control is not available yet",
-                        style = Type.Small.copy(color = Palette.TextSecondary),
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
-                    )
-                }
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        p.params.forEach { parameter ->
+            androidx.compose.runtime.key(parameter.key) {
+                PackageParameterEditor(
+                    parameter = parameter,
+                    params = params,
+                    gesturePrefix = "effect-${p.id}",
+                    onValue = { key, value, gesture -> setKnob(vm, clipId, p.id, key, value, gesture) },
+                    onBatch = { updates, removals, gesture ->
+                        setCompoundKnobs(vm, clipId, p.id, updates, removals, gesture)
+                    },
+                    onGestureStart = vm::beginGesture,
+                    onGestureEnd = { gesture, cancelled ->
+                        vm.endGesture(gesture, cancelled = cancelled)
+                    },
+                )
             }
         }
     }
+}    }
 }
 
 /** The filter on [clipId] (one of [ids], or none) put on every other picture of the main track, in one step. */
