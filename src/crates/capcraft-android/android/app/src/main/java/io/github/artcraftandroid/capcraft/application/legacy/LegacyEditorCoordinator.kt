@@ -540,15 +540,16 @@ class LegacyEditorCoordinator(
      * This deliberately does not infer lineage, asset identity, or track changes.
      */
     private fun TimelineView.toObservedMutationIdentityDelta(before: TimelineView): MutationIdentityDelta {
-        val beforeTrackIds = before.rows.map { it.id }.toSet()
-        val afterTrackIds = rows.map { it.id }.toSet()
-        val beforeClipIds = before.rows.asSequence()
-            .flatMap { it.clips.asSequence() }
-            .map { it.id }
+        // The UniFFI RowView contract exposes trackId (not id); ClipView exposes id.
+        val beforeTrackIds: Set<String> = before.rows.map { row -> row.trackId }.toSet()
+        val afterTrackIds: Set<String> = rows.map { row -> row.trackId }.toSet()
+        val beforeClipIds: Set<String> = before.rows
+            .flatMap { row -> row.clips }
+            .map { clip -> clip.id }
             .toSet()
-        val afterClipIds = rows.asSequence()
-            .flatMap { it.clips.asSequence() }
-            .map { it.id }
+        val afterClipIds: Set<String> = rows
+            .flatMap { row -> row.clips }
+            .map { clip -> clip.id }
             .toSet()
         return MutationIdentityDelta(
             createdClips = (afterClipIds - beforeClipIds)
