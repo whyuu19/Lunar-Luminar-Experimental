@@ -52,7 +52,7 @@ Consequently, this phase does **not** claim that canonical persistence, save/reo
 - [x] Reject applying an incoming transition to the first main-track clip, which has no preceding cut.
 - [x] Clamp apply-to-all transition duration separately for each destination cut using the shorter adjacent clip.
 - [x] Skip destination clips that cannot support the minimum transition duration instead of writing an invalid duration.
-- [ ] Add clear UI feedback and readback for per-destination duration clamping when applying to all.
+- [x] Report applied, duration-adjusted, and skipped cut counts after apply-to-all.
 - [ ] Verify adjacency and duration behavior in the final runtime validation phase.
 
 ### Remaining integration work
