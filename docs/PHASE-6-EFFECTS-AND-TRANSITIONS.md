@@ -36,9 +36,9 @@ A source-tree inventory at the current Phase 6 head found **250 built-in effect 
 
 - [x] Extend the Rust-to-Kotlin package metadata contract with typed scalar and descriptive metadata.
 - [x] Render transition enum parameters as labelled choices and bool parameters as toggles.
-- [ ] Apply the same typed controls to clip effect/filter adjustment surfaces.
+- [x] Apply Bool toggles and Enum dropdowns to clip effect adjustment surfaces.
 - [ ] Add purpose-built editors for color, point, wheel, and curve parameters where the package catalogue actually declares them.
-- [ ] Preserve existing numeric slider behavior and serialize every selected value through the same transition mutation path.
+- [x] Preserve Float/Int slider behavior and write enum/bool values through the existing clip/transition mutation paths.
 
 This is a source-level audit; no build or runtime behavior is claimed.
 
