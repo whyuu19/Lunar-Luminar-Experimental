@@ -442,8 +442,10 @@ private fun BoxScope.KeptMark() {
     }
 }
 
-/** The settings of [p] a slider can set: numbers with a range, not colours. */
-internal fun adjustable(p: PackagePresentation) = p.params.filter { it.max > it.min && it.max < 1e6 }
+/** Numeric slider settings only; typed bool/enum controls are not numeric sliders. */
+internal fun adjustable(p: PackagePresentation) = p.params.filter {
+    it.kind in setOf("float", "int") && it.max > it.min && it.max < 1e6
+}
 
 /** Sets knob [key] of the [pkg] link on [clipId]'s chain to [value]. */
 internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: String, value: Double, gesture: String) {
