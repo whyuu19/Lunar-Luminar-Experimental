@@ -18,6 +18,6 @@ enum class PreviewQuality(
 
     companion object {
         fun fromStorage(value: String?): PreviewQuality =
-            entries.firstOrNull { it.name == value } ?: MAX
+            values().firstOrNull { it.name == value } ?: MAX
     }
 }
