@@ -64,12 +64,14 @@ import io.github.artcraftandroid.capcraft.ui.MaterialIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.ui.Type
 import io.github.artcraftandroid.capcraft.ui.common.Toast
+import io.github.artcraftandroid.capcraft.application.preview.PreviewQuality
 import io.github.artcraftandroid.capcraft.ui.editor.panels.PanelHost
 import io.github.artcraftandroid.capcraft.ui.export.ExportScreen
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
@@ -359,7 +361,7 @@ fun Preview(vm: EditorViewModel, modifier: Modifier) {
         val aspect = t.width.toFloat() / t.height.toFloat().coerceAtLeast(1f)
         val (shownW, shownH) = if (boxW / boxH > aspect) (boxH * aspect) to boxH else boxW to (boxW / aspect)
         // the frame the engine draws: the shown size, at most 1080 on its short side
-        val cap = min(1f, 1080f / min(shownW, shownH).coerceAtLeast(1f))
+        val cap = min(1f, vm.previewQuality.maxShortSide.toFloat() / min(shownW, shownH).coerceAtLeast(1f))
         val frameW = ((shownW * cap).roundToInt() / 2 * 2).coerceAtLeast(2)
         val frameH = ((shownH * cap).roundToInt() / 2 * 2).coerceAtLeast(2)
         val image = rememberFrames(vm, frameW, frameH)
@@ -383,6 +385,23 @@ fun Preview(vm: EditorViewModel, modifier: Modifier) {
                 io.github.artcraftandroid.capcraft.ui.editor.panels.CutoutSurface(vm, Modifier.fillMaxSize())
             } else if (!vm.fullscreen) {
                 PreviewOverlay(vm, Modifier.fillMaxSize())
+            }
+            vm.previewError?.let { error ->
+                Row(
+                    Modifier.align(Alignment.BottomCenter).padding(8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xDD202020))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(error, style = Type.Small.copy(color = Color.White), modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "Retry",
+                        style = Type.Small.copy(color = Color.White, fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.clickable { vm.retryPreview() }.padding(4.dp),
+                    )
+                }
             }
         }
         if (t.rows.all { it.clips.isEmpty() }) {
@@ -437,7 +456,8 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
     val meter = remember { ScrubMeter() }
     val hasOpenSession = vm.hasOpenSession
     val revision = vm.timeline?.revision
-    LaunchedEffect(hasOpenSession, revision, width, height, vm.playing) {
+    val retryToken = vm.previewRetryToken
+    LaunchedEffect(hasOpenSession, revision, width, height, vm.playing, retryToken) {
         if (!hasOpenSession) return@LaunchedEffect
         if (vm.playing) {
             // which frame of the timeline an instant falls in, and the instant a frame is made for: a quarter of the way
@@ -473,12 +493,18 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                     val frame = frameAt(vm.playhead)
                     if (frame == shown) continue
                     if (shown >= 0 && frame > shown + 1) skipped += frame - shown - 1
-                    val b = (if (frame == readyFrame) ready else null) ?: make(frame) ?: break
+                    val candidate = if (frame == readyFrame) ready else null
+                    val b = candidate ?: make(frame)
+                    if (b == null) {
+                        vm.stop()
+                        break
+                    }
                     image = b.asImageBitmap()
                     shown = frame
                     frames++
                     val now = System.nanoTime()
                     if (now - since >= 2_000_000_000L) {
+                        vm.recordPreviewSkippedFrames(skipped)
                         android.util.Log.d("CapCraft", "preview %.1f fps at %dx%d, %d frames skipped".format(frames * 1e9 / (now - since), width, height, skipped))
                         frames = 0
                         skipped = 0
@@ -498,27 +524,26 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                     motion = motion,
                     reusableBitmap = buffers.take(),
                 ) ?: return
+                currentCoroutineContext().ensureActive()
                 if (motion == io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.SCRUBBING) meter.add(started)
                 buffers.put(bitmap)
                 vm.lastFrame = bitmap
                 image = bitmap.asImageBitmap()
             }
-            var rest: Job? = null
-            // every frame made is shown, and the next is made for wherever the playhead is by then:
-            // a drag moves it faster than frames are made, and waiting for it to hold still showed few
-            snapshotFlow { vm.playhead }.conflate().collect { playhead ->
-                rest?.cancel()
+            // A new playhead value cancels an in-flight decode. Only the newest request may publish;
+            // this keeps a slow old seek from briefly replacing the frame for a newer position.
+            snapshotFlow { vm.playhead to vm.scrubbedAt }.collectLatest { (playhead, scrubbedAt) ->
                 // the last frame, not the black just past it, at the very end
                 val end = vm.timeline?.durationUs ?: 0L
                 val at = if (end > 0 && playhead >= end) (end - 34_000).coerceAtLeast(0) else playhead
-                if (SystemClock.uptimeMillis() - vm.scrubbedAt < SCRUB_REST_MS) {
-                    // under a finger, the light scrub copy; once the playhead rests, the exact frame
+                val elapsed = (SystemClock.uptimeMillis() - scrubbedAt).coerceAtLeast(0L)
+                if (elapsed < SCRUB_REST_MS) {
+                    // Under the finger, show the low-cost scrub copy; after a quiet period, render exact.
                     show(at, io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.SCRUBBING)
-                    rest = launch {
-                        delay(SCRUB_REST_MS)
-                        meter.rest(width, height)
-                        show(at, io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.STILL)
-                    }
+                    delay((SCRUB_REST_MS - elapsed).coerceAtLeast(0L))
+                    currentCoroutineContext().ensureActive()
+                    meter.rest(width, height)
+                    show(at, io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.STILL)
                 } else {
                     show(at, io.github.artcraftandroid.capcraft.application.preview.PreviewMotion.STILL)
                 }
@@ -539,6 +564,7 @@ private fun PlayBar(vm: EditorViewModel) {
             Box(Modifier.size(40.dp).clickable { vm.fullscreen = true }, contentAlignment = Alignment.Center) {
                 Glyph(LucideIcons.Expand, Palette.DockText, size = 24.dp, description = "Full screen")
             }
+            PreviewQualityMenu(vm)
         }
         Box(Modifier.size(44.dp).clickable { vm.togglePlay() }, contentAlignment = Alignment.Center) {
             Glyph(if (vm.playing) LucideIcons.Pause else LucideIcons.Play, Palette.DockText, size = 28.dp, description = if (vm.playing) "Pause" else "Play")
@@ -612,6 +638,37 @@ private fun LinkageGlyph(on: Boolean) {
 }
 
 @Composable
+private fun PreviewQualityMenu(vm: EditorViewModel) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.height(30.dp).clip(RoundedCornerShape(6.dp)).background(Palette.Chip)
+                .clickable { expanded = true }.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(vm.previewQuality.label, style = Type.Small.copy(color = Palette.Text))
+            Glyph(MaterialIcons.ArrowDropDown, Palette.Text, size = 17.dp)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            PreviewQuality.entries.reversed().forEach { quality ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(quality.label, style = Type.BodyStrong)
+                            Text(quality.description, style = Type.Small.copy(color = Palette.TextSecondary))
+                        }
+                    },
+                    onClick = {
+                        vm.updatePreviewQuality(quality)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun FullscreenPreview(vm: EditorViewModel) {
     Column(Modifier.fillMaxSize().background(Palette.Black).statusBarsPadding().navigationBarsPadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) { Preview(vm, Modifier.fillMaxSize()) }
@@ -619,6 +676,7 @@ private fun FullscreenPreview(vm: EditorViewModel) {
             Box(Modifier.size(40.dp).clickable { vm.togglePlay() }, contentAlignment = Alignment.Center) {
                 Glyph(if (vm.playing) LucideIcons.Pause else LucideIcons.Play, Palette.Text, size = 26.dp)
             }
+            PreviewQualityMenu(vm)
             Text(clock(vm.playhead), style = Type.Small.copy(color = Palette.Text))
             Box(Modifier.weight(1f).padding(horizontal = 12.dp)) { Scrubber(vm) }
             Text(clock(vm.timeline?.durationUs ?: 0), style = Type.Small)
