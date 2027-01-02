@@ -1216,10 +1216,12 @@ Final receipt detail: clip/project background JSON and timeline-extra key/value 
 
 ## Current implementation and CI gate — 2027-01-02
 
-Phases 0–5 are complete at source level. Phase 5's shared 2D compositor is integrated and documented; its source-level closeout did not itself claim a successful executable build.
+Phases 0–5 are complete at source level. Phase 5's shared 2D compositor is integrated and documented; source-level closeout did not itself claim a successful executable build.
 
-The six requested Kotlin compile-source corrections were committed in `c1121a4883e7d652222e67a8010f9554582fcc84`. The explicitly authorized **Lunar Luminar Android Build** workflow was then run on `main` as [run #17](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53280583309). The run failed in `:app:cargoBuildDebug` because Rust reported E0308 in `src/crates/capcraft-android/src/session.rs:280:9`: the function expects `Result<Outcome, MobileError>`, but the expression returns `Result<EditorView, MobileError>`. The APK upload step was skipped; no APK artifact was produced.
+The six Kotlin compile-source corrections and subsequent editor callback fixes are committed. Android build [run #21](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53288011704) exposed a wrong RowView identity property, corrected to the native `trackId` contract in [`ccf9259`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/ccf925996e8737d8649cea958b13ffc97662aa8c).
 
-This failure is the current verification state. It does not invalidate the source changes to the six Kotlin files, but it prevents claiming a green Android build or completing the compile-fix gate. Phase 6 remains **ON HOLD** until the Rust return-type mismatch is corrected and the named workflow passes.
+The next Android build [run #22](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53289670599) reached Kotlin compilation and failed because the `EditorViewModel.proxyEnabled` property setter collided with a method named `setProxyEnabled(Boolean)`. The method has since been renamed to `updateProxyEnabled`, its UI call site has been updated, and native Rust API documentation warnings have been addressed. These post-run source fixes are committed and readback-verified, but **have not yet passed a fresh build**.
 
-See [CI status and next gate](docs/CI-STATUS.md) for the run details and required next action.
+The next workflow dispatch is currently blocked by a negative TinyFish automation-wallet balance. No new CI run or APK artifact is claimed. Phase 6 remains **ON HOLD** until a fresh Android build against current `main` completes successfully and the APK artifact uploads.
+
+See [CI status and next gate](docs/CI-STATUS.md) for the full run details, source commits, and verification blocker.
