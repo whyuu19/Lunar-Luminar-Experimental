@@ -218,7 +218,7 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
             }
             knobs.forEach { knob ->
                 key(knob.key) {
-                    if (knob.kind !in setOf("float", "int") || knob.max <= knob.min || knob.max >= 1e6) {
+                    if (!knob.animate || knob.kind !in setOf("float", "int") || knob.max <= knob.min || knob.max >= 1e6) {
                         PackageParameterEditor(
                             parameter = knob,
                             params = params,
