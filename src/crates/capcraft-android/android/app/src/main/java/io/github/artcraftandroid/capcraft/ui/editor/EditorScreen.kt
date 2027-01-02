@@ -403,6 +403,34 @@ fun Preview(vm: EditorViewModel, modifier: Modifier) {
                     )
                 }
             }
+            vm.previewDiagnostics?.let { diagnostics ->
+                Column(
+                    Modifier.align(Alignment.TopEnd).padding(8.dp).width(236.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xE6202020))
+                        .padding(10.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Preview diagnostics", style = Type.BodyStrong.copy(color = Color.White), modifier = Modifier.weight(1f))
+                        Text(
+                            "Close",
+                            style = Type.Tiny.copy(color = Color.White),
+                            modifier = Modifier.clickable { vm.dismissPreviewDiagnostics() }.padding(4.dp),
+                        )
+                    }
+                    Text(
+                        "${diagnostics.device} · API ${diagnostics.androidApi}",
+                        style = Type.Tiny.copy(color = Color.LightGray),
+                    )
+                    diagnostics.previewMetrics.forEach { (label, value) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, style = Type.Tiny.copy(color = Color.LightGray), modifier = Modifier.weight(1f))
+                            Text(value, style = Type.Tiny.copy(color = Color.White))
+                        }
+                    }
+                }
+            }
         }
         if (t.rows.all { it.clips.isEmpty() }) {
             Text("Add media to start editing", style = Type.Small)
@@ -650,7 +678,7 @@ private fun PreviewQualityMenu(vm: EditorViewModel) {
             Glyph(MaterialIcons.ArrowDropDown, Palette.Text, size = 17.dp)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            PreviewQuality.entries.reversed().forEach { quality ->
+            PreviewQuality.values().reversed().forEach { quality ->
                 DropdownMenuItem(
                     text = {
                         Column {
@@ -664,6 +692,13 @@ private fun PreviewQualityMenu(vm: EditorViewModel) {
                     },
                 )
             }
+            DropdownMenuItem(
+                text = { Text("Preview diagnostics") },
+                onClick = {
+                    vm.refreshPreviewDiagnostics()
+                    expanded = false
+                },
+            )
         }
     }
 }
