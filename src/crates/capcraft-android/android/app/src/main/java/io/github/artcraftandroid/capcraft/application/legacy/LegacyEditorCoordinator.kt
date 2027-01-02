@@ -1580,6 +1580,12 @@ class LegacyEditorCoordinator(
                         max = parameter.max,
                         step = parameter.step,
                         default = parameter.default,
+                        kind = parameter.kind,
+                        group = parameter.group,
+                        unit = parameter.unit,
+                        animate = parameter.animate,
+                        values = parameter.values,
+                        labels = parameter.labels,
                     )
                 },
             )
