@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -61,16 +59,36 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private sealed interface Stage {
-    data class Running(val fraction: Float) : Stage
-    data class Done(val uri: Uri?) : Stage
+    data class Running(val fraction: Float, val label: String = "Preparing export") : Stage
+    data object Cancelling : Stage
+    data object Publishing : Stage
+    data object Cancelled : Stage
+    data class Done(val output: PublishedOutput) : Stage
     data class Failed(val message: String) : Stage
+}
+
+private data class PublishedOutput(
+    val uri: Uri,
+    val fileName: String,
+    val sizeBytes: Long,
+    val location: String,
+)
+
+private fun stageLabel(stage: String): String = when (stage.lowercase()) {
+    "preparing" -> "Preparing export"
+    "rendering" -> "Rendering frames"
+    "rendering in software" -> "Rendering on CPU"
+    "mixing audio" -> "Mixing audio"
+    "muxing" -> "Finalizing video"
+    "encoding gif" -> "Encoding GIF frames"
+    "publishing" -> "Saving to your gallery"
+    else -> "Exporting"
 }
 
 /**
@@ -83,22 +101,32 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
     val scope = rememberCoroutineScope()
     var stage by remember { mutableStateOf<Stage>(Stage.Running(0f)) }
     var cover by remember { mutableStateOf<Bitmap?>(null) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    // a new try after a failure starts the export again
+    var cancelRequested by remember { mutableStateOf(false) }
+    // a new try after a failure or cancellation starts the export again
     var attempt by remember { mutableIntStateOf(0) }
     // the notification an export in the background shows its progress in; asked for once
     val notify = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) {}
 
-    BackHandler {
+    val requestCancellation = {
         if (stage is Stage.Running) {
+            cancelRequested = true
+            stage = Stage.Cancelling
             runCatching { vm.cancelExport() }
         }
-        onClose()
+    }
+
+    BackHandler {
+        when (stage) {
+            is Stage.Running -> requestCancellation()
+            Stage.Cancelling, Stage.Publishing -> Unit
+            else -> onClose()
+        }
     }
 
     LaunchedEffect(attempt) {
+        cancelRequested = false
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -113,12 +141,18 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         val res = exportResolutionOf(vm)
         val size = vm.exportOutputDimensions(t.width.toInt(), t.height.toInt(), res)
         if (vm.exportPhoto) {
-            // A photo uses the frame under the playhead and the same export-frame port as video cover.
+            stage = Stage.Running(0f, "Rendering still photo")
             val at = vm.playhead.coerceIn(0, (t.durationUs - 1).coerceAtLeast(0))
             val picture = vm.renderExportStillFrame(at, size.width, size.height)
             cover = picture
-            val uri = picture?.let { withContext(Dispatchers.IO) { publishPhoto(context, it) } }
-            stage = if (uri != null) Stage.Done(uri) else Stage.Failed("The photo could not be saved.")
+            if (cancelRequested) {
+                stage = Stage.Cancelled
+                return@LaunchedEffect
+            }
+            val photoName = "CapCraft_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
+            stage = Stage.Publishing
+            val output = picture?.let { withContext(Dispatchers.IO) { publishPhoto(context, it, photoName) } }
+            stage = output?.let { Stage.Done(it) } ?: Stage.Failed("The photo could not be saved. No partial gallery item was kept.")
             return@LaunchedEffect
         }
 
@@ -127,28 +161,53 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
             val h = (w * t.height.toFloat() / t.width.toFloat()).roundToInt() / 2 * 2
             vm.renderExportStillFrame(0L, w, h.coerceAtLeast(2))
         }.getOrNull()
+        if (cancelRequested) {
+            stage = Stage.Cancelled
+            return@LaunchedEffect
+        }
 
         val kbps = exportKbps(vm, size.width, size.height)
         val gif = vm.exportGif
         val name = "CapCraft_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + if (gif) ".gif" else ".mp4"
         val appContext = context.applicationContext
         val callbacks = object : ExportCallbacks {
+            override fun onStage(stageName: String) {
+                scope.launch(Dispatchers.Main) {
+                    (stage as? Stage.Running)?.let { stage = it.copy(label = stageLabel(stageName)) }
+                }
+            }
+
             override fun onProgress(fraction: Float) {
-                scope.launch(Dispatchers.Main) { progress = fraction }
+                scope.launch(Dispatchers.Main) {
+                    (stage as? Stage.Running)?.let {
+                        stage = it.copy(fraction = fraction.coerceIn(0f, 1f))
+                    }
+                }
             }
 
             override fun onCompleted(outputPath: String) {
-                scope.launch {
-                    val uri = withContext(Dispatchers.IO) {
-                        if (gif) publishGif(appContext, File(outputPath)) else publish(appContext, File(outputPath))
+                scope.launch(Dispatchers.Main) {
+                    stage = Stage.Publishing
+                    val source = File(outputPath)
+                    val published = withContext(Dispatchers.IO) {
+                        if (gif) publishGif(appContext, source) else publish(appContext, source)
                     }
-                    stage = Stage.Done(uri)
+                    stage = published?.let { Stage.Done(it) }
+                        ?: Stage.Failed("The export was rendered but could not be saved. The temporary file was kept for recovery.")
+                    io.github.artcraftandroid.capcraft.engine.ExportService.finish(
+                        appContext,
+                        if (published != null) {
+                            if (gif) "GIF saved to Pictures" else "Video saved to Movies"
+                        } else {
+                            "Export could not be saved"
+                        },
+                    )
                 }
             }
 
             override fun onFailed(message: String, cancelled: Boolean) {
                 scope.launch(Dispatchers.Main) {
-                    if (cancelled) onClose() else stage = Stage.Failed(message)
+                    stage = if (cancelled) Stage.Cancelled else Stage.Failed(message)
                 }
             }
         }
@@ -163,12 +222,15 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         )
         runCatching { vm.startExport(request, callbacks) }
             .onFailure { stage = Stage.Failed(it.message ?: "Export could not be started.") }
+        if (cancelRequested && stage is Stage.Cancelling) {
+            runCatching { vm.cancelExport() }
+        }
     }
 
     // keep the screen on while exporting
     val view = androidx.compose.ui.platform.LocalView.current
-    DisposableEffect(stage is Stage.Running) {
-        view.keepScreenOn = stage is Stage.Running
+    DisposableEffect(stage is Stage.Running || stage is Stage.Cancelling || stage is Stage.Publishing) {
+        view.keepScreenOn = stage is Stage.Running || stage is Stage.Cancelling || stage is Stage.Publishing
         onDispose { view.keepScreenOn = false }
     }
 
@@ -187,8 +249,11 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clickable {
-                if (stage is Stage.Running) runCatching { vm.cancelExport() }
-                onClose()
+                when (stage) {
+                    is Stage.Running -> requestCancellation()
+                    Stage.Cancelling, Stage.Publishing -> Unit
+                    else -> onClose()
+                }
             }, contentAlignment = Alignment.Center) {
                 Glyph(if (stage is Stage.Done) LucideIcons.ChevronLeft else LucideIcons.X, Palette.Text, size = 26.dp)
             }
@@ -207,7 +272,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 val st = stage
-                if (st is Stage.Done && st.uri != null && !vm.exportGif && !vm.exportPhoto) {
+                if (st is Stage.Done && !vm.exportGif && !vm.exportPhoto) {
                     // the finished video, playing quietly in place of the cover
                     androidx.compose.ui.viewinterop.AndroidView(
                         factory = { ctx ->
@@ -217,7 +282,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                                     mp.setVolume(0f, 0f)
                                     start()
                                 }
-                                setVideoURI(st.uri)
+                                setVideoURI(st.output.uri)
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -225,41 +290,71 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                 } else if (b != null) {
                     Image(b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
-                if (stage is Stage.Running) {
-                    // the share done, written over the dimmed cover
+                if (stage is Stage.Running || stage is Stage.Cancelling || stage is Stage.Publishing) {
                     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
-                        Text("${(progress * 100).roundToInt()}%", style = Type.Title.copy(fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                        val fraction = (stage as? Stage.Running)?.fraction ?: 1f
+                        Text(
+                            when (stage) {
+                                Stage.Cancelling -> "Cancelling…"
+                                Stage.Publishing -> "Saving…"
+                                else -> "${(fraction * 100).roundToInt()}%"
+                            },
+                            style = Type.Title.copy(fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                        )
                     }
+                    val fraction = (stage as? Stage.Running)?.fraction ?: 1f
                     Box(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(Palette.Accent),
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth(fraction.coerceIn(0f, 1f)).height(3.dp).background(Palette.Accent),
                     )
                 }
             }
             Spacer(Modifier.height(28.dp))
             when (val st = stage) {
                 is Stage.Running -> {
-                    // a tip between two rules, as the page keeps the user waiting
-                    Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f).height(1.dp).background(Color(0x33FFFFFF)))
-                        Glyph(LucideIcons.Lightbulb, Palette.TextSecondary, size = 16.dp, modifier = Modifier.padding(horizontal = 8.dp))
-                        Text(
-                            "You can leave CapCraft while the video saves",
-                            style = Type.Small.copy(textAlign = TextAlign.Center),
-                            modifier = Modifier.width(240.dp),
-                        )
-                        Box(Modifier.padding(start = 8.dp).weight(1f).height(1.dp).background(Color(0x33FFFFFF)))
+                    Text(st.label, style = Type.BodyStrong.copy(fontSize = 15.sp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Export progress is also shown in your notification.", style = Type.Small.copy(textAlign = TextAlign.Center))
+                }
+                Stage.Cancelling -> {
+                    Text("Cancelling export…", style = Type.BodyStrong.copy(fontSize = 16.sp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("The current render or encode step will stop safely.", style = Type.Small.copy(textAlign = TextAlign.Center))
+                }
+                Stage.Publishing -> {
+                    Text("Saving to your gallery…", style = Type.BodyStrong.copy(fontSize = 16.sp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("The completed file is being copied and finalized.", style = Type.Small.copy(textAlign = TextAlign.Center))
+                }
+                Stage.Cancelled -> {
+                    Text("Export cancelled", style = Type.Title)
+                    Spacer(Modifier.height(8.dp))
+                    Text("No output was added to your gallery.", style = Type.Small.copy(textAlign = TextAlign.Center))
+                    Spacer(Modifier.height(20.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x22FFFFFF)).clickable(onClick = onClose).padding(horizontal = 20.dp, vertical = 10.dp)) {
+                            Text("Close", style = Type.BodyStrong)
+                        }
+                        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.Accent).clickable {
+                            stage = Stage.Running(0f)
+                            attempt++
+                        }.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                            Text("Try again", style = Type.BodyStrong.copy(color = Color.White))
+                        }
                     }
                 }
                 is Stage.Done -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Glyph(LucideIcons.CircleCheck, Palette.Accent, size = 20.dp)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (vm.exportGif || vm.exportPhoto) "Saved to Pictures" else "Saved to your device", style = Type.BodyStrong.copy(fontSize = 16.sp))
+                        Text("Saved successfully", style = Type.BodyStrong.copy(fontSize = 16.sp))
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(st.output.fileName, style = Type.Small.copy(textAlign = TextAlign.Center))
+                    Text("${formatFileSize(st.output.sizeBytes)} • ${st.output.location}", style = Type.Small.copy(color = Palette.TextSecondary, textAlign = TextAlign.Center))
                     Spacer(Modifier.height(26.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                        ShareTarget(LucideIcons.Share2, "Share") { st.uri?.let { share(context, it) } }
-                        ShareTarget(LucideIcons.ExternalLink, "Open") { st.uri?.let { open(context, it, vm.exportGif, vm.exportPhoto) } }
+                        ShareTarget(LucideIcons.Share2, "Share") { share(context, st.output.uri) }
+                        ShareTarget(LucideIcons.ExternalLink, "Open") { open(context, st.output.uri, vm.exportGif, vm.exportPhoto) }
                     }
                 }
                 is Stage.Failed -> {
@@ -269,7 +364,6 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                     Spacer(Modifier.height(20.dp))
                     Box(
                         Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.Accent).clickable {
-                            progress = 0f
                             stage = Stage.Running(0f)
                             attempt++
                         }.padding(horizontal = 24.dp, vertical = 10.dp),
@@ -308,9 +402,11 @@ private fun open(context: Context, uri: Uri, gif: Boolean, photo: Boolean = fals
     }
 }
 
-/** Saves a still as a JPEG in Pictures/CapCraft. */
-private fun publishPhoto(context: Context, picture: Bitmap): Uri? = runCatching {
-    val name = "CapCraft_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
+/** Publishes a still atomically: failed copies remove the pending gallery row. */
+private fun publishPhoto(context: Context, picture: Bitmap, name: String): PublishedOutput? = runCatching {
+    val bytes = java.io.ByteArrayOutputStream().also { buffer ->
+        check(picture.compress(Bitmap.CompressFormat.JPEG, 95, buffer)) { "Could not encode the photo." }
+    }.toByteArray()
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, name)
         put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
@@ -319,51 +415,61 @@ private fun publishPhoto(context: Context, picture: Bitmap): Uri? = runCatching 
     }
     val resolver = context.contentResolver
     val uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-        ?: return@runCatching null
-    resolver.openOutputStream(uri)?.use { out -> picture.compress(Bitmap.CompressFormat.JPEG, 95, out) }
-    values.clear()
-    values.put(MediaStore.Images.Media.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
-    uri
+        ?: error("Could not create the gallery item.")
+    try {
+        resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Could not open the gallery item.")
+        val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+        check(resolver.update(uri, ready, null, null) > 0) { "Could not finalize the gallery item." }
+        PublishedOutput(uri, name, bytes.size.toLong(), "Pictures/CapCraft")
+    } catch (failure: Throwable) {
+        resolver.delete(uri, null, null)
+        throw failure
+    }
 }.getOrNull()
 
-/** Copies a finished GIF into Pictures/CapCraft and deletes the cache copy. */
-private fun publishGif(context: Context, file: File): Uri? = runCatching {
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
-        put(MediaStore.Images.Media.MIME_TYPE, "image/gif")
-        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/CapCraft")
-        put(MediaStore.Images.Media.IS_PENDING, 1)
-    }
+/** Copies a completed export and only removes the cache source after MediaStore finalizes it. */
+private fun publishFile(context: Context, file: File, gif: Boolean): PublishedOutput? = runCatching {
+    require(file.isFile && file.length() > 0L) { "The export file is missing or empty." }
     val resolver = context.contentResolver
-    val uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-        ?: return@runCatching null
-    resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out, 1 shl 16) } }
-    values.clear()
-    values.put(MediaStore.Images.Media.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
-    file.delete()
-    uri
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+        put(MediaStore.MediaColumns.MIME_TYPE, if (gif) "image/gif" else "video/mp4")
+        put(
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            (if (gif) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES) + "/CapCraft",
+        )
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val collection = if (gif) {
+        MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    } else {
+        MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    }
+    val uri = resolver.insert(collection, values) ?: error("Could not create the gallery item.")
+    try {
+        resolver.openOutputStream(uri)?.use { out ->
+            file.inputStream().use { input -> input.copyTo(out, 1 shl 16) }
+        } ?: error("Could not open the gallery item.")
+        val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+        check(resolver.update(uri, ready, null, null) > 0) { "Could not finalize the gallery item." }
+        val size = file.length()
+        file.delete()
+        PublishedOutput(uri, file.name, size, if (gif) "Pictures/CapCraft" else "Movies/CapCraft")
+    } catch (failure: Throwable) {
+        resolver.delete(uri, null, null)
+        throw failure
+    }
 }.getOrNull()
 
-/** Copies the finished file into Movies/CapCraft and deletes the cache copy. */
-private fun publish(context: Context, file: File): Uri? = runCatching {
-    val values = ContentValues().apply {
-        put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
-        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-        put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/CapCraft")
-        put(MediaStore.Video.Media.IS_PENDING, 1)
-    }
-    val resolver = context.contentResolver
-    val uri = resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
-        ?: return@runCatching null
-    resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out, 1 shl 16) } }
-    values.clear()
-    values.put(MediaStore.Video.Media.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
-    file.delete()
-    uri
-}.getOrNull()
+private fun publishGif(context: Context, file: File): PublishedOutput? = publishFile(context, file, gif = true)
+private fun publish(context: Context, file: File): PublishedOutput? = publishFile(context, file, gif = false)
+
+private fun formatFileSize(bytes: Long): String = when {
+    bytes >= 1_073_741_824L -> "%.2f GB".format(bytes / 1_073_741_824.0)
+    bytes >= 1_048_576L -> "%.1f MB".format(bytes / 1_048_576.0)
+    bytes >= 1_024L -> "%.1f KB".format(bytes / 1_024.0)
+    else -> "$bytes B"
+}
 
 private fun share(context: Context, uri: Uri) {
     val send = Intent(Intent.ACTION_SEND).apply {

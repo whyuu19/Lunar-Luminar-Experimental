@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 CapCraft contributors
 
-//! GIF export: the timeline drawn frame by frame at a small size, the way the
-//! preview draws it, and written as a looping GIF. The engine's exporter
-//! makes video files only; a GIF is short and small, so drawing each frame
-//! through the preview's path costs little and needs nothing new from it.
+//! GIF export uses the same immutable offline project snapshot as video export.
+//! The intermediate video is rendered without the interactive preview monitor;
+//! this module only converts those finished frames into a looping GIF.
 
 use std::fs::File;
 use std::io::BufWriter;
+use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::export::ExportListener;
+use concat_export::ClipKind;
+use concat_media::{DecodeOptions, Decoder, FrameSource};
+
+use crate::export::{ExportJobSnapshot, ExportListener, ExportSettings, fraction_of};
 use crate::library::even;
 use crate::session::MobileSession;
 use crate::{MobileError, context};
@@ -42,44 +45,103 @@ pub(crate) fn gif_delay(fps: u32) -> u16 {
     (100.0 / f64::from(fps.clamp(1, 50))).round() as u16
 }
 
-/// Draws the open project into a GIF at `settings` on a thread of its own,
-/// telling `listener` how far it has got. Shares the video export's one slot,
-/// so `cancel_export` stops it too.
+/// Draws the project through the offline export renderer, then converts its
+/// completed frames to GIF. Both steps share the exporter's single-flight job
+/// and cancellation handle, but neither reads the preview monitor or cache.
 #[uniffi::export]
 pub fn start_gif_export(
     session: Arc<MobileSession>,
     settings: GifSettings,
     listener: Arc<dyn ExportListener>,
 ) -> Result<(), MobileError> {
-    let context = context()?;
-    let job = context
+    let output = Path::new(&settings.output);
+    if settings.output.trim().is_empty()
+        || output.extension().and_then(|value| value.to_str()).map_or(true, |ext| !ext.eq_ignore_ascii_case("gif"))
+        || ![240, 320, 480].contains(&settings.short_side)
+        || ![8, 10, 15].contains(&settings.fps)
+    {
+        return Err(MobileError::Failed(
+            "Choose a supported GIF destination, size, and frame rate.".to_owned(),
+        ));
+    }
+
+    let app = context()?;
+    let job = app
         .exporter
         .begin()
         .map_err(|_| MobileError::Busy("An export is already running.".to_owned()))?;
     let view = session.view();
     if view.duration_us <= 0 {
-        return Err(MobileError::Failed(
-            "There is nothing to export.".to_owned(),
-        ));
+        return Err(MobileError::Failed("There is nothing to export.".to_owned()));
     }
+
+    let duration_us = view.duration_us;
     let (width, height) = gif_size(view.width, view.height, settings.short_side);
+    let intermediate = output.with_file_name(format!(
+        "{}.render.mp4",
+        output.file_stem().and_then(|value| value.to_str()).unwrap_or("capcraft"),
+    ));
+    let video_settings = ExportSettings {
+        resolution: settings.short_side,
+        fps: settings.fps,
+        bitrate_kbps: crate::export::suggested_bitrate_kbps(width, height, settings.fps),
+        hevc: false,
+        output: intermediate.to_string_lossy().into_owned(),
+    };
+    let snapshot: ExportJobSnapshot = session.export_snapshot(&video_settings)?;
+    let mut request = snapshot.request;
+    request.width = width;
+    request.height = height;
+    // GIF is silent: omit audio-only and sound-treatment clips, and do not
+    // probe or mix audio streams embedded in otherwise visual clips.
+    request
+        .clips
+        .retain(|clip| !matches!(clip.kind, ClipKind::Audio | ClipKind::SoundLayer));
+    for clip in &mut request.clips {
+        clip.has_audio = Some(false);
+    }
+
+    let _ = std::fs::remove_file(&intermediate);
+    listener.on_stage("preparing".to_owned());
     std::thread::Builder::new()
-        .name("capcraft-gif".to_owned())
+        .name("capcraft-gif-export".to_owned())
         .spawn(move || {
             let cancel = job.cancel_handle();
-            let result = write(
-                &session,
-                &settings,
-                width,
-                height,
-                view.duration_us,
-                &|fraction| {
+            let mut last_stage: Option<&'static str> = None;
+            let mut last_fraction = -1.0f32;
+            let rendered = concat_host::export::run(&request, &cancel, |progress| {
+                if last_stage != Some(progress.stage) {
+                    last_stage = Some(progress.stage);
+                    listener.on_stage(progress.stage.to_owned());
+                }
+                let fraction = (fraction_of(progress) * 0.9).clamp(0.0, 0.9);
+                if fraction - last_fraction >= 0.005 {
+                    last_fraction = fraction;
                     listener.on_progress(fraction);
-                    !cancel.load(Ordering::Relaxed)
-                },
-            );
+                }
+            });
+            let result = match rendered {
+                Ok(_) if !cancel.load(Ordering::Relaxed) => {
+                    listener.on_stage("encoding gif".to_owned());
+                    write_video_as_gif(
+                        &intermediate,
+                        &settings,
+                        width,
+                        height,
+                        duration_us,
+                        &cancel,
+                        &|fraction| listener.on_progress((0.9 + fraction * 0.1).clamp(0.9, 1.0)),
+                    )
+                }
+                Ok(_) => Err("export cancelled".to_owned()),
+                Err(message) => Err(message),
+            };
+            let _ = std::fs::remove_file(&intermediate);
             match result {
-                Ok(()) => listener.on_done(settings.output.clone()),
+                Ok(()) => {
+                    listener.on_progress(1.0);
+                    listener.on_done(settings.output.clone());
+                }
                 Err(message) => {
                     let _ = std::fs::remove_file(&settings.output);
                     listener.on_failed(message, job.cancelled());
@@ -91,50 +153,68 @@ pub fn start_gif_export(
     Ok(())
 }
 
-/// Writes the GIF; `step` hears the fraction done after each picture and
-/// answers whether to go on.
-pub(crate) fn write(
-    session: &MobileSession,
+/// Converts the offline-rendered MP4 into a GIF. Cancellation is checked
+/// between decoded pictures and the source dimensions are validated.
+fn write_video_as_gif(
+    video: &Path,
     settings: &GifSettings,
     width: u32,
     height: u32,
     duration_us: i64,
-    step: &dyn Fn(f32) -> bool,
+    cancelled: &AtomicBool,
+    progress: &dyn Fn(f32),
 ) -> Result<(), String> {
-    let fps = settings.fps.clamp(1, 50);
-    let frames = ((duration_us as f64 / 1e6) * f64::from(fps))
-        .ceil()
-        .max(1.0) as i64;
-    let file = File::create(&settings.output).map_err(|error| error.to_string())?;
+    if cancelled.load(Ordering::Relaxed) {
+        return Err("export cancelled".to_owned());
+    }
+    let mut decoder = Decoder::open(video, &DecodeOptions::default())
+        .map_err(|error| format!("could not read the rendered GIF frames: {error}"))?;
+    let file = File::create(&settings.output)
+        .map_err(|error| format!("could not create the GIF: {error}"))?;
     let mut encoder = gif::Encoder::new(BufWriter::new(file), width as u16, height as u16, &[])
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| format!("could not initialize the GIF encoder: {error}"))?;
     encoder
         .set_repeat(gif::Repeat::Infinite)
         .map_err(|error| error.to_string())?;
+
+    let fps = settings.fps;
+    let estimated_total = ((duration_us.max(0) as f64 / 1_000_000.0) * f64::from(fps))
+        .ceil()
+        .max(1.0) as u64;
     let delay = gif_delay(fps);
-    for index in 0..frames {
-        let at = (index as f64 * 1e6 / f64::from(fps)).round() as i64;
-        let mut picture = session
-            .frame(
-                at.min(duration_us - 1),
-                width,
-                height,
-                crate::session::Motion::Playing,
-            )
-            .map_err(|error| error.to_string())?;
-        if picture.width != width || picture.height != height {
-            return Err("a frame came back the wrong size".to_owned());
-        }
-        // speed 10: NeuQuant's own balance of time and colour
-        let mut frame =
-            gif::Frame::from_rgba_speed(width as u16, height as u16, &mut picture.rgba, 10);
-        frame.delay = delay;
-        encoder
-            .write_frame(&frame)
-            .map_err(|error| error.to_string())?;
-        if !step((index + 1) as f32 / frames as f32) {
+    let mut written = 0_u64;
+    loop {
+        if cancelled.load(Ordering::Relaxed) {
             return Err("export cancelled".to_owned());
         }
+        let decoded = decoder
+            .next_frame()
+            .map_err(|error| format!("could not decode a rendered frame: {error}"))?;
+        let Some(frame) = decoded else { break };
+        if frame.width() != width || frame.height() != height {
+            return Err("the offline renderer returned an unexpected GIF frame size".to_owned());
+        }
+        let mut rgba: Vec<u8> = if frame.bytes_per_pixel() == 4 {
+            frame.into_pixels()
+        } else {
+            frame.pixels().chunks_exact(2).map(|pair| pair[1]).collect()
+        };
+        if rgba.len() != width as usize * height as usize * 4 {
+            return Err("a rendered GIF frame had an invalid pixel buffer".to_owned());
+        }
+        let mut picture = gif::Frame::from_rgba_speed(width as u16, height as u16, &mut rgba, 10);
+        picture.delay = delay;
+        encoder
+            .write_frame(&picture)
+            .map_err(|error| format!("could not write a GIF frame: {error}"))?;
+        written += 1;
+        progress((written as f32 / estimated_total as f32).clamp(0.0, 0.99));
+    }
+    if cancelled.load(Ordering::Relaxed) {
+        return Err("export cancelled".to_owned());
+    }
+    if written == 0 {
+        return Err("the offline render did not contain a GIF frame".to_owned());
     }
     Ok(())
 }

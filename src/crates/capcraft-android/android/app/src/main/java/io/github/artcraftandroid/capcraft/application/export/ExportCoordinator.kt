@@ -18,13 +18,19 @@ data class ExportRunRequest(
     val gifFramesPerSecond: Int,
 ) {
     init {
-        require(fileName.isNotBlank())
-        require(resolution > 0 && framesPerSecond > 0 && bitrateKbps > 0)
-        require(gifSize > 0 && gifFramesPerSecond > 0)
+        require(fileName.isNotBlank() && '/' !in fileName && '\\' !in fileName)
+        require(fileName.none { it.isISOControl() })
+        require(fileName.endsWith(if (isGif) ".gif" else ".mp4", ignoreCase = true))
+        require(resolution in setOf(480, 720, 1080, 1440, 2160))
+        require(framesPerSecond in setOf(24, 25, 30, 50, 60))
+        require(bitrateKbps in 1_000..120_000)
+        require(gifSize in setOf(240, 320, 480))
+        require(gifFramesPerSecond in setOf(8, 10, 15))
     }
 }
 
 interface ExportCallbacks {
+    fun onStage(stage: String) {}
     fun onProgress(fraction: Float)
     fun onCompleted(outputPath: String)
     fun onFailed(message: String, cancelled: Boolean)

@@ -19,6 +19,8 @@ use crate::{MobileError, context};
 /// What an export reports.
 #[uniffi::export(with_foreign)]
 pub trait ExportListener: Send + Sync {
+    /// The current pipeline stage (preparing, rendering, mixing audio, muxing).
+    fn on_stage(&self, stage: String);
     /// How far along it is, 0 to 1.
     fn on_progress(&self, fraction: f32);
     /// It finished: the file written.
@@ -30,10 +32,10 @@ pub trait ExportListener: Send + Sync {
 /// How the file is made.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ExportSettings {
-    /// The output's short side in pixels (720, 1080, 1440, 2160); the long
-    /// side follows the canvas's shape.
+    /// The output's short side in pixels (240, 320, 480, 720, 1080, 1440, 2160); the
+    /// long side follows the canvas's shape.
     pub resolution: u32,
-    /// Frames a second (24, 25, 30, 50, 60).
+    /// Frames a second (24, 25, 30, 50, 60 for video; 8, 10, 15 for GIF's silent intermediate render).
     pub fps: u32,
     /// Target bitrate in kbps; 0 lets the encoder choose for the size.
     pub bitrate_kbps: u32,
@@ -41,6 +43,36 @@ pub struct ExportSettings {
     pub hevc: bool,
     /// The file to write.
     pub output: String,
+}
+
+impl ExportSettings {
+    /// Reject invalid settings at the native boundary rather than silently
+    /// clamping frame rate or accepting an arbitrary output location.
+    fn validate(&self) -> Result<(), MobileError> {
+        if ![240, 320, 480, 720, 1080, 1440, 2160].contains(&self.resolution) {
+            return Err(MobileError::Failed("Choose a supported export resolution.".to_owned()));
+        }
+        if ![8, 10, 15, 24, 25, 30, 50, 60].contains(&self.fps) {
+            return Err(MobileError::Failed("Choose a supported export frame rate.".to_owned()));
+        }
+        if self.bitrate_kbps != 0 && !(1_000..=120_000).contains(&self.bitrate_kbps) {
+            return Err(MobileError::Failed("The export bitrate must be between 1 and 120 Mbps.".to_owned()));
+        }
+        let output = std::path::Path::new(&self.output);
+        if self.output.trim().is_empty()
+            || output.extension().and_then(|value| value.to_str()).map_or(true, |ext| !ext.eq_ignore_ascii_case("mp4"))
+            || output.file_name().and_then(|value| value.to_str()).is_none()
+        {
+            return Err(MobileError::Failed("The export destination must be a valid MP4 file path.".to_owned()));
+        }
+        Ok(())
+    }
+}
+
+/// Owned, immutable input captured from one project-session revision before
+/// the worker starts. The renderer never consults the live editor session.
+pub(crate) struct ExportJobSnapshot {
+    pub(crate) request: concat_export::ExportRequest,
 }
 
 /// The size of an export at `resolution` for a `width` by `height` canvas.
@@ -72,18 +104,25 @@ pub fn start_export(
     settings: ExportSettings,
     listener: Arc<dyn ExportListener>,
 ) -> Result<(), MobileError> {
+    settings.validate()?;
     let context = context()?;
     let job = context
         .exporter
         .begin()
         .map_err(|_| MobileError::Busy("An export is already running.".to_owned()))?;
-    let request = session.export_request(&settings)?;
+    let snapshot = session.export_snapshot(&settings)?;
+    listener.on_stage("preparing".to_owned());
     std::thread::Builder::new()
         .name("capcraft-export".to_owned())
         .spawn(move || {
             let cancel = job.cancel_handle();
             let mut last = -1.0f32;
-            let result = concat_host::export::run(&request, &cancel, |progress: Progress| {
+            let mut last_stage: Option<&'static str> = None;
+            let result = concat_host::export::run(&snapshot.request, &cancel, |progress: Progress| {
+                if last_stage != Some(progress.stage) {
+                    last_stage = Some(progress.stage);
+                    listener.on_stage(progress.stage.to_owned());
+                }
                 let fraction = fraction_of(progress);
                 if fraction - last >= 0.005 || fraction >= 1.0 {
                     last = fraction;
@@ -110,7 +149,7 @@ pub fn cancel_export() {
 
 /// Drawing the frames is most of the work; mixing the sound and the mux
 /// the rest. The stages are the engine's own names for them.
-fn fraction_of(progress: Progress) -> f32 {
+pub(crate) fn fraction_of(progress: Progress) -> f32 {
     let done = if progress.total > 0 {
         (progress.frame as f32 / progress.total as f32).clamp(0.0, 1.0)
     } else {
@@ -127,10 +166,11 @@ fn fraction_of(progress: Progress) -> f32 {
 
 impl MobileSession {
     /// The engine's request for `settings`, made under the session's lock.
-    pub(crate) fn export_request(
+    pub(crate) fn export_snapshot(
         &self,
         settings: &ExportSettings,
-    ) -> Result<concat_export::ExportRequest, MobileError> {
+    ) -> Result<ExportJobSnapshot, MobileError> {
+        settings.validate()?;
         self.with_session(|session| {
             let canvas = session.settings();
             let size = export_size(canvas.width, canvas.height, settings.resolution);
@@ -175,9 +215,9 @@ impl MobileSession {
             );
             request.width = width;
             request.height = height;
-            request.rate_num = i64::from(settings.fps.max(1));
+            request.rate_num = i64::from(settings.fps);
             request.rate_den = 1;
-            Ok(request)
+            Ok(ExportJobSnapshot { request })
         })
     }
 }

@@ -576,6 +576,27 @@ pub fn mix_to_file_with(
     duration: f64,
     destination: &Path,
 ) -> Result<()> {
+    mix_to_file_with_progress_and_cancel(
+        clips,
+        buses,
+        duration,
+        destination,
+        || Ok(()),
+        |_, _| {},
+    )
+}
+
+/// Like the standard mixer, with cancellation checks and sample-based progress.
+/// Cancellation is checked while sources are opened, the graph is drained,
+/// and source decoders are fed.
+pub fn mix_to_file_with_progress_and_cancel(
+    clips: &[AudioClip],
+    buses: &[AudioBus],
+    duration: f64,
+    destination: &Path,
+    mut cancelled: impl FnMut() -> Result<()>,
+    mut progress: impl FnMut(i64, i64),
+) -> Result<()> {
     let extension = destination
         .extension()
         .map(|extension| extension.to_string_lossy().to_ascii_lowercase());
@@ -677,13 +698,15 @@ pub fn mix_to_file_with(
         }
     };
 
-    run_mix(
+    run_mix_with_progress_and_cancel(
         clips,
         buses,
         (0.0, duration),
         mix_format.name(),
         Some(frame_size),
         destination,
+        &mut cancelled,
+        &mut progress,
         |mixed| {
             encoder
                 .send_frame(mixed)
@@ -727,13 +750,17 @@ pub fn mix_pcm(
     {
         validate_chain(chain)?;
     }
-    run_mix(
+    let mut never_cancel = || Ok(());
+    let mut no_progress = |_: i64, _: i64| {};
+    run_mix_with_progress_and_cancel(
         clips,
         buses,
         (from, to),
         "s16",
         None,
         Path::new("the mix"),
+        &mut never_cancel,
+        &mut no_progress,
         |mixed| {
             // Packed: one plane, two channels of two bytes a sample. The
             // plane can be padded past the samples, so it is cut to them.
@@ -748,13 +775,15 @@ pub fn mix_pcm(
 /// handing `take` every frame of the mix in `format` (stereo, at
 /// [`MIX_RATE`]) until the window's length has been taken. `frame_size`,
 /// when given, is what each frame is cut to - an encoder's frame.
-fn run_mix(
+fn run_mix_with_progress_and_cancel(
     clips: &[AudioClip],
     buses: &[AudioBus],
     window: (f64, f64),
     format: &str,
     frame_size: Option<u32>,
     destination: &Path,
+    cancelled: &mut dyn FnMut() -> Result<()>,
+    progress: &mut dyn FnMut(i64, i64),
     mut take: impl FnMut(&Audio) -> Result<()>,
 ) -> Result<()> {
     let (from, to) = window;
@@ -779,6 +808,7 @@ fn run_mix(
     let mut first_frames: Vec<Audio> = Vec::with_capacity(members.len());
     let mut graph = filter::Graph::new();
     for (index, clip) in members.iter().enumerate() {
+        cancelled()?;
         let path = clip.path.as_path();
         let speed = clamp_speed(clip.speed);
         // Where in the source what is heard of the clip begins.
@@ -914,8 +944,10 @@ fn run_mix(
             .map_err(|error| ffi::fail("filter", &inputs[index].path, error))?;
     }
     'mix: loop {
+        cancelled()?;
         // Pull everything the sink has.
         loop {
+            cancelled()?;
             let mut mixed = Audio::empty();
             let pulled = {
                 let mut context = graph.get("sink").expect("the graph has a sink");
@@ -932,6 +964,7 @@ fn run_mix(
                     }
                     mixed.set_pts(Some(written_samples));
                     written_samples += mixed.samples() as i64;
+                    progress(written_samples, total_samples);
                     take(&mixed)?;
                     if written_samples >= total_samples {
                         break 'mix;
@@ -947,6 +980,7 @@ fn run_mix(
         }
         // Push one frame from every input that still has one.
         for input in inputs.iter_mut() {
+            cancelled()?;
             if input.done {
                 continue;
             }
@@ -1003,6 +1037,17 @@ fn run_mix(
 /// asked, and a second pass would cost time and a generation of quality.
 /// The result ends with the shorter of the two.
 pub fn mux(video: &Path, audio: &Path, output: &Path) -> Result<()> {
+    mux_with_cancel(video, audio, output, || Ok(()))
+}
+
+/// Like the standard muxer, checking cancellation between packet reads and
+/// writes, and before writing the container trailer.
+pub fn mux_with_cancel(
+    video: &Path,
+    audio: &Path,
+    output: &Path,
+    mut cancelled: impl FnMut() -> Result<()>,
+) -> Result<()> {
     ffi::init();
     let video_in = ffmpeg::format::input(video).map_err(|error| ffi::fail("open", video, error))?;
     let audio_in = ffmpeg::format::input(audio).map_err(|error| ffi::fail("open", audio, error))?;
@@ -1076,7 +1121,9 @@ pub fn mux(video: &Path, audio: &Path, output: &Path) -> Result<()> {
         Feed::new(audio_in, audio_index, audio_tb, out_audio_tb, 1, audio),
     ];
     loop {
+        cancelled()?;
         for feed in &mut feeds {
+            cancelled()?;
             feed.fill()?;
         }
         // The file ends with the shorter of the two: once one stream has
@@ -1102,6 +1149,7 @@ pub fn mux(video: &Path, audio: &Path, output: &Path) -> Result<()> {
         }
         feeds[pick].write(&mut out, output)?;
     }
+    cancelled()?;
     out.write_trailer()
         .map_err(|error| ffi::fail("write trailer", output, error))
 }

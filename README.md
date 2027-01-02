@@ -624,6 +624,18 @@ This is a source-level closeout only. No Gradle/Rust build, tests, APK run, benc
 - Output finalization and failure paths are explicit.
 - UI reports success/failure and output details.
 
+**Current execution status (2027-01-02) — Complete at source level**
+
+- Video and GIF export capture an owned export request while the native project session is locked. The worker receives a stable flattened request; it does not read the live editor session during rendering.
+- Final video rendering uses the offline export compositor and its own decoders/encoder path. It does not call the interactive preview monitor or depend on the preview surface, preview quality setting, or preview frame cache. Preview and export retain shared project semantics/composition rules.
+- The video pipeline is render → audio mix → mux → final rename. Audio mixing now reports sample-based progress and checks cancellation while inputs are opened, filter output is drained, and source decoders are fed. Mux checks cancellation between packet operations and before the trailer; the export host checks once more before publishing the final file.
+- GIF export now renders a silent intermediate video through the same immutable offline snapshot, then decodes that completed file into GIF frames. It no longer requests each GIF frame from the preview monitor/cache. Both intermediate and partial GIF files are removed on failure/cancel.
+- Settings and paths are validated at the Kotlin and native boundaries. Output filenames reject traversal/separators and unsupported extensions. The existing export sheet controls remain in place for video resolution/FPS/bitrate and GIF size/FPS.
+- The Android result screen shows the current pipeline stage and progress, waits for cancellation to finish before closing, supports retry, reports the published filename/size/folder, and shares/opens the result. MediaStore publication now uses a pending-row transaction: incomplete rows are deleted, and the source cache file is deleted only after the gallery item is finalized.
+- Single-photo capture remains a deliberately separate still-image operation through the existing still-frame port. This does not change the independence guarantee for full-timeline video and GIF export. `LegacyExportCoordinator` remains the Android adapter during migration; removal of transitional ownership/adapters belongs to Phase 10.
+
+This is a source-level closeout only. No Gradle/Rust build, tests, generated UniFFI verification, APK generation, benchmark, device export, or CI was run. Native callback generation/compatibility, codec availability and output playback, exact audio/video duration parity, GIF frame timing, cancellation under load, MediaStore behavior across Android API levels, and memory/storage failure handling remain Phase 11 verification items. See [Phase 8 — Export Engine](docs/PHASE-8-EXPORT-ENGINE.md).
+
 ### Phase 9 — Storage, Autosave, and Recovery Hardening
 
 **Goal:** protect project integrity across normal and abnormal lifecycle events.
@@ -764,8 +776,8 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 ### Current state — 2027-01-02
 
-- **Implementation:** Phases 0–7 are complete at source level. Phase 6 exposes all eight manifest parameter kinds across effect, filter, layer, transition, and audio inspectors; Volume has Noise Reduction/Enhance Voice controls; bypass preserves settings; unavailable package references remain intact. Phase 7 adds persistent independent preview quality, audio-clock/vsync frame scheduling, latest-wins seek cancellation, bounded-cache memory trim, recoverable frame errors, and in-player diagnostics. Preview and export still share the Phase 5 compositor/evaluation path, while their quality policies remain independent. Generated UniFFI compatibility, device playback/pacing, save/reopen, native Undo/Redo, visual/audio parity, and sustained memory/thermal behavior remain Phase 11 verification; canonical history reconciliation remains separately documented in the Phase 2 mutation/history audit.
-- **Current verification run:** [Lunar Luminar Android Build run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) completed successfully on branch `main`, testing commit [`c1802af`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c).
+- **Implementation:** Phases 0–8 are complete at source level. Phase 6 exposes typed package controls and bypass/transition feedback; Phase 7 adds independent preview quality, audio-clock/vsync scheduling, latest-wins seek cancellation, bounded cache/memory trim, recoverable errors, and diagnostics; Phase 8 adds immutable offline export snapshots, independent video/GIF rendering, cancellable audio mixing/mux, staged progress, settings/path validation, transactional MediaStore publishing, and detailed result feedback. Preview and export retain shared project semantics/composition rules while using separate execution and quality paths. Generated UniFFI compatibility, device playback/export, codec and GIF output, save/reopen, native Undo/Redo, audio/video parity, and sustained memory/thermal behavior remain Phase 11 verification; canonical history reconciliation remains separately documented in the Phase 2 mutation/history audit.
+- **Historical verification (Run #23; predates Phases 7–8):** [Lunar Luminar Android Build run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) completed successfully on branch `main`, testing commit [`c1802af`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c). It is historical evidence for that commit only and does not verify the later Phase 7/8 source changes or the current branch head.
 - **Build result:** workflow conclusion **SUCCESS**; the Android arm64-v8a debug APK build and upload steps both succeeded. All 17 job steps completed successfully.
 - **Artifact:** `Lunar-Luminar-debug-arm64`, 65,138,923 bytes (about 62.1 MiB), artifact ID `18464315378`. SHA-256: `6f7db5631513776b1ba75eadf35b76575992ed4d9d25eda0eda16fc61664d6c6`. The artifact expires on 2027-01-16. Download it from the [Run #23 artifacts section](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205).
 - **Source correction coverage:** Run #23 successfully verified the post-Run-#22 Kotlin/JVM setter correction and the follow-up Rust API documentation updates on commit `c1802af`.
@@ -783,14 +795,14 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | 5 | 2D Compositing Engine | **Complete at source level** |
 | 6 | Effects and Transitions | **Complete at source level** — typed controls for all eight manifest kinds across clip effects, effect layers, transitions, and audio effects; filter intensity plus typed adjustment/bypass, Volume cleaner settings, transition cut guards, missing-package feedback, and shared preview/export source path documented. Runtime verification is deferred to Phase 11; canonical history ownership/reconciliation remains separately documented in the Phase 2 mutation/history audit.
 | 7 | Preview Engine | **Complete at source level** — independent preview quality, native audio-clock/vsync scheduling, latest-wins seek cancellation, bounded cache/prefetch, memory-pressure cleanup, recoverable errors, and in-player diagnostics. Runtime verification is deferred to Phase 11. |
-| 8 | Export Engine | Planned |
+| 8 | Export Engine | **Complete at source level** — immutable native snapshots, independent offline video/GIF rendering, cancellable audio mixing/muxing, staged progress, settings/path validation, transactional MediaStore publishing, and result/retry/cancel UI. Runtime verification is deferred to Phase 11. |
 | 9 | Storage and Recovery Hardening | Planned |
 | 10 | Implementation Closure and Integration Freeze | Planned |
 | 11 | Final Testing, CI, and Stabilization | Deferred until Phases 0–10 are complete and the user authorizes testing |
 
 Update this table and the relevant phase section whenever project scope, architecture, implementation status, or completion criteria change.
 
-For Phase 6 scope, implementation increments, and completion criteria, see [Phase 6 — Effects and Transitions](docs/PHASE-6-EFFECTS-AND-TRANSITIONS.md). For Phase 7 scope and its source-level closeout, see [Phase 7 — Preview Engine](docs/PHASE-7-PREVIEW-ENGINE.md).
+For Phase 6 scope, implementation increments, and completion criteria, see [Phase 6 — Effects and Transitions](docs/PHASE-6-EFFECTS-AND-TRANSITIONS.md). For Phase 7 scope and its source-level closeout, see [Phase 7 — Preview Engine](docs/PHASE-7-PREVIEW-ENGINE.md). For Phase 8's independent offline export pipelines and source-level closeout, see [Phase 8 — Export Engine](docs/PHASE-8-EXPORT-ENGINE.md).
 
 ---
 

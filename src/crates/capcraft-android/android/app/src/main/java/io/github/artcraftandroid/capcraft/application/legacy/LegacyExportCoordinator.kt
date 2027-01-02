@@ -76,6 +76,10 @@ class LegacyExportCoordinator(
 
         val startedAt = SystemClock.elapsedRealtime()
         val listener = object : ExportListener {
+            override fun onStage(stage: String) {
+                callbacks.onStage(stage)
+            }
+
             override fun onProgress(fraction: Float) {
                 PerformanceDiagnostics.sampleRuntime(appContext)
                 ExportService.progress(appContext, fraction)
@@ -84,7 +88,9 @@ class LegacyExportCoordinator(
 
             override fun onDone(path: String) {
                 PerformanceDiagnostics.recordExport(SystemClock.elapsedRealtime() - startedAt, true, appContext)
-                ExportService.finish(appContext, if (request.isGif) "Saved to Pictures" else "Saved to your device")
+                // The renderer has produced a cache file; the UI publishes it to MediaStore next.
+                ExportService.finish(appContext, "Export ready to save")
+                callbacks.onStage("publishing")
                 callbacks.onCompleted(path)
             }
 

@@ -14,6 +14,10 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// you will ask six months from now is "which file, and what did FFmpeg say".
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// An operation was stopped by its caller's cancellation request.
+    #[error("operation cancelled")]
+    Cancelled,
+
     /// A libav* call failed.
     #[error("{operation} failed for {path}: {detail}")]
     Ffi {

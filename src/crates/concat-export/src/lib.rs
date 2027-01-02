@@ -1307,14 +1307,39 @@ pub fn render_on(
             reporter.emit(0, total_frames, "mixing audio");
             let mix: Vec<AudioClip> = sound.iter().flat_map(|clip| audio_pieces(clip)).collect();
             let buses = audio_buses(&resolved);
-            audio::mix_to_file_with(&mix, &buses, timeline_end.as_f64(), &mixed)
-                .map_err(|error| error.to_string())?;
+            let cancel = reporter.cancel;
+            audio::mix_to_file_with_progress_and_cancel(
+                &mix,
+                &buses,
+                timeline_end.as_f64(),
+                &mixed,
+                || {
+                    if cancel.load(Ordering::Relaxed) {
+                        Err(concat_media::Error::Cancelled)
+                    } else {
+                        Ok(())
+                    }
+                },
+                |done, total| reporter.emit(done, total, "mixing audio"),
+            )
+            .map_err(|error| error.to_string())?;
 
             reporter.cancelled()?;
+            reporter.emit(0, total_frames, "muxing");
+            audio::mux_with_cancel(&silent, &mixed, &muxed, || {
+                if cancel.load(Ordering::Relaxed) {
+                    Err(concat_media::Error::Cancelled)
+                } else {
+                    Ok(())
+                }
+            })
+            .map_err(|error| error.to_string())?;
             reporter.emit(total_frames, total_frames, "muxing");
-            audio::mux(&silent, &mixed, &muxed).map_err(|error| error.to_string())?;
             &muxed
         };
+        // Cancellation may arrive after the last frame or packet but before
+        // publishing the completed file. Never turn that request into success.
+        reporter.cancelled()?;
         std::fs::rename(finished, &output)
             .map_err(|error| format!("could not write {}: {error}", output.display()))
     })();

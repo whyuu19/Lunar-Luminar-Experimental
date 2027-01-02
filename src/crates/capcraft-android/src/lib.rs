@@ -213,6 +213,16 @@ pub fn trim_memory() {
 /// the cache's `exports` folder, made if missing.
 #[uniffi::export]
 pub fn export_path(name: String) -> Result<String, MobileError> {
+    if name.trim().is_empty()
+        || name == "." || name == ".."
+        || name.contains('/') || name.contains('\\')
+        || name.chars().any(char::is_control)
+        || std::path::Path::new(&name).components().count() != 1
+        || !std::path::Path::new(&name).extension().and_then(|value| value.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("gif"))
+    {
+        return Err(MobileError::Failed("Export filename must be a simple MP4 or GIF filename.".to_owned()));
+    }
     let folder = context()?.cache.join("exports");
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("could not create {}: {error}", folder.display()))?;
