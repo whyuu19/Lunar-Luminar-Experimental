@@ -1091,9 +1091,17 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
     val at = main?.clips?.indexOfFirst { it.id == clipId } ?: -1
     val before = main?.clips?.getOrNull(at - 1)
     val after = main?.clips?.getOrNull(at)
-    // as long as half the shorter side, to a tenth of a second
-    val shorter = listOfNotNull(before?.durationUs, after?.durationUs).minOrNull() ?: 6_000_000L
-    val longest = ((shorter / 2 / 100_000L) / 10f).coerceIn(0.2f, 3f)
+    // An incoming transition belongs to a real cut: the first main-track clip has no
+    // preceding neighbour. Apply-to-all uses the same per-cut limit for each destination.
+    fun durationLimit(index: Int): Float? {
+        if (index <= 0 || index >= (main?.clips?.size ?: 0)) return null
+        val clips = main!!.clips
+        val shorterUs = minOf(clips[index - 1].durationUs, clips[index].durationUs)
+        val halfSeconds = shorterUs.toDouble() / 2_000_000.0
+        val tenthSeconds = kotlin.math.floor(halfSeconds * 10.0) / 10.0
+        return tenthSeconds.coerceAtMost(3.0).takeIf { it >= 0.1 }?.toFloat()
+    }
+    val longest = durationLimit(at) ?: 3f
     var duration by remember(clipId) { mutableFloatStateOf((json?.optDouble("duration", 0.5) ?: 0.5).toFloat().coerceIn(0.1f, longest)) }
     var chosen by remember(clipId) { mutableStateOf(json?.optString("id")?.takeIf { it.isNotEmpty() }) }
     // the sheet stands tall for browsing and sinks once one is chosen, to show it on the picture
@@ -1137,9 +1145,27 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
             .put("params", JSONObject().apply {
                 params.toSortedMap().forEach { (key, number) -> put(key, number) }
             })
+        if (!all && id != null && at <= 0) {
+            vm.message = "The first main-track clip has no incoming cut. Use Apply to all to set the remaining cuts."
+            return
+        }
         val targets = if (all) main?.clips?.drop(1)?.map { it.id } ?: return else listOf(clipId)
         val batch = JSONArray()
-        targets.forEach { batch.put(JSONObject().put("op", "updateClip").put("clipId", it).put("patch", JSONObject().put("transitionIn", value))) }
+        targets.forEach { targetId ->
+            val targetIndex = main?.clips?.indexOfFirst { it.id == targetId } ?: -1
+            val targetDuration = if (id == null) d else (durationLimit(targetIndex) ?: return@forEach).let { d.coerceIn(0.1f, it) }
+            val targetValue: Any = if (id == null) JSONObject.NULL else JSONObject()
+                .put("id", id)
+                .put("duration", targetDuration.toDouble())
+                .put("params", JSONObject().apply {
+                    params.toSortedMap().forEach { (key, number) -> put(key, number) }
+                })
+            batch.put(JSONObject().put("op", "updateClip").put("clipId", targetId).put("patch", JSONObject().put("transitionIn", targetValue)))
+        }
+        if (batch.length() == 0) {
+            vm.message = "No eligible main-track cuts for this transition."
+            return
+        }
         vm.applyTransitionBatch(batch)
     }
     PanelFrame("Transitions", vm, tall = !browsing, towering = browsing, titleOnTop = true, header = {
