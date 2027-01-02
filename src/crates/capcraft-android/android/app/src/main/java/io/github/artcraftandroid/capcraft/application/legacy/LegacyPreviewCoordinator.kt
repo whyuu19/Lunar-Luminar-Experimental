@@ -11,6 +11,7 @@ import io.github.artcraftandroid.capcraft.engine.PerformanceDiagnostics
 import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.intoBitmap
 import io.github.artcraftandroid.capcraft.engine.toBitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
 /** Temporary adapter containing direct native frame and preview diagnostics integration. */
@@ -41,9 +42,14 @@ class LegacyPreviewCoordinator(
         reusableBitmap: Bitmap?,
     ): Bitmap? {
         require(atMicroseconds >= 0L && width >= 2 && height >= 2)
-        val activeSession = sessionProvider() ?: return null
-        return withContext(Threads.preview) {
-            runCatching {
+        recordRequest()
+        val activeSession = sessionProvider() ?: run {
+            recordFailure()
+            return null
+        }
+        val started = System.nanoTime()
+        return try {
+            val bitmap = withContext(Threads.preview) {
                 activeSession.frame(
                     atMicroseconds,
                     width.toUInt(),
@@ -54,7 +60,19 @@ class LegacyPreviewCoordinator(
                         PreviewMotion.STILL -> Motion.STILL
                     },
                 ).intoBitmap(reusableBitmap)
-            }.getOrNull()
+            }
+            if (bitmap == null) {
+                recordFailure()
+            } else {
+                recordRendered(System.nanoTime() - started)
+            }
+            bitmap
+        } catch (cancelled: CancellationException) {
+            recordStaleRequest()
+            throw cancelled
+        } catch (failure: Exception) {
+            recordFailure()
+            throw failure
         }
     }
 
