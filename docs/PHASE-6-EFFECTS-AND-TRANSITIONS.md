@@ -20,6 +20,27 @@ Make effects, filters, looks, audio effects, effect layers, and clip transitions
 
 These are source-level observations, not claims of runtime validation.
 
+## Package identity and parameter-presentation audit
+
+A source-tree inventory at the current Phase 6 head found **250 built-in effect manifests** under `concat-effects/packages`:
+
+- 122 package IDs use the `capcraft.` namespace.
+- 128 package IDs use the `concat.` namespace.
+- The catalogue's built-in author constant is `concat`; the parser and project model treat package IDs as durable identities.
+- The Android catalogue presentation exposes package `name` and `category` as the card text. The package ID is also used for persisted project links and local favorites; it is not safe to mass-rename IDs as a cosmetic rebrand.
+- Manifest comments/descriptions and source provenance still contain upstream references. These are provenance obligations to review, not proof that the app UI displays an upstream product name.
+
+**Migration rule:** keep existing IDs resolvable for old projects. Any future namespace migration must add explicit aliases/replacement mappings and a tested project-file migration; do not rewrite package IDs in place or discard compatibility links. Review display names, categories, descriptions, comments, and attribution separately from stable IDs.
+
+**Parameter UI gap confirmed:** the Rust manifest supports `float`, `int`, `bool`, `enum`, `color`, `point`, `wheel`, and `curve`. The current Kotlin `PackageParameterPresentation` only carries key, label, min, max, step, and default. It drops parameter kind, enum values, and enum labels before the transition inspector receives metadata. Consequently the current inspector cannot correctly render a declared enum such as a transition direction selector; it can only infer a numeric range and may show a slider instead.
+
+- [ ] Extend the Rust-to-Kotlin package metadata contract to preserve parameter kind, enum values/labels, and compound parameter metadata.
+- [ ] Render enum parameters as labelled choices and bool parameters as toggles; do not present them as generic sliders.
+- [ ] Add purpose-built editors for color, point, wheel, and curve parameters where the package catalogue actually declares them.
+- [ ] Preserve existing numeric slider behavior and serialize every selected value through the same transition mutation path.
+
+This is a source-level audit; no build or runtime behavior is claimed.
+
 ## Mutation, history, and persistence boundary audit
 
 The current source path is not yet a fully independent canonical-project pipeline:
