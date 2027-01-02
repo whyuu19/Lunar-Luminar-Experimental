@@ -443,7 +443,7 @@ private fun BoxScope.KeptMark() {
 }
 
 /** The settings of [p] a slider can set: numbers with a range, not colours. */
-internal fun adjustable(p: PackagePresentation) = p.params.filter { it.max > it.min && it.max < 1e6 }.take(4)
+internal fun adjustable(p: PackagePresentation) = p.params.filter { it.max > it.min && it.max < 1e6 }
 
 /** Sets knob [key] of the [pkg] link on [clipId]'s chain to [value]. */
 internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: String, value: Double, gesture: String) {
@@ -477,7 +477,7 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
                     range = knob.min.toFloat()..knob.max.toFloat(),
                     label = { v -> if (step >= 1.0) "${v.roundToInt()}" else "%.1f".format(v) },
                     onChange = { v ->
-                        val snapped = if (step > 0) (kotlin.math.round(v / step) * step) else v.toDouble()
+                        val snapped = if (step > 0) (knob.min + kotlin.math.round((v - knob.min) / step) * step).coerceIn(knob.min, knob.max) else v.toDouble()
                         held = snapped.toFloat()
                         setKnob(vm, clipId, p.id, knob.key, snapped, "effect-${knob.key}")
                     },

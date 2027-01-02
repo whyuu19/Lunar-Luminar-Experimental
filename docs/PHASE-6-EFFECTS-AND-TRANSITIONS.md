@@ -31,13 +31,15 @@ These are source-level observations, not claims of runtime validation.
 - [x] Preserve selected parameter values when duration changes.
 - [x] Apply the selected transition and its parameter values to all eligible main-track cuts.
 - [x] Expose a non-destructive enabled/bypass control for the currently selected effect, filter, or audio package; persist the model's `enabled` flag without deleting its parameters.
+- [x] Expose every ranged numeric parameter in clip-effect adjustment rather than silently truncating the package to four controls.
+- [x] Snap clip-effect slider values relative to each parameter's declared minimum and step.
 - [ ] Verify parameter-to-shader and CPU-fallback mapping through the shared preview/export evaluator in the final validation phase.
 
 ### Remaining integration work
 
 - [ ] Audit package identity and category naming so user-facing catalogue labels do not expose upstream branding.
 - [ ] Ensure effect package metadata, add/remove/reorder, enable/disable, and parameter/keyframe edits all use one durable project mutation path.
-- [ ] Ensure transition parameter controls cover all declared parameter types and sensible display precision/step behavior.
+- [ ] Add appropriate non-slider editors for non-scalar transition parameter types and improve parameter-specific display precision/step presentation.
 - [ ] Confirm transitions on cuts are constrained to valid adjacent main-track clips and duration limits.
 - [ ] Confirm effect layers, clip effects, looks, and audio effects are all reachable from the appropriate UI entry points.
 - [ ] Confirm effect/transition state survives project save/reopen and undo/redo.
