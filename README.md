@@ -770,7 +770,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | 3 | Media Engine | **Complete at source level** |
 | 4 | Animation Engine | **Complete at source level** |
 | 5 | 2D Compositing Engine | **Complete at source level** |
-| 6 | Effects and Transitions | **In progress** — transition cut guards/feedback, typed Rust-to-UniFFI metadata, and transition enum/bool controls implemented at source level; compound editors, preview/export parity, and durable history/persistence integration remain pending |
+| 6 | Effects and Transitions | **In progress** — transition cut guards/feedback, typed Rust-to-UniFFI metadata, and enum/bool controls in transition and clip-effect inspectors implemented at source level; compound editors, preview/export parity, and durable history/persistence integration remain pending |
 | 7 | Preview Engine | Planned |
 | 8 | Export Engine | Planned |
 | 9 | Storage and Recovery Hardening | Planned |
