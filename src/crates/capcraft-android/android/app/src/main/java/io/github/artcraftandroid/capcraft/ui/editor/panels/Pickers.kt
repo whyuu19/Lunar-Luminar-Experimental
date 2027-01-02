@@ -27,6 +27,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
@@ -469,31 +471,97 @@ private fun ColumnScope.EffectAdjust(vm: EditorViewModel, clipId: String, p: Pac
         Text(p.name, style = Type.BodyStrong)
     }
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        adjustable(p).forEach { knob ->
+        p.params.forEach { knob ->
             androidx.compose.runtime.key(knob.key) {
-                // held while the finger is down, so the knob does not wait on the engine
-                var held by remember { mutableStateOf<Float?>(null) }
-                val step = knob.step.takeIf { it > 0 } ?: 0.0
-                ValueSlider(
-                    value = held ?: params.optDouble(knob.key, knob.default).toFloat(),
-                    range = knob.min.toFloat()..knob.max.toFloat(),
-                    label = { v -> if (step >= 1.0) "${v.roundToInt()}" else "%.1f".format(v) },
-                    onChange = { v ->
-                        val snapped = if (step > 0) (knob.min + kotlin.math.round((v - knob.min) / step) * step).coerceIn(knob.min, knob.max) else v.toDouble()
-                        held = snapped.toFloat()
-                        setKnob(vm, clipId, p.id, knob.key, snapped, "effect-${knob.key}")
-                    },
-                    onStart = { vm.beginGesture("effect-${knob.key}") },
-                    onDone = {
-                        held = null
-                        vm.endGesture("effect-${knob.key}")
-                    },
-                    onCancel = {
-                        held = null
-                        vm.endGesture("effect-${knob.key}", cancelled = true)
-                    },
-                    title = knob.label,
-                )
+                val current = params.optDouble(knob.key, knob.default)
+                when (knob.kind) {
+                    "bool" -> Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(knob.label, style = Type.Body.copy(color = Palette.Text))
+                            if (knob.group.isNotBlank()) Text(knob.group, style = Type.Small.copy(color = Palette.TextSecondary))
+                        }
+                        Switch(
+                            checked = current >= 0.5,
+                            onCheckedChange = { enabled ->
+                                setKnob(vm, clipId, p.id, knob.key, if (enabled) 1.0 else 0.0, "effect-${knob.key}")
+                            },
+                        )
+                    }
+                    "enum" -> {
+                        var expanded by remember(p.id, knob.key) { mutableStateOf(false) }
+                        val selectedIndex = knob.values.indices.minByOrNull { index ->
+                            kotlin.math.abs(knob.values[index] - current)
+                        }
+                        val selectedLabel = selectedIndex?.let { index ->
+                            knob.labels.getOrNull(index)?.takeIf { it.isNotBlank() } ?: knob.values[index].toString()
+                        } ?: "Choose"
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(knob.label, style = Type.Body.copy(color = Palette.Text))
+                                if (knob.group.isNotBlank()) Text(knob.group, style = Type.Small.copy(color = Palette.TextSecondary))
+                            }
+                            Box {
+                                Text(
+                                    selectedLabel + "  ▾",
+                                    style = Type.Small.copy(color = Palette.Text),
+                                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { expanded = true }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                )
+                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                    knob.values.forEachIndexed { index, option ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(knob.labels.getOrNull(index)?.takeIf { it.isNotBlank() } ?: option.toString())
+                                            },
+                                            onClick = {
+                                                expanded = false
+                                                setKnob(vm, clipId, p.id, knob.key, option, "effect-${knob.key}")
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "float", "int" -> if (knob.max > knob.min && knob.max < 1e6) {
+                        var held by remember { mutableStateOf<Float?>(null) }
+                        val step = knob.step.takeIf { it > 0 } ?: 0.0
+                        ValueSlider(
+                            value = held ?: current.toFloat(),
+                            range = knob.min.toFloat()..knob.max.toFloat(),
+                            label = { v ->
+                                if (knob.kind == "int" || step >= 1.0) "${v.roundToInt()}" else "%.1f".format(v) + knob.unit
+                            },
+                            onChange = { v ->
+                                val raw = if (knob.kind == "int") v.roundToInt().toDouble() else v.toDouble()
+                                val snapped = if (step > 0) (knob.min + kotlin.math.round((raw - knob.min) / step) * step).coerceIn(knob.min, knob.max) else raw
+                                held = snapped.toFloat()
+                                setKnob(vm, clipId, p.id, knob.key, snapped, "effect-${knob.key}")
+                            },
+                            onStart = { vm.beginGesture("effect-${knob.key}") },
+                            onDone = {
+                                held = null
+                                vm.endGesture("effect-${knob.key}")
+                            },
+                            onCancel = {
+                                held = null
+                                vm.endGesture("effect-${knob.key}", cancelled = true)
+                            },
+                            title = knob.label,
+                        )
+                    }
+                    else -> Text(
+                        "${knob.label} · ${knob.kind} control is not available yet",
+                        style = Type.Small.copy(color = Palette.TextSecondary),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
     }
