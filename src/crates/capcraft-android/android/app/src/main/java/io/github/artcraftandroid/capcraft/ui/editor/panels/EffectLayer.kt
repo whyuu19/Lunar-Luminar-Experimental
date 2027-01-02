@@ -176,6 +176,8 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
                     setKnob(vm, clip.id, p.id, "${parameter.key}.m", parameter.default, "effect-reset")
                 }
                 "point" -> {
+                    vm.clearEffectKeyframeTrack(clip.id, p.id, "${parameter.key}.x", "effect-reset")
+                    vm.clearEffectKeyframeTrack(clip.id, p.id, "${parameter.key}.y", "effect-reset")
                     setKnob(vm, clip.id, p.id, "${parameter.key}.x", 0.5, "effect-reset")
                     setKnob(vm, clip.id, p.id, "${parameter.key}.y", 0.5, "effect-reset")
                 }
