@@ -188,6 +188,12 @@ fn start_logging(dirs: &AppDirs) {
     }
 }
 
+/// Explicit hardware decoder fallback events in this process.
+#[uniffi::export]
+pub fn decoder_fallback_count() -> u64 {
+    concat_media::hardware::hardware_fallback_count()
+}
+
 /// The engine's version, for the About screen.
 #[uniffi::export]
 pub fn engine_version() -> String {
