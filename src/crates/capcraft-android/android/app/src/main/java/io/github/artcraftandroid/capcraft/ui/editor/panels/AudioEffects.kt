@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -157,9 +160,66 @@ fun AudioEffectsPanel(vm: EditorViewModel) {
                     },
                 )
             }
+            val selectedPackage = all.firstOrNull { it.id == current }
+            val parameterObject = currentLink?.optJSONObject("params") ?: JSONObject()
+            if (selectedPackage != null && selectedPackage.params.isNotEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(selectedPackage.name + " · Settings", style = Type.BodyStrong, modifier = Modifier.padding(horizontal = 14.dp))
+                    selectedPackage.params.forEach { parameter ->
+                        androidx.compose.runtime.key(parameter.key) {
+                            PackageParameterEditor(
+                                parameter = parameter,
+                                params = parameterObject,
+                                gesturePrefix = "audio-${selectedPackage.id}",
+                                onValue = { key, value, gesture ->
+                                    updateAudioParameters(vm, clip.id, selectedPackage.id, mapOf(key to value), emptySet(), gesture)
+                                },
+                                onBatch = { updates, removals, gesture ->
+                                    updateAudioParameters(vm, clip.id, selectedPackage.id, updates, removals, gesture)
+                                },
+                                onGestureStart = vm::beginGesture,
+                                onGestureEnd = { gesture, cancelled ->
+                                    vm.endGesture(gesture, cancelled = cancelled)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(4.dp))
     }
+}
+
+/** Writes one audio package's static parameter values through the typed clip-property mutation. */
+private fun updateAudioParameters(
+    vm: EditorViewModel,
+    clipId: String,
+    pkg: String,
+    updates: Map<String, Double>,
+    removals: Set<String>,
+    gesture: String,
+) {
+    if (updates.isEmpty() && removals.isEmpty()) return
+    val source = vm.clipJson(clipId)?.optJSONArray("filters") ?: return
+    val next = JSONArray()
+    var found = false
+    for (index in 0 until source.length()) {
+        val link = JSONObject(source.getJSONObject(index).toString())
+        if (link.optString("id") == pkg) {
+            val params = JSONObject(link.optJSONObject("params")?.toString() ?: "{}")
+            removals.forEach(params::remove)
+            updates.forEach { (key, value) -> if (value.isFinite()) params.put(key, value) }
+            link.put("params", params)
+            found = true
+        }
+        next.put(link)
+    }
+    if (found) vm.patch(clipId, JSONObject().put("filters", next), gesture)
 }
 
 /** A small dark tile with the effect's name on it, ringed white when chosen. */
