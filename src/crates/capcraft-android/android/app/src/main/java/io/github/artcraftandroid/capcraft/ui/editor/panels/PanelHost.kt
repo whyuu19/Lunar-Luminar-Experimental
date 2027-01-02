@@ -1071,6 +1071,36 @@ private fun originalFrame(vm: EditorViewModel): Pair<Int, Int> {
 
 // ── Transitions ──
 
+/** Initial static parameter values, including dotted compound keys from the package manifest. */
+private fun initialPackageParameterValues(
+    packageInfo: PackagePresentation?,
+    stored: JSONObject?,
+): Map<String, Double> {
+    val result = linkedMapOf<String, Double>()
+    if (stored != null) {
+        val keys = stored.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            result[key] = stored.optDouble(key)
+        }
+    }
+    packageInfo?.params?.forEach { parameter ->
+        result.putIfAbsent(parameter.key, stored?.optDouble(parameter.key, parameter.default) ?: parameter.default)
+        when (parameter.kind) {
+            "point" -> {
+                result.putIfAbsent("${parameter.key}.x", stored?.optDouble("${parameter.key}.x", 0.5) ?: 0.5)
+                result.putIfAbsent("${parameter.key}.y", stored?.optDouble("${parameter.key}.y", 0.5) ?: 0.5)
+            }
+            "wheel" -> {
+                result.putIfAbsent("${parameter.key}.x", stored?.optDouble("${parameter.key}.x", 0.0) ?: 0.0)
+                result.putIfAbsent("${parameter.key}.y", stored?.optDouble("${parameter.key}.y", 0.0) ?: 0.0)
+                result.putIfAbsent("${parameter.key}.m", stored?.optDouble("${parameter.key}.m", parameter.default) ?: parameter.default)
+            }
+        }
+    }
+    return result
+}
+
 /** The tab order for the engine's transition categories; any others follow. */
 private val TRANSITION_ORDER = listOf("Basic", "Dissolve", "Slide", "Wipe", "Zoom", "Spin", "Light", "Glitch")
 
@@ -1134,11 +1164,7 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
     val chosenPackage = packages.firstOrNull { it.id == chosen }
     var parameterValues by remember(clipId, chosen, json?.toString()) {
         val stored = json?.takeIf { it.optString("id") == chosen }?.optJSONObject("params")
-        mutableStateOf(
-            chosenPackage?.params?.associate { parameter ->
-                parameter.key to (stored?.optDouble(parameter.key, parameter.default) ?: parameter.default)
-            } ?: emptyMap(),
-        )
+        mutableStateOf(initialPackageParameterValues(chosenPackage, stored))
     }
     fun applyTo(id: String?, d: Float, all: Boolean, params: Map<String, Double> = parameterValues) {
         if (!all && id != null && at <= 0) {
@@ -1217,7 +1243,7 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                         onClick = {
                             chosen = p.id
                             browsing = false
-                            val defaults = p.params.associate { it.key to it.default }
+                            val defaults = initialPackageParameterValues(p, null)
                             parameterValues = defaults
                             applyTo(p.id, duration, false, defaults)
                         },
@@ -1264,102 +1290,26 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                     Text("%.1fs".format(longest), style = Type.Small.copy(color = Palette.TextSecondary))
                 }
                 chosenPackage?.params?.forEach { parameter ->
-                    val current = parameterValues[parameter.key] ?: parameter.default
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (parameter.group.isNotBlank()) {
-                            Text(parameter.group, style = Type.Small.copy(color = Palette.TextSecondary))
+                    androidx.compose.runtime.key(parameter.key) {
+                        val parameterObject = JSONObject().apply {
+                            parameterValues.forEach { (key, value) -> put(key, value) }
                         }
-                        when (parameter.kind) {
-                            "bool" -> Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(parameter.label, style = Type.Small.copy(color = Palette.Text))
-                                    if (parameter.unit.isNotBlank()) Text(parameter.unit, style = Type.Small.copy(color = Palette.TextSecondary))
-                                }
-                                androidx.compose.material3.Switch(
-                                    checked = current >= 0.5,
-                                    onCheckedChange = { enabled ->
-                                        val next = if (enabled) 1.0 else 0.0
-                                        parameterValues = parameterValues + (parameter.key to next)
-                                        applyTo(chosen, duration, false, parameterValues)
-                                    },
-                                )
-                            }
-                            "enum" -> {
-                                var expanded by remember(clipId, chosen, parameter.key) { mutableStateOf(false) }
-                                val selectedIndex = parameter.values.indices.minByOrNull { index ->
-                                    kotlin.math.abs(parameter.values[index] - current)
-                                }
-                                val selectedLabel = selectedIndex?.let { index ->
-                                    parameter.labels.getOrNull(index)?.takeIf { it.isNotBlank() }
-                                        ?: parameter.values[index].toString()
-                                } ?: "Choose"
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(parameter.label, style = Type.Small.copy(color = Palette.Text))
-                                    Spacer(Modifier.weight(1f))
-                                    Box {
-                                        Text(
-                                            selectedLabel + "  ▾",
-                                            style = Type.Small.copy(color = Palette.Text),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .clickable { expanded = true }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        )
-                                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                            parameter.values.forEachIndexed { index, option ->
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            parameter.labels.getOrNull(index)?.takeIf { it.isNotBlank() }
-                                                                ?: option.toString(),
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        expanded = false
-                                                        parameterValues = parameterValues + (parameter.key to option)
-                                                        applyTo(chosen, duration, false, parameterValues)
-                                                    },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            "float", "int" -> if (parameter.max > parameter.min && parameter.max < 1e6) {
-                                val shown = current.coerceIn(parameter.min, parameter.max)
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(parameter.label, style = Type.Small.copy(color = Palette.Text))
-                                        Spacer(Modifier.weight(1f))
-                                        val number = if (parameter.kind == "int") shown.toLong().toString() else "%.2f".format(shown)
-                                        Text(number + parameter.unit, style = Type.Small.copy(color = Palette.TextSecondary))
-                                    }
-                                    CapSlider(
-                                        shown.toFloat(),
-                                        parameter.min.toFloat()..parameter.max.toFloat(),
-                                        { value -> if (parameter.kind == "int") value.roundToInt().toString() else "%.2f".format(value) },
-                                        { value ->
-                                            val raw = if (parameter.kind == "int") value.roundToInt().toDouble() else value.toDouble()
-                                            val step = parameter.step.takeIf { it > 0.0 }
-                                            val snapped = if (step != null) {
-                                                (parameter.min + kotlin.math.round((raw - parameter.min) / step) * step)
-                                                    .coerceIn(parameter.min, parameter.max)
-                                            } else raw
-                                            parameterValues = parameterValues + (parameter.key to snapped)
-                                        },
-                                        { applyTo(chosen, duration, false, parameterValues) },
-                                        Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            }
-                            else -> Text(
-                                "${parameter.label} · ${parameter.kind} control is not available yet",
-                                style = Type.Small.copy(color = Palette.TextSecondary),
-                            )
-                        }
+                        PackageParameterEditor(
+                            parameter = parameter,
+                            params = parameterObject,
+                            gesturePrefix = "transition-${chosenPackage.id}",
+                            onValue = { key, value, _ ->
+                                parameterValues = parameterValues + (key to value)
+                            },
+                            onBatch = { updates, removals, _ ->
+                                parameterValues = (parameterValues - removals) + updates
+                            },
+                            onGestureStart = {},
+                            onGestureEnd = { _, _ -> },
+                            onCommit = {
+                                applyTo(chosen, duration, false, parameterValues)
+                            },
+                        )
                     }
                 }
             }
