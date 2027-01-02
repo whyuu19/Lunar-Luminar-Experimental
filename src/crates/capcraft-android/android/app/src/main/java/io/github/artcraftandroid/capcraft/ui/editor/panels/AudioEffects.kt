@@ -70,7 +70,7 @@ fun AudioEffectsPanel(vm: EditorViewModel) {
     val chain = remember(clip.json) { vm.clipJson(clip.id)?.optJSONArray("filters") ?: JSONArray() }
     val unavailablePackageIds = remember(clip.id, clip.json, knownIds) {
         (0 until chain.length())
-            .mapNotNull { chain.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank) }
+            .mapNotNull { chain.optJSONObject(it)?.optString("id")?.takeIf { it.isNotBlank() } }
             .filterNot { it in knownIds }
             .distinct()
     }
