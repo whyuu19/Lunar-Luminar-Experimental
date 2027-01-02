@@ -368,6 +368,11 @@ private fun CurveParameterEditor(
             "$prefix" + "7.y" to 1.0,
         ) + extra
     }
+    val seededRemovals = if (stored.size < 2) {
+        (0 until 8).flatMap { index ->
+            listOf("$prefix$index.x", "$prefix$index.y")
+        }.toSet()
+    } else emptySet()
 
     Text(parameter.label, style = Type.Body.copy(color = Palette.Text), modifier = Modifier.padding(horizontal = 18.dp))
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(116.dp)) {
@@ -415,7 +420,7 @@ private fun CurveParameterEditor(
                     }
                     val gesture = "$gesturePrefix-add"
                     onGestureStart(gesture)
-                    onBatch(additions, emptySet(), gesture)
+                    onBatch(additions, seededRemovals, gesture)
                     onCommit(gesture)
                     onGestureEnd(gesture, false)
                 }
@@ -470,21 +475,29 @@ private fun CurveParameterEditor(
                     )
                 }
             }
-            val yGesture = "$gesturePrefix-${point.index}-y"
-            ValueSlider(
-                point.y.toFloat(), 0f..1f, { "%.3f".format(it) },
-                { value ->
-                    onBatch(
-                        seededChanges(mapOf("$prefix${point.index}.y" to value.toDouble())),
-                        emptySet(),
-                        yGesture,
-                    )
-                },
-                { onCommit(yGesture); onGestureEnd(yGesture, false) },
-                title = "Y",
-                onStart = { onGestureStart(yGesture) },
-                onCancel = { onGestureEnd(yGesture, true) },
-            )
+            if (!isEndpoint) {
+                val yGesture = "$gesturePrefix-${point.index}-y"
+                ValueSlider(
+                    point.y.toFloat(), 0f..1f, { "%.3f".format(it) },
+                    { value ->
+                        onBatch(
+                            seededChanges(mapOf("$prefix${point.index}.y" to value.toDouble())),
+                            emptySet(),
+                            yGesture,
+                        )
+                    },
+                    { onCommit(yGesture); onGestureEnd(yGesture, false) },
+                    title = "Y",
+                    onStart = { onGestureStart(yGesture) },
+                    onCancel = { onGestureEnd(yGesture, true) },
+                )
+            } else {
+                Text(
+                    "Endpoint · X ${"%.3f".format(point.x)} · Y ${"%.3f".format(point.y)}",
+                    style = Type.Tiny.copy(color = Palette.TextSecondary),
+                    modifier = Modifier.padding(horizontal = 22.dp),
+                )
+            }
         }
     }
 }
