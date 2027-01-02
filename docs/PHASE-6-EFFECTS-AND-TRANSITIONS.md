@@ -57,7 +57,7 @@ The source-level fix extends `ParamInfo` with kind, group, unit, animate, enum v
 - [x] Add a UniFFI-safe parameter presentation record for kind, enum values/labels, group, unit, and animation capability.
 - [x] Propagate the typed record through the legacy adapter and application presentation model.
 - [x] Add transition enum selectors and bool toggles; Float/Int remain numeric sliders.
-- [ ] Apply typed controls to clip effect/filter adjustment.
+- [x] Apply Bool toggles and Enum dropdowns to clip effect adjustment; Float/Int remain sliders and compound controls remain explicitly deferred.
 - [ ] Keep color/point/wheel/curve controls deferred until their value representation and persistence contract are confirmed end-to-end.
 
 **Validation note:** no Rust/Gradle build or CI was run for this increment, in accordance with the Phase 0–10 testing deferral.
@@ -97,7 +97,7 @@ Consequently, this phase does **not** claim that canonical persistence, save/reo
 - [x] Preserve typed metadata in Kotlin's `PackageParameterPresentation` and the legacy adapter.
 - [x] Render transition Bool parameters as 0/1 toggles and Enum parameters as labelled choices that write the declared numeric value.
 - [x] Keep Float/Int transition parameters on their numeric slider path; do not show Bool/Enum as generic sliders in clip effect adjustment.
-- [ ] Add the same Bool/Enum controls to clip effect/filter adjustment.
+- [x] Add the same Bool/Enum controls to clip effect adjustment; keep non-scalar compound controls deferred.
 - [ ] Verify generated binding compatibility in the final validation phase; no build or CI was run for this source increment.
 
 ### Increment 6.2 — Transition cut validity
