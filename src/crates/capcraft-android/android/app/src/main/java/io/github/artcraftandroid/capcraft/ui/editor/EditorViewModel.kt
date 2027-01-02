@@ -248,7 +248,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
             throw cancelled
         } catch (failure: Exception) {
             if (previewRequestSequence.get() == request) {
-                previewError = failure.message?.takeIf(String::isNotBlank)
+                previewError = failure.editorUserMessage.takeIf(String::isNotBlank)
                     ?: "The preview frame could not be rendered. Try again or lower preview quality."
             }
             null
