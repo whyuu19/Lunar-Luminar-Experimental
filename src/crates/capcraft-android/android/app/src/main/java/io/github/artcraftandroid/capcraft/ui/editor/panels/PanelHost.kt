@@ -830,7 +830,7 @@ private fun VolumePanel(vm: EditorViewModel) {
         vm.patch(clip.id, JSONObject().put("filters", next))
     }
 
-    // a sound's volume has its title below and only the noise switch, as the reference's has
+    // Keep the volume slider first, followed by the clip's available audio-cleaning controls.
     val sound = clip.kind == "audio"
     PanelFrame("Volume", vm, height = if (sound) 200.dp else if (clip.audible) 280.dp else 170.dp, titleOnTop = !sound) {
         Spacer(Modifier.height(18.dp))
