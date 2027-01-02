@@ -37,7 +37,7 @@ A source-tree inventory at the current Phase 6 head found **250 built-in effect 
 - [x] Extend the Rust-to-Kotlin package metadata contract with parameter kind, group, unit, animation capability, and enum choices.
 - [x] Render every declared parameter kind with its documented scalar or dotted-key representation.
 - [x] Use the same typed controls for clip effects, effect layers, transitions, and selected audio effects.
-- [x] Keep non-animatable scalar controls out of the effect-layer keyframe UI; retain the existing keyframe controls for animatable ranged Float/Int parameters.
+- [x] Respect each parameter's `animate` declaration in effect-layer controls. Float/Int retain sampled sliders and parameter graphs; animated Color/Point/Wheel/Bool/Enum expose per-channel keyframe add/remove/clear controls; Curve remains non-animatable as required by the manifest.
 - [x] Write edits through the active ViewModel mutation boundary; retain the existing native project model and parameter serialization.
 - [x] Surface unavailable package links in the relevant inspectors without deleting or rewriting saved project references.
 
@@ -47,7 +47,11 @@ This remains a source-level implementation record. No Gradle/Rust build or runti
 
 **Schema detail confirmed from `concat-effects/src/manifest.rs`:** each `Param` carries `group`, `kind`, `unit`, `animate`, `values: Vec<f64>`, and `labels: Vec<String>`. Enum choices are numeric values paired positionally with labels; Bool is stored as 0/1. Point, Wheel, and Curve use dotted keys and are compound values, not single scalars. The Android package producer is `src/crates/capcraft-android/src/frames.rs::packages`; its UniFFI `ParamInfo` record is the generated Kotlin source for `core.packages(kind)`. 
 
-**Parameter serialization contract:** every parameter is stored numerically. Color is one packed RGBA number; Point uses `key.x`/`key.y`; Wheel uses `key.x`/`key.y`/`key.m`; Curve uses up to eight `key.n.x`/`key.n.y` pairs. The new UI writes those exact representations. Curve endpoints are retained, added points are seeded on the current curve, and removed interior points are deleted as paired dotted keys. Runtime validation of UI/renderer parity remains assigned to Phase 11.
+**Parameter serialization contract:** every parameter is stored numerically. Color is one packed RGBA number; Point uses `key.x`/`key.y`; Wheel uses `key.x`/`key.y`/`key.m`; Curve uses up to eight `key.n.x`/`key.n.y` pairs. The UI writes those exact representations. Curve endpoints are locked, added points are seeded on the current curve, and removed interior points are deleted as paired dotted keys; a malformed curve with fewer than two stored points is reseeded cleanly before adding a control point. Runtime validation of UI/renderer parity remains assigned to Phase 11.
+
+
+**Audio-specific behavior:** the Volume inspector exposes editable settings for Noise Reduction (`concat.denoise`) and Enhance Voice (`concat.enhance-voice`). The separate Loudness adjustment control intentionally remains an automatic, cross-clip operation: the native session measures the selected source clip and writes the resulting `concat.loudness` target to every sounding clip in one undo step. It is not a manually adjustable per-clip target slider.
+
 ### Rust/UniFFI boundary trace — resolved
 
 The producer has been located at `src/crates/capcraft-android/src/frames.rs::packages`. It constructs `PackageInfo` and `ParamInfo` and is the function exported by UniFFI as `core.packages(kind)`. The previous Kotlin adapter copied only six scalar fields, which was the exact metadata loss point. The Rust `ParamType` enum is Serde-only and is therefore mapped explicitly to stable lowercase strings in `ParamInfo`; no assumption is made that the Serde enum itself crosses UniFFI.
@@ -88,7 +92,8 @@ The current source path is not yet a fully independent canonical-project pipelin
 - [x] Expose a non-destructive enabled/bypass control for the currently selected effect, filter, or audio package; persist the model's `enabled` flag without deleting its parameters.
 - [x] Expose every declared package parameter through typed controls in clip-effect adjustment.
 - [x] Snap Float/Int slider values relative to each parameter's declared minimum and step.
-- [x] Expose selected audio-effect parameters and preserve static audio parameter values through the current filters mutation path.
+- [x] Expose selected audio-effect parameters and Volume-panel controls for Noise Reduction and Enhance Voice through the current filters mutation path.
+- [x] Preserve Loudness adjustment as its intended automatic cross-clip measurement/target operation, with its user-facing switch and native one-step mutation.
 - [x] Trace both preview and export to their shared package/shader/transition evaluation functions; defer runtime parity checks to Phase 11.
 
 ### Increment 6.3 — Typed package parameter metadata
