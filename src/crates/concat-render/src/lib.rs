@@ -3,20 +3,19 @@
 
 //! Turning a timeline plus a timestamp into one finished frame.
 //!
-//! Rendering splits in two, and the split is the important part of this crate:
+//! Rendering has one backend-neutral description and one backend boundary:
 //!
-//! 1. [`plan`] answers "what is on screen at this instant, from where, and how
-//!    strongly". It touches no pixels and does no IO, so it is fast, exactly
-//!    testable, and identical for the CPU and GPU backends. The executor
-//!    fills the plan out with the decoded pictures and everything the
-//!    model has no field for, and a [`FramePlan`] is then the whole
-//!    description of the frame.
-//! 2. [`compositor`] takes that plan and nothing else, and draws it.
+//! 1. [`FramePlan`] is the declarative render command list for one instant.
+//!    [`plan_frame`] creates its ordered layers from evaluated timeline data;
+//!    the executor supplies decoded pictures, masks, and evaluated effect
+//!    passes. Planning reads no pixels and performs no media IO.
+//! 2. [`Compositor`] consumes that plan and returns a [`Frame`]. The frame
+//!    surface and plan contain no WGPU handles, Android views, or UI state.
 //!
-//! Step 2 is the GPU's alone: [`WgpuCompositor`] draws every frame, on the
-//! platform's software adapter where a machine has no GPU. The CPU
-//! compositor that used to be the reference is kept in the tests only, as
-//! the oracle the GPU's parity suite checks it against.
+//! The production adapter is [`WgpuCompositor`], which can draw on a hardware
+//! or platform software adapter. The host's Android monitor path and export
+//! path populate the same plan and use the same compositor semantics. The
+//! CPU compositor is compiled only as a test reference for parity checks.
 
 pub mod compositor;
 pub mod gpu;

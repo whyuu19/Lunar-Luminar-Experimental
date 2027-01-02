@@ -827,9 +827,13 @@ pub fn detached_clip() -> ClipId {
 
 /// Works out what is on screen at `time`.
 ///
-/// Audio tracks and disabled tracks are skipped. A track with no clip under the
-/// playhead simply contributes nothing. Every layer comes back with no
-/// picture, no effects and no mask: those are the executor's to fill in.
+/// `Timeline::tracks()` supplies the stable bottom-most-first order; this
+/// function preserves it, so the first active video track is the base of the
+/// stack and later tracks cover it. Audio tracks and disabled tracks are
+/// skipped. A track with no clip under the playhead simply contributes
+/// nothing. Every layer comes back with no decoded picture or resolved
+/// per-frame effects/matte: those are the executor's to fill in. The result
+/// is declarative input to a compositor, never a projection of UI state.
 pub fn plan_frame(timeline: &Timeline, time: Rational) -> FramePlan {
     let mut layers = Vec::new();
 

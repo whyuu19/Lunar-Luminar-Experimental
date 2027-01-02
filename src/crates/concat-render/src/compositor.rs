@@ -17,13 +17,13 @@ use crate::plan::FramePlan;
 
 /// Draws a plan into a frame.
 pub trait Compositor {
-    /// Draws `plan`'s layers bottom-most first over an opaque black
-    /// background, every treatment applied over the stack beneath its
-    /// track.
+    /// Draws `plan`'s layers bottom-most first over `plan.canvas`, with
+    /// each treatment applied to the stack beneath its track.
     ///
     /// Layers may hang off any edge; anything outside the output is clipped.
-    /// The result is always fully opaque - it is what goes to screen or to an
-    /// encoder, and neither has anything to show through.
+    /// An opaque canvas produces an opaque frame. When the canvas carries
+    /// transparency, the compositor preserves the resulting alpha coverage
+    /// in the returned straight-RGBA frame for alpha-capable consumers.
     fn render(&mut self, plan: &FramePlan) -> Frame;
 
     /// Combines two finished frames with a transition: the outgoing picture

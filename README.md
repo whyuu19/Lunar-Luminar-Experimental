@@ -532,11 +532,27 @@ This is a source-level implementation closeout only. No Gradle/Rust build, tests
 5. Connect decoded media and evaluated properties to composition inputs.
 6. Define deterministic composition order for preview and export.
 
+**Current execution status (2027-01-02) — Complete at source level**
+
+- The render boundary is backend-neutral: concat-core Frame is the pixel surface; concat-render FramePlan, PlannedLayer, PlannedTreatment, and Geometry describe one output instant; and concat-render Compositor is the draw contract. UI and project-domain modules do not receive WGPU handles or texture types.
+- Timeline::tracks() is the canonical bottom-most-first order. plan_frame() preserves it, skips disabled/audio tracks, resolves the active clip's source time and evaluated transform/opacity/mask, and produces layers in back-to-front order. The main/base lane therefore composites beneath overlays even though it is shown first in the editor's timeline.
+- Project flattening carries track visibility, crop, flips, blend, transform, opacity, mask, and effect inputs into the render model. The frame executor adds decoded media, evaluated shader passes, cutout mattes, analytic shape masks, stabilization geometry, and per-frame transition treatment before drawing.
+- Geometry handles aspect fit, crop, overscan, non-uniform stretch, scale, offset, and rotation. The compositor clips transformed bounds to the output frame and samples transformed pictures without depending on UI coordinates or Compose state.
+- Alpha is composited in premultiplied form in the GPU working surface. Opaque canvases resolve to opaque frames; a canvas with transparency preserves output alpha for alpha-capable consumers. Crop, image mattes, cutout mattes, and analytic masks combine as coverage.
+- All 14 engine blend modes are represented in the canonical Blend model and exposed in the Blend panel: Normal, Multiply, Screen, Add, Lighten, Darken, Overlay, Hard Light, Soft Light, Color Burn, Color Dodge, Linear Burn, Difference, and Exclusion. Modes that need the current ground are rendered against a snapshot of the stack beneath them.
+- Existing UI entry points cover the compositing controls: Basic/Transform for 2D placement, Blend and Opacity for blend/alpha, Mask for shape/inversion/feather/roundness/placement, and Layer/Arrange for stack ordering. Timeline visibility remains the source for whether a track enters the render plan.
+- Android preview calls MobileSession.frame() → Monitor.frame() → PreviewPlan/PreviewSources; export calls render_picture(). Both use plan_frame(), the same populated FramePlan contract, and the same Compositor semantics. Preview and export may use different resolution/quality policies, not different layer rules.
+- WgpuCompositor is the production compositor adapter and can use a platform software adapter when hardware GPU execution is unavailable. The CPU compositor remains a test-only reference. The Compositor::render contract was corrected to describe the alpha-preserving path instead of incorrectly stating that every frame is opaque.
+
+This closeout recognizes and integrates the existing compositor implementation rather than creating a parallel renderer. The source audit confirms that all six work items and completion criteria are represented in the active engine-to-Android paths.
+
 **Completion criteria**
 - A frame can be composed from ordered 2D layers.
 - Composition consumes evaluated data rather than UI state.
 - Backend-specific types do not leak into domain modules.
 - Preview and export share composition semantics.
+
+This is a source-level implementation closeout only. No Gradle/Rust build, tests, APK generation, benchmark, device playback check, or CI was run. Existing source tests and visual/runtime parity remain for Phase 11. See docs/PHASE-5-2D-COMPOSITING-ENGINE.md.
 
 ### Phase 6 — Effects and Transitions
 
@@ -735,8 +751,8 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 - **Architecture direction:** agreed.
 - **README roadmap:** this document.
-- **Implementation roadmap:** Phases 0–4 are complete at source level. Phases 5–10 remain planned/in implementation; Phase 11 remains the only executable verification stage.
-- **New engine modules:** the canonical Project Core, timeline/session contracts, media probing/FFmpeg decode/derivatives, bounded media scheduling/caches, user-controlled proxies, typed 2D animation tracks, cubic-Bezier sampling, and clip/effect keyframe editor controls are implemented. Compositing, effects/transitions, preview hardening, export, and storage/recovery continue in their later phases.
+- **Implementation roadmap:** Phases 0–5 are complete at source level. Phases 6–10 remain planned/in implementation; Phase 11 remains the only executable verification stage.
+- **New engine modules:** the canonical Project Core, timeline/session contracts, media probing/FFmpeg decode/derivatives, bounded media scheduling/caches, user-controlled proxies, typed 2D animation tracks, cubic-Bezier sampling, clip/effect keyframe controls, and the shared backend-neutral 2D compositor are implemented. Effects/transitions, preview hardening, export, and storage/recovery continue in their later phases.
 - **Legacy UI coupling:** the active screen creates one `EditorWorkspaceServices` instance through `CapCraftApplication`; `EditorViewModel` consumes immutable application presentations and ports; and `LegacyEditorCoordinator` owns/releases the single native `MobileSession`. `TimelineView`, `ClipView`, `RowView`, and `RowKind` are aliases to immutable presentation records, not native models. Media import and metadata probing use the editor coordinator; filmstrips, stills, and waveforms use `ThumbnailCoordinator`; preview requests use `PreviewCoordinator`. UI widgets do not own native sessions, decoders, or engine worker dispatchers.
 - **Build/tests/device validation:** intentionally deferred; no success is implied.
 
@@ -749,7 +765,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | 2 | Timeline Engine | **Complete at source level** — canonical mutation/history ownership, active editor ports, gesture correlation, and transaction evidence |
 | 3 | Media Engine | **Complete at source level** — import/probe metadata, async decode/derivatives, bounded scheduler/cache, and user-controlled proxy integration |
 | 4 | Animation Engine | **Complete at source level** — typed 2D clip/effect key tracks, cubic-Bezier evaluation, native sampling, canonical mutations, and curve/easing controls |
-| 5 | 2D Compositing Engine | Planned |
+| 5 | 2D Compositing Engine | **Complete at source level** — backend-neutral frame plan/compositor contract, stable bottom-to-top ordering, evaluated transforms, alpha/blend/mask support, and shared preview/export composition |
 | 6 | Effects and Transitions | Planned |
 | 7 | Preview Engine | Planned |
 | 8 | Export Engine | Planned |
