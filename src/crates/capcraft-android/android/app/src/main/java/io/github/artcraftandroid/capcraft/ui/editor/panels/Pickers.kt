@@ -182,10 +182,13 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
     val layerSelected = clip?.kind == "layer"
     val onClip = target == Panel.Target.Clip && clip != null && !layerSelected
     val ids = remember(all) { all.map { it.id }.toSet() }
-    val knownPackageIds = remember(kind) {
+    val effectCatalogue = rememberPackages(vm, "effect")
+    val filterCatalogue = rememberPackages(vm, "filter")
+    val audioCatalogue = rememberPackages(vm, "audio")
+    val knownPackageIds = remember(kind, effectCatalogue, filterCatalogue, audioCatalogue) {
         when (kind) {
-            "audio" -> rememberPackages(vm, "audio").map { it.id }.toSet()
-            else -> (rememberPackages(vm, "effect") + rememberPackages(vm, "filter")).map { it.id }.toSet()
+            "audio" -> audioCatalogue.map { it.id }.toSet()
+            else -> (effectCatalogue + filterCatalogue).map { it.id }.toSet()
         }
     }
     val unavailablePackageIds = remember(clip?.id, clip?.json, kind, knownPackageIds) {
