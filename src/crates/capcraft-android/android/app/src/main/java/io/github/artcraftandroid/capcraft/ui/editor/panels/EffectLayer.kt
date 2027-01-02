@@ -164,7 +164,7 @@ private fun animationChannels(parameter: io.github.artcraftandroid.capcraft.appl
 
 /** Presents the value sampled at the current playhead for animatable compound/scalar controls. */
 @Composable
-private fun sampledPackageParameterValues(
+internal fun sampledPackageParameterValues(
     vm: EditorViewModel,
     clip: ClipView,
     effectId: String,
@@ -194,7 +194,7 @@ private fun sampledPackageParameterValues(
 
 /** Keyframe add/remove controls for animatable non-slider package parameters. */
 @Composable
-private fun CompoundParameterKeyControls(
+internal fun CompoundParameterKeyControls(
     vm: EditorViewModel,
     clip: ClipView,
     effectId: String,
