@@ -146,6 +146,119 @@ private fun EffectParameterCurveGraph(
     }
 }
 
+/** The document keys that form an animatable package parameter. */
+private fun animationChannels(parameter: io.github.artcraftandroid.capcraft.application.editor.PackageParameterPresentation): List<Triple<String, String, Double>> =
+    when (parameter.kind) {
+        "point" -> listOf(
+            Triple("${parameter.key}.x", "X", 0.5),
+            Triple("${parameter.key}.y", "Y", 0.5),
+        )
+        "wheel" -> listOf(
+            Triple("${parameter.key}.x", "Puck X", 0.0),
+            Triple("${parameter.key}.y", "Puck Y", 0.0),
+            Triple("${parameter.key}.m", "Master", parameter.default),
+        )
+        "curve" -> emptyList()
+        else -> listOf(Triple(parameter.key, parameter.label, parameter.default))
+    }
+
+/** Presents the value sampled at the current playhead for animatable compound/scalar controls. */
+@Composable
+private fun sampledPackageParameterValues(
+    vm: EditorViewModel,
+    clip: ClipView,
+    effectId: String,
+    parameter: io.github.artcraftandroid.capcraft.application.editor.PackageParameterPresentation,
+    params: JSONObject,
+): JSONObject {
+    val channels = remember(parameter.key, parameter.kind, parameter.default) { animationChannels(parameter) }
+    val sampled by produceState(
+        initialValue = JSONObject(params.toString()),
+        clip.id,
+        effectId,
+        parameter.key,
+        vm.playhead,
+        clip.json,
+        params.toString(),
+    ) {
+        val next = JSONObject(params.toString())
+        if (parameter.animate) {
+            channels.forEach { (key, _, fallback) ->
+                vm.sampleEffectParameter(clip.id, effectId, key, fallback)?.let { next.put(key, it) }
+            }
+        }
+        value = next
+    }
+    return sampled
+}
+
+/** Keyframe add/remove controls for animatable non-slider package parameters. */
+@Composable
+private fun CompoundParameterKeyControls(
+    vm: EditorViewModel,
+    clip: ClipView,
+    effectId: String,
+    parameter: io.github.artcraftandroid.capcraft.application.editor.PackageParameterPresentation,
+    params: JSONObject,
+) {
+    if (!parameter.animate) return
+    val channels = remember(parameter.key, parameter.kind, parameter.default) { animationChannels(parameter) }
+    if (channels.isEmpty()) return
+    val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
+    val tolerance = 33_334.0 / clip.durationUs.coerceAtLeast(33_334L)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        channels.forEach { (key, label, fallback) ->
+            val keyTrack = remember(clip.json, key) {
+                val chain = vm.clipJson(clip.id)?.optJSONArray("videoEffects")
+                val link = (0 until (chain?.length() ?: 0))
+                    .mapNotNull { chain?.optJSONObject(it) }
+                    .firstOrNull { it.optString("id") == effectId }
+                val records = link?.optJSONObject("keys")?.optJSONArray(key)
+                (0 until (records?.length() ?: 0)).mapNotNull { index ->
+                    records?.optJSONObject(index)?.let { record ->
+                        val easing = record.optJSONArray("ease")
+                        val ease = if (easing?.length() == 4) {
+                            (0 until 4).map { easing.optDouble(it) }
+                        } else listOf(0.0, 0.0, 1.0, 1.0)
+                        EffectParameterKey(record.optDouble("at"), record.optDouble("value"), ease)
+                    }
+                }.sortedBy { it.at }
+            }
+            val currentKey = keyTrack.minByOrNull { abs(it.at - at) }
+                ?.takeIf { abs(it.at - at) <= tolerance }
+            val sampled by produceState(params.optDouble(key, fallback), clip.id, effectId, key, vm.playhead, clip.json) {
+                value = vm.sampleEffectParameter(clip.id, effectId, key, fallback) ?: params.optDouble(key, fallback)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, style = Type.Tiny.copy(color = Palette.TextSecondary), modifier = Modifier.weight(1f))
+                Text(
+                    if (currentKey != null) "◆ Key" else "◇ Key",
+                    style = Type.Tiny.copy(color = if (currentKey != null) Palette.Accent else Palette.TextSecondary),
+                    modifier = Modifier.clickable {
+                        if (currentKey != null) {
+                            vm.clearEffectKeyframe(clip.id, effectId, key, currentKey.at)
+                        } else {
+                            vm.setEffectKeyframe(clip.id, effectId, key, at, sampled)
+                        }
+                    }.padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+                if (keyTrack.isNotEmpty()) {
+                    Text(
+                        "Clear",
+                        style = Type.Tiny.copy(color = Palette.TextSecondary),
+                        modifier = Modifier.clickable {
+                            vm.clearEffectKeyframeTrack(clip.id, effectId, key)
+                        }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * An effect's own settings on the timeline, each on its slider, as the reference's Adjust sheet
  * for an effect: Reset at the left of the title, the tick at the right.
@@ -231,9 +344,10 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
             knobs.forEach { knob ->
                 key(knob.key) {
                     if (!knob.animate || knob.kind !in setOf("float", "int") || knob.max <= knob.min || knob.max >= 1e6) {
+                        val editorParams = sampledPackageParameterValues(vm, clip, p.id, knob, params)
                         PackageParameterEditor(
                             parameter = knob,
-                            params = params,
+                            params = editorParams,
                             gesturePrefix = "layer-effect-${p.id}",
                             onValue = { key, value, gesture -> setKnob(vm, clip.id, p.id, key, value, gesture) },
                             onBatch = { updates, removals, gesture ->
@@ -244,6 +358,7 @@ fun LayerAdjustPanel(vm: EditorViewModel) {
                                 vm.endGesture(gesture, cancelled = cancelled)
                             },
                         )
+                        CompoundParameterKeyControls(vm, clip, p.id, knob, editorParams)
                     } else {
                     val at = ((vm.playhead - clip.startUs).toDouble() / clip.durationUs.coerceAtLeast(1L)).coerceIn(0.0, 1.0)
                     val keyTrack = remember(clip.json, knob.key) {
