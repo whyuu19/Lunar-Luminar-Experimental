@@ -540,8 +540,8 @@ class LegacyEditorCoordinator(
      * This deliberately does not infer lineage, asset identity, or track changes.
      */
     private fun TimelineView.toObservedMutationIdentityDelta(before: TimelineView): MutationIdentityDelta {
-        val beforeTrackIds = before.rows.map { it.trackId }.toSet()
-        val afterTrackIds = rows.map { it.trackId }.toSet()
+        val beforeTrackIds = before.rows.map { it.id }.toSet()
+        val afterTrackIds = rows.map { it.id }.toSet()
         val beforeClipIds = before.rows.asSequence()
             .flatMap { it.clips.asSequence() }
             .map { it.id }
@@ -1639,7 +1639,14 @@ class LegacyEditorCoordinator(
                         callbacks.onProgress(fraction, stage)
 
                     override fun onDone(result: TimelineView?) {
-                        completeAsyncMutation(request, result ?: canvasUpdated) { callbacks.onCompleted() }
+                        completeAsyncMutation(
+                            request = request,
+                            result = result ?: canvasUpdated,
+                            onPublished = {
+                                publishLegacyTimeline(legacyTimeline)
+                                callbacks.onCompleted()
+                            },
+                        )
                     }
 
                     override fun onFailed(message: String) {
