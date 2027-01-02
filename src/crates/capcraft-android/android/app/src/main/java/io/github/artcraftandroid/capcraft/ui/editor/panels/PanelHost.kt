@@ -1294,7 +1294,7 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
                     }
                 }
             }
-            if (chosen != null) {
+            if (chosen != null && chosenPackage != null) {
                 Row(
                     Modifier
                         .align(Alignment.BottomStart)
