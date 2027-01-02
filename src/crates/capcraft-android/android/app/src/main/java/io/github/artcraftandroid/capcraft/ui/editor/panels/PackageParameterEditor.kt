@@ -413,8 +413,11 @@ private fun CurveParameterEditor(
                     } else {
                         mapOf("$prefix$newIndex.x" to x, "$prefix$newIndex.y" to y)
                     }
-                    onBatch(additions, emptySet(), "$gesturePrefix-add")
-                    onCommit("$gesturePrefix-add")
+                    val gesture = "$gesturePrefix-add"
+                    onGestureStart(gesture)
+                    onBatch(additions, emptySet(), gesture)
+                    onCommit(gesture)
+                    onGestureEnd(gesture, false)
                 }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         )
@@ -433,12 +436,15 @@ private fun CurveParameterEditor(
                         "Remove",
                         style = Type.Small.copy(color = Palette.TextSecondary),
                         modifier = Modifier.clickable {
+                            val gesture = "$gesturePrefix-remove"
+                            onGestureStart(gesture)
                             onBatch(
                                 emptyMap(),
                                 setOf("$prefix${point.index}.x", "$prefix${point.index}.y"),
-                                "$gesturePrefix-remove",
+                                gesture,
                             )
-                            onCommit("$gesturePrefix-remove")
+                            onCommit(gesture)
+                            onGestureEnd(gesture, false)
                         }.padding(6.dp),
                     )
                 }
