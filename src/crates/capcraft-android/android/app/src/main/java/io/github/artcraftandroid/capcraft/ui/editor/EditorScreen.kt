@@ -513,7 +513,8 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
             var skipped = 0L
             var since = System.nanoTime()
             withContext(AndroidUiDispatcher.Main) {
-                while (isActive && vm.playing) {
+                try {
+                    while (isActive && vm.playing) {
                     // each frame of the timeline is made once, while the one before it is on screen, and shown on the
                     // display frame the playhead reaches it; one the engine was too slow for is skipped, not caught up
                     // on, so the picture keeps time with the sound
@@ -545,8 +546,11 @@ private fun rememberFrames(vm: EditorViewModel, width: Int, height: Int): ImageB
                         vm.stop()
                         break
                     }
+                    }
+                } finally {
+                    // Include drops from the final partial playback interval, even on pause/cancel.
+                    vm.recordPreviewSkippedFrames(skipped)
                 }
-                vm.recordPreviewSkippedFrames(skipped)
             }
         } else {
             suspend fun show(at: Long, motion: io.github.artcraftandroid.capcraft.application.preview.PreviewMotion) {
