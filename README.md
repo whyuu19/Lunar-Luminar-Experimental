@@ -593,6 +593,17 @@ This is a source-level implementation closeout only. No Gradle/Rust build, tests
 - Preview quality can be changed independently of export.
 - Playback state and recoverable errors are visible.
 
+**Current execution status (2027-01-02) — Complete at source level**
+
+- Playback remains driven by the native audio-device clock. The Android player aligns preview requests with display vsync, maps requests to the rational project FPS timebase, prepares one frame ahead, and accounts for skipped frames rather than accumulating visual delay.
+- Scrubbing uses a low-cost motion mode while the playhead is moving, then requests the exact still frame after a 150 ms quiet period. New playhead values cancel older paused/scrub UI requests; cancellation propagates through the preview adapter and cancelled results are not published.
+- The player offers persistent 360p, 540p, 720p, and 1080p maximum-short-side preview profiles. These affect preview frame dimensions only; project canvas and export settings remain unchanged.
+- The existing native monitor reuses bounded source/treated LRU caches, capped warm readers, priority decode workers, and eight-frame prefetch. Plan/flattened-clip caches are revision/size keyed, and Android memory-pressure callbacks clear native preview caches when running low.
+- Render requests, successful frame timings, stale/cancelled requests, failures, skipped playback frames, process-memory PSS, thermal state, and decoder fallback counts feed an in-player Preview diagnostics panel. Recoverable render errors leave the last valid frame visible with Retry; a failed playback/lookahead render pauses transport.
+- The preview continues to use the shared Phase 5 compositor and the native audio clock. This phase does not create a second rendering or timing system.
+
+This is a source-level closeout only. No Gradle/Rust build, tests, APK run, benchmark, device playback check, or CI was performed for Phase 7. Kotlin/Rust/UniFFI compatibility, pacing, seek cancellation under device load, output-device recovery, memory pressure, sustained playback, and visual/audio synchronization remain Phase 11 verification items. See [Phase 7 — Preview Engine](docs/PHASE-7-PREVIEW-ENGINE.md).
+
 ### Phase 8 — Export Engine
 
 **Goal:** produce final video/audio output independently of preview rendering.
@@ -753,7 +764,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 ### Current state — 2027-01-02
 
-- **Implementation:** Phases 0–6 are complete at source level. Phase 6 now exposes all eight manifest parameter kinds through shared typed controls across clip effects, effect layers, transitions, and selected audio effects; Volume also exposes Noise Reduction and Enhance Voice settings. Filter packages retain their dedicated intensity control, expose other declared parameters through Adjust, and support non-destructive bypass. Loudness adjustment remains an automatic cross-clip measurement operation. Unavailable package references are surfaced without rewriting saved links. Preview and export share the same concat-export/package evaluation path at source level. Runtime save/reopen, native Undo/Redo, generated UniFFI compatibility, and preview/export output parity remain Phase 11 verification items; canonical ProjectWorkspace history reconciliation remains a separately documented history-ownership caveat (see the Phase 2 mutation/history audit).
+- **Implementation:** Phases 0–7 are complete at source level. Phase 6 exposes all eight manifest parameter kinds across effect, filter, layer, transition, and audio inspectors; Volume has Noise Reduction/Enhance Voice controls; bypass preserves settings; unavailable package references remain intact. Phase 7 adds persistent independent preview quality, audio-clock/vsync frame scheduling, latest-wins seek cancellation, bounded-cache memory trim, recoverable frame errors, and in-player diagnostics. Preview and export still share the Phase 5 compositor/evaluation path, while their quality policies remain independent. Generated UniFFI compatibility, device playback/pacing, save/reopen, native Undo/Redo, visual/audio parity, and sustained memory/thermal behavior remain Phase 11 verification; canonical history reconciliation remains separately documented in the Phase 2 mutation/history audit.
 - **Current verification run:** [Lunar Luminar Android Build run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) completed successfully on branch `main`, testing commit [`c1802af`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c).
 - **Build result:** workflow conclusion **SUCCESS**; the Android arm64-v8a debug APK build and upload steps both succeeded. All 17 job steps completed successfully.
 - **Artifact:** `Lunar-Luminar-debug-arm64`, 65,138,923 bytes (about 62.1 MiB), artifact ID `18464315378`. SHA-256: `6f7db5631513776b1ba75eadf35b76575992ed4d9d25eda0eda16fc61664d6c6`. The artifact expires on 2027-01-16. Download it from the [Run #23 artifacts section](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205).
@@ -771,7 +782,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 | 4 | Animation Engine | **Complete at source level** |
 | 5 | 2D Compositing Engine | **Complete at source level** |
 | 6 | Effects and Transitions | **Complete at source level** — typed controls for all eight manifest kinds across clip effects, effect layers, transitions, and audio effects; filter intensity plus typed adjustment/bypass, Volume cleaner settings, transition cut guards, missing-package feedback, and shared preview/export source path documented. Runtime verification is deferred to Phase 11; canonical history ownership/reconciliation remains separately documented in the Phase 2 mutation/history audit.
-| 7 | Preview Engine | Planned |
+| 7 | Preview Engine | **Complete at source level** — independent preview quality, native audio-clock/vsync scheduling, latest-wins seek cancellation, bounded cache/prefetch, memory-pressure cleanup, recoverable errors, and in-player diagnostics. Runtime verification is deferred to Phase 11. |
 | 8 | Export Engine | Planned |
 | 9 | Storage and Recovery Hardening | Planned |
 | 10 | Implementation Closure and Integration Freeze | Planned |
@@ -779,7 +790,7 @@ No build/test/CI success may be claimed before the relevant checks have actually
 
 Update this table and the relevant phase section whenever project scope, architecture, implementation status, or completion criteria change.
 
-For Phase 6 scope, implementation increments, and completion criteria, see [Phase 6 — Effects and Transitions](docs/PHASE-6-EFFECTS-AND-TRANSITIONS.md).
+For Phase 6 scope, implementation increments, and completion criteria, see [Phase 6 — Effects and Transitions](docs/PHASE-6-EFFECTS-AND-TRANSITIONS.md). For Phase 7 scope and its source-level closeout, see [Phase 7 — Preview Engine](docs/PHASE-7-PREVIEW-ENGINE.md).
 
 ---
 
@@ -1222,7 +1233,7 @@ Final receipt detail: clip/project background JSON and timeline-extra key/value 
 
 ## Current implementation and CI gate — 2027-01-02
 
-Phases 0–6 are now complete at source level. Phase 5's shared 2D compositor and Phase 6's effects/transition controls are integrated and documented. The focused Android build gate [Run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) passed on commit `c1802af` before the latest Phase 6 source increments; it is not a compile or runtime verification of those later changes. Generated UniFFI compatibility, device behavior, save/reopen, native Undo/Redo, and preview/export output parity remain Phase 11 validation work.
+Phases 0–7 are now complete at source level. The Phase 5 compositor, Phase 6 effects/transition controls, and Phase 7 preview scheduling/quality/error/diagnostics path are integrated and documented. The focused Android build gate [Run #23](https://github.com/whyuu19/Lunar-Luminar-Experimental/actions/runs/53291495205) passed on commit `c1802af` before the latest Phase 6 and Phase 7 source increments; it is not a compile or runtime verification of those later changes. Generated UniFFI compatibility, device playback/pacing, save/reopen, native Undo/Redo, preview/export output parity, and sustained memory/thermal behavior remain Phase 11 validation work.
 
 ### Verified compiler corrections
 
@@ -1245,7 +1256,7 @@ Run #23 successfully verified the post-Run-#22 corrections. The downloadable art
 ### Gate and phase policy
 
 - The user has authorized this focused manual Android Build CI run to verify the compiler corrections. This does not waive the project's broader test deferral policy.
-- Run #23 is a successful focused compiler/build gate for commit `c1802af` and uploaded a debug APK. It predates the latest Phase 6 source changes and does not verify their build/runtime behavior; these checks remain deferred to Phase 11.
+- Run #23 is a successful focused compiler/build gate for commit `c1802af` and uploaded a debug APK. It predates the latest Phase 6 and Phase 7 source changes and does not verify their build/runtime behavior; these checks remain deferred to Phase 11.
 - Full tests, device checks, performance benchmarks, and final stabilization remain assigned to Phase 11 after Phases 0–10 are complete and the user authorizes Phase 11.
 - TinyFish wallet balance is not a blocker for this user-dispatched GitHub Actions run; status and logs are being read directly from GitHub.
 
