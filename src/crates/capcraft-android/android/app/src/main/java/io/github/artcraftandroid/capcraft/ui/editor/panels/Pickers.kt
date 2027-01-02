@@ -468,10 +468,8 @@ private fun BoxScope.KeptMark() {
     }
 }
 
-/** Numeric slider settings only; typed bool/enum controls are not numeric sliders. */
-internal fun adjustable(p: PackagePresentation) = p.params.filter {
-    it.kind in setOf("float", "int") && it.max > it.min && it.max < 1e6
-}
+/** Whether a package exposes any settings that should open its Adjust inspector. */
+internal fun adjustable(p: PackagePresentation) = p.params.isNotEmpty()
 
 /** Sets one package parameter through the ViewModel's keyframe-aware typed mutation path. */
 internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: String, value: Double, gesture: String) {
