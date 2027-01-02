@@ -272,8 +272,11 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
 
     run {
         val chosen = all.firstOrNull { it.id == current }
-        if (adjusting && onClip && clip != null && chosen != null && kind == "effect") {
-            EffectAdjust(vm, clip.id, chosen) { adjusting = false }
+        if (adjusting && onClip && clip != null && chosen != null && kind in setOf("effect", "filter")) {
+            val adjustmentPackage = if (kind == "filter") {
+                chosen.copy(params = chosen.params.filterNot { it.key == chosen.intensity })
+            } else chosen
+            EffectAdjust(vm, clip.id, adjustmentPackage) { adjusting = false }
             return@run
         }
         if (kind == "filter") {
@@ -340,19 +343,36 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
             } else if (kind == "filter") {
                 val p = shown[i - none]
                 val picture = rememberPreview(vm, p.id)
+                val filterAdjustable = onClip && current == p.id && hasAdjustableParameters(p, p.intensity)
                 val onLongClick = if (p.id.startsWith("user.")) ({ removing = p }) else ({ keep(p) })
-                FilterTile(p.name, current == p.id, onClick = { apply(p) }, band = remember(picture) { picture?.let(::bandColour) }, onLongClick = onLongClick) {
+                FilterTile(
+                    p.name,
+                    current == p.id,
+                    onClick = { if (filterAdjustable) adjusting = true else apply(p) },
+                    band = remember(picture) { picture?.let(::bandColour) },
+                    onLongClick = onLongClick,
+                ) {
                     PreviewPicture(picture, p.id)
+                    if (filterAdjustable) {
+                        Column(
+                            Modifier.fillMaxSize().background(Color(0x99000000)),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Glyph(LucideIcons.SlidersHorizontal, Color.White, size = 20.dp)
+                            Text("Adjust", style = Type.Small.copy(color = Color.White, fontSize = 11.sp))
+                        }
+                    }
                     if (p.id in kept) KeptMark()
                 }
             } else {
                 val p = shown[i - none]
                 // a chosen effect with settings of its own offers Adjust on its tile
-                val adjustable = kind == "effect" && onClip && current == p.id && adjustable(p)
+                val effectAdjustable = kind == "effect" && onClip && current == p.id && hasAdjustableParameters(p)
                 GridTile(
                     p.name,
                     current == p.id,
-                    onClick = { if (adjustable) adjusting = true else apply(p) },
+                    onClick = { if (effectAdjustable) adjusting = true else apply(p) },
                     onLongClick = if (keepable) ({ keep(p) }) else null,
                 ) {
                     if (kind == "audio") {
@@ -363,7 +383,7 @@ private fun ColumnScope.PackagesContent(vm: EditorViewModel, kind: String, targe
                         PreviewTile(vm, p.id)
                     }
                     if (p.id in kept) KeptMark()
-                    if (adjustable) {
+                    if (effectAdjustable) {
                         Column(
                             Modifier.fillMaxSize().background(Color(0x99000000)),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -468,8 +488,9 @@ private fun BoxScope.KeptMark() {
     }
 }
 
-/** Whether a package exposes any settings that should open its Adjust inspector. */
-internal fun adjustable(p: PackagePresentation) = p.params.isNotEmpty()
+/** Whether a package exposes parameters beyond the optional dedicated intensity slider. */
+internal fun hasAdjustableParameters(p: PackagePresentation, excludingParameter: String? = null) =
+    p.params.any { it.key != excludingParameter }
 
 /** Sets one package parameter through the ViewModel's keyframe-aware typed mutation path. */
 internal fun setKnob(vm: EditorViewModel, clipId: String, pkg: String, key: String, value: Double, gesture: String) {
