@@ -376,7 +376,7 @@ The phases below define implementation order and completion contracts. They do n
 1. Audit the preserved UI and identify all imports/calls tied to removed legacy engine APIs.
 2. Define module/package boundaries for app, domain, coordination, media, rendering, and native adapters.
 3. Define canonical identifiers, error model, event model, cancellation model, and thread ownership rules.
-4. Define Kotlin/C++ interface policy and native resource ownership.
+4. Define implementation-neutral native/FFI boundaries, ownership, and resource-lifetime policy.
 5. Define project schema/timebase contracts before timeline implementation.
 6. Replace legacy ViewModel dependencies with new interfaces or temporary adapters without changing visible UI behavior.
 7. Document architecture decisions and dependency direction.
