@@ -12,6 +12,8 @@ import io.github.artcraftandroid.capcraft.engine.Threads
 import io.github.artcraftandroid.capcraft.engine.intoBitmap
 import io.github.artcraftandroid.capcraft.engine.toBitmap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Temporary adapter containing direct native frame and preview diagnostics integration. */
@@ -65,6 +67,7 @@ class LegacyPreviewCoordinator(
                     },
                 ).intoBitmap(reusableBitmap)
             }
+            currentCoroutineContext().ensureActive()
             if (bitmap == null) {
                 recordFailure()
             } else {
