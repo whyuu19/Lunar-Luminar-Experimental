@@ -1,7 +1,7 @@
 # CI Status — Android Build
 
 **Last updated:** 2027-01-02  
-**Current state:** Run #23 is in progress on the latest source commit. Earlier compiler blockers have been corrected; the APK build step is running. No green result or APK artifact is claimed yet.
+**Current state:** Run #23 completed successfully. The Android arm64-v8a debug APK was built and uploaded as a GitHub Actions artifact.
 
 ## Current run — #23
 
@@ -13,14 +13,18 @@
 | Branch | `main` |
 | Tested commit | [`c1802af1d72aab5931cf1677609cced76a72597c`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/c1802af1d72aab5931cf1677609cced76a72597c) |
 | Trigger | Manual `workflow_dispatch`, dispatched by the user |
-| Workflow/job state | **in_progress** |
-| APK artifact | Not listed at the latest observation; upload is pending |
+| Workflow/job state | **completed / success** |
+| Successful job steps | **17 / 17** |
+| APK artifact | `Lunar-Luminar-debug-arm64` |
+| Artifact ID | `18464315378` |
+| Artifact size | 65,138,923 bytes (about 62.1 MiB) |
+| SHA-256 | `6f7db5631513776b1ba75eadf35b76575992ed4d9d25eda0eda16fc61664d6c6` |
+| Artifact expiration | 2027-01-16 |
 
-### Step status at the latest GitHub API observation
+### Final step status
 
-Successful:
-- Set up job.
-- Check out source.
+All steps completed successfully, including:
+- Set up job and source checkout.
 - Install build dependencies.
 - Set up Java 17.
 - Install Android SDK and NDK.
@@ -30,14 +34,11 @@ Successful:
 - Build FFmpeg for Android.
 - Fetch sherpa-onnx Android runtime.
 - Verify mobile build environment.
+- **Build Lunar Luminar APK.**
+- **Upload debug APK.**
+- All post-job cleanup steps and job completion.
 
-In progress:
-- **Build Lunar Luminar APK**.
-
-Pending:
-- **Upload debug APK**.
-
-No failed step was present in the latest job response. This is an intermediate observation only. Do not mark the run green until GitHub reports a successful terminal conclusion and the uploaded APK artifact is visible.
+The run's terminal conclusion is `success`; the artifact is present and has not expired. This verifies the focused Android arm64-v8a debug build and upload on the tested commit. It does not establish device/runtime correctness or replace the full Phase 11 verification matrix.
 
 ## Previous completed run — #22
 
@@ -61,14 +62,14 @@ These source corrections were committed to `main` before Run #23:
 - [`0bd437f`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/0bd437feff0d0aa09a78bdec65d39e74e1539c1c) — documented the gesture-scoped `Session::apply_within` API.
 - [`ccf9259`](https://github.com/whyuu19/Lunar-Luminar-Experimental/commit/ccf925996e8737d8649cea958b13ffc97662aa8c) — retained the native `RowView.trackId` identity contract discovered by Run #21.
 
-Run #23 is the first build attempt against the latest commit containing these fixes.
+Run #23 successfully verified the post-Run-#22 corrections on commit `c1802af`.
 
-## Verification gate
+## Verification gate and next phase
 
-- Phase 6 remains **ON HOLD**.
-- The focused manual Android Build CI run is explicitly authorized to verify the compiler corrections; it is not the full Phase 11 testing stage.
-- Do not claim a green build until Run #23 (or a corrected successor) reaches a successful conclusion and the debug APK artifact is confirmed.
-- If it fails, read the raw GitHub job log, fix the actual compiler/build error, commit the correction, and dispatch a fresh manual run against the new `main` commit.
-- Full unit/integration/device/performance verification remains deferred to Phase 11 after Phases 0–10 are complete and the user authorizes testing.
-- TinyFish wallet balance does not block this manual GitHub-dispatched run; its status and artifacts are read directly from GitHub.
+- The focused manual Android Build CI gate is **PASSED**.
+- The arm64-v8a debug APK artifact was successfully uploaded and verified in GitHub Actions.
+- The previous compiler/build blocker is cleared.
+- Phase 6 is no longer blocked by the compiler gate. Resume implementation only when the user explicitly instructs continuation.
+- Full unit/integration/device/performance verification remains assigned to Phase 11 after Phases 0–10 are complete and the user authorizes testing.
+- TinyFish wallet balance was not needed: this run was dispatched by the user and status/artifact data were read directly from GitHub.
 
