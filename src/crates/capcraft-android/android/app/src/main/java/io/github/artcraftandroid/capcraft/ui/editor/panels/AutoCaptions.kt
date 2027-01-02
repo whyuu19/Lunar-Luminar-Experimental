@@ -311,7 +311,7 @@ fun AutoCaptionsSheet(vm: EditorViewModel, lyrics: Boolean = false) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CAPTION_LOOKS.forEachIndexed { i, l -> LookChip(l, i == look) { look = i } }
+                    CAPTION_LOOKS.forEachIndexed { i, l -> LookChip(vm, l, i == look) { look = i } }
                 }
             }
             if (existing > 0) {
@@ -385,7 +385,7 @@ private fun SheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
 
 /** A caption look's tile: sample words drawn in it, ringed when chosen. */
 @Composable
-private fun LookChip(l: CaptionLook, selected: Boolean, onClick: () -> Unit) {
+private fun LookChip(vm: EditorViewModel, l: CaptionLook, selected: Boolean, onClick: () -> Unit) {
     val faces = rememberFontFaces(vm).toMap()
     Box(
         Modifier.size(78.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF3A3A3A))

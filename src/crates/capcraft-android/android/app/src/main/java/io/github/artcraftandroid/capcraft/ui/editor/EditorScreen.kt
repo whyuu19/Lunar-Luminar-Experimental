@@ -260,6 +260,7 @@ private fun TopBar(vm: EditorViewModel, onClose: () -> Unit, onExport: () -> Uni
 
 @Composable
 private fun ProxyMenu(vm: EditorViewModel) {
+    val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf(false) }
     Box {
         Row(

@@ -85,35 +85,6 @@ fun EnterCaptionsPage(vm: EditorViewModel) {
         writing = false
     }
 
-    LaunchedEffect(refresh) {
-        vm.loadSpeechModels(SpeechModelCatalog.VOICE) { available ->
-            val sorted = available.sortedBy { item ->
-                when {
-                    item.id.contains("kokoro-int8") -> 0
-                    item.id.contains("kokoro") -> 1
-                    else -> 2
-                }
-            }
-            val chosen = sorted.firstOrNull()
-            model = chosen
-            vm.loadAvailableVoices { voices ->
-                voiceList = voices.filter { !it.name.contains("clone", ignoreCase = true) && (chosen == null || it.family == chosen.family) }.take(24)
-                if (voice == null) voice = voiceList.firstOrNull()?.id
-                if (afterDownload && chosen?.downloaded == true) {
-                    afterDownload = false
-                    val selectedVoice = voice
-                    if (selectedVoice != null) {
-                        busy = "Reading aloud" to 0f
-                        vm.runEnterCaptionsSpoken(words, vm.playhead, chosen.id, selectedVoice, processingCallbacks)
-                    } else {
-                        busy = null
-                    }
-                }
-            }
-        }
-    }
-    DisposableEffect(Unit) { onDispose { if (busy != null) vm.cancelSpeechProcessing() } }
-
     val processingCallbacks = remember {
         object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
@@ -143,6 +114,36 @@ fun EnterCaptionsPage(vm: EditorViewModel) {
             }
         }
     }
+
+    LaunchedEffect(refresh) {
+        vm.loadSpeechModels(SpeechModelCatalog.VOICE) { available ->
+            val sorted = available.sortedBy { item ->
+                when {
+                    item.id.contains("kokoro-int8") -> 0
+                    item.id.contains("kokoro") -> 1
+                    else -> 2
+                }
+            }
+            val chosen = sorted.firstOrNull()
+            model = chosen
+            vm.loadAvailableVoices { voices ->
+                voiceList = voices.filter { !it.name.contains("clone", ignoreCase = true) && (chosen == null || it.family == chosen.family) }.take(24)
+                if (voice == null) voice = voiceList.firstOrNull()?.id
+                if (afterDownload && chosen?.downloaded == true) {
+                    afterDownload = false
+                    val selectedVoice = voice
+                    if (selectedVoice != null) {
+                        busy = "Reading aloud" to 0f
+                        vm.runEnterCaptionsSpoken(words, vm.playhead, chosen.id, selectedVoice, processingCallbacks)
+                    } else {
+                        busy = null
+                    }
+                }
+            }
+        }
+    }
+    DisposableEffect(Unit) { onDispose { if (busy != null) vm.cancelSpeechProcessing() } }
+
     val downloadCallbacks = remember {
         object : EditorProcessingCallbacks {
             override fun onProgress(fraction: Float, stage: String) {
