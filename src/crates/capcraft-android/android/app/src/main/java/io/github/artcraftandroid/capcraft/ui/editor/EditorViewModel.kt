@@ -1775,7 +1775,7 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     var transcript: List<TranscriptLineData>? by mutableStateOf(null)
 
     /** Persists the playback proxy preference and cancels active generation when disabled. */
-    fun setProxyEnabled(enabled: Boolean) {
+    fun updateProxyEnabled(enabled: Boolean) {
         if (proxyEnabled == enabled) return
         proxyEnabled = enabled
         appSettings.edit().putBoolean(PROXY_ENABLED_KEY, enabled).apply()
