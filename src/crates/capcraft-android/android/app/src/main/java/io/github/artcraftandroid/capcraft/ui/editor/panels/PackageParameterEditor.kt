@@ -60,6 +60,7 @@ internal fun PackageParameterEditor(
     onBatch: (Map<String, Double>, Set<String>, String) -> Unit,
     onGestureStart: (String) -> Unit,
     onGestureEnd: (String, Boolean) -> Unit,
+    onCommit: (String) -> Unit = {},
 ) {
     val gesture = "$gesturePrefix-${parameter.key}"
     val current = params.optDouble(parameter.key, parameter.default)
@@ -75,7 +76,12 @@ internal fun PackageParameterEditor(
                 Text(parameter.label, style = Type.Body.copy(color = Palette.Text), modifier = Modifier.weight(1f))
                 Switch(
                     checked = current >= 0.5,
-                    onCheckedChange = { onValue(parameter.key, if (it) 1.0 else 0.0, gesture) },
+                    onCheckedChange = {
+                        onGestureStart(gesture)
+                        onValue(parameter.key, if (it) 1.0 else 0.0, gesture)
+                        onCommit(gesture)
+                        onGestureEnd(gesture, false)
+                    },
                 )
             }
             "enum" -> {
@@ -104,7 +110,10 @@ internal fun PackageParameterEditor(
                                     },
                                     onClick = {
                                         expanded = false
+                                        onGestureStart(gesture)
                                         onValue(parameter.key, option, gesture)
+                                        onCommit(gesture)
+                                        onGestureEnd(gesture, false)
                                     },
                                 )
                             }
@@ -131,7 +140,7 @@ internal fun PackageParameterEditor(
                         } else raw
                         onValue(parameter.key, snapped, gesture)
                     },
-                    onDone = { onGestureEnd(gesture, false) },
+                    onDone = { onCommit(gesture); onGestureEnd(gesture, false) },
                     title = parameter.label,
                     onStart = { onGestureStart(gesture) },
                     onCancel = { onGestureEnd(gesture, true) },
@@ -176,7 +185,7 @@ internal fun PackageParameterEditor(
                                 (next[3].toLong() and 0xff)
                             onValue(parameter.key, packedNext.toDouble(), "$gesture-$label")
                         },
-                        onDone = { onGestureEnd("$gesture-$label", false) },
+                        onDone = { onCommit("$gesture-$label"); onGestureEnd("$gesture-$label", false) },
                         title = label,
                         onStart = { onGestureStart("$gesture-$label") },
                         onCancel = { onGestureEnd("$gesture-$label", true) },
@@ -190,14 +199,14 @@ internal fun PackageParameterEditor(
                 ValueSlider(
                     x.toFloat(), 0f..1f, { "%.3f".format(it) },
                     { onValue("${parameter.key}.x", it.toDouble(), "$gesture-x") },
-                    { onGestureEnd("$gesture-x", false) }, title = "X",
+                    { onCommit("$gesture-x"); onGestureEnd("$gesture-x", false) }, title = "X",
                     onStart = { onGestureStart("$gesture-x") },
                     onCancel = { onGestureEnd("$gesture-x", true) },
                 )
                 ValueSlider(
                     y.toFloat(), 0f..1f, { "%.3f".format(it) },
                     { onValue("${parameter.key}.y", it.toDouble(), "$gesture-y") },
-                    { onGestureEnd("$gesture-y", false) }, title = "Y",
+                    { onCommit("$gesture-y"); onGestureEnd("$gesture-y", false) }, title = "Y",
                     onStart = { onGestureStart("$gesture-y") },
                     onCancel = { onGestureEnd("$gesture-y", true) },
                 )
@@ -219,6 +228,7 @@ internal fun PackageParameterEditor(
                         },
                         onDone = { onGestureEnd("$gesture-wheel", false) },
                         onCancel = { onGestureEnd("$gesture-wheel", true) },
+                        onCommit = onCommit,
                     )
                 }
                 ValueSlider(
@@ -239,6 +249,7 @@ internal fun PackageParameterEditor(
                 onBatch = onBatch,
                 onGestureStart = onGestureStart,
                 onGestureEnd = onGestureEnd,
+                onCommit = onCommit,
             )
             else -> UnsupportedParameter(parameter.label, parameter.kind)
         }
@@ -333,6 +344,7 @@ private fun CurveParameterEditor(
     onBatch: (Map<String, Double>, Set<String>, String) -> Unit,
     onGestureStart: (String) -> Unit,
     onGestureEnd: (String, Boolean) -> Unit,
+    onCommit: (String) -> Unit,
 ) {
     val key = parameter.key
     val prefix = "$key."
@@ -403,6 +415,7 @@ private fun CurveParameterEditor(
                         mapOf("$prefix$newIndex.x" to x, "$prefix$newIndex.y" to y)
                     }
                     onBatch(additions, emptySet(), "$gesturePrefix-add")
+                    onCommit("$gesturePrefix-add")
                 }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         )
@@ -426,6 +439,7 @@ private fun CurveParameterEditor(
                                 setOf("$prefix${point.index}.x", "$prefix${point.index}.y"),
                                 "$gesturePrefix-remove",
                             )
+                            onCommit("$gesturePrefix-remove")
                         }.padding(6.dp),
                     )
                 }
@@ -444,7 +458,7 @@ private fun CurveParameterEditor(
                                 gesture,
                             )
                         },
-                        { onGestureEnd(gesture, false) },
+                        { onCommit(gesture); onGestureEnd(gesture, false) },
                         title = "X",
                         onStart = { onGestureStart(gesture) },
                         onCancel = { onGestureEnd(gesture, true) },
@@ -461,7 +475,7 @@ private fun CurveParameterEditor(
                         yGesture,
                     )
                 },
-                { onGestureEnd(yGesture, false) },
+                { onCommit(yGesture); onGestureEnd(yGesture, false) },
                 title = "Y",
                 onStart = { onGestureStart(yGesture) },
                 onCancel = { onGestureEnd(yGesture, true) },
