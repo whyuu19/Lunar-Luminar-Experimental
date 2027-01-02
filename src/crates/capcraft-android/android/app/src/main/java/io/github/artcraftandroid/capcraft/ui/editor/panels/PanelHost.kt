@@ -1139,12 +1139,6 @@ private fun TransitionPanel(vm: EditorViewModel, clipId: String) {
         )
     }
     fun applyTo(id: String?, d: Float, all: Boolean, params: Map<String, Double> = parameterValues) {
-        val value: Any = if (id == null) JSONObject.NULL else JSONObject()
-            .put("id", id)
-            .put("duration", d.toDouble())
-            .put("params", JSONObject().apply {
-                params.toSortedMap().forEach { (key, number) -> put(key, number) }
-            })
         if (!all && id != null && at <= 0) {
             vm.message = "The first main-track clip has no incoming cut. Use Apply to all to set the remaining cuts."
             return
