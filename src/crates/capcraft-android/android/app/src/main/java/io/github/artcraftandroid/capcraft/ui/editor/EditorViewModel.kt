@@ -31,8 +31,10 @@ import io.github.artcraftandroid.capcraft.application.export.ExportCallbacks
 import io.github.artcraftandroid.capcraft.application.export.ExportDimensions
 import io.github.artcraftandroid.capcraft.application.export.ExportRunRequest
 import io.github.artcraftandroid.capcraft.application.preview.PreviewCoordinator
+import io.github.artcraftandroid.capcraft.application.preview.PreviewQuality
 import io.github.artcraftandroid.capcraft.application.editor.presentation.PreviewOverlayBoxPresentation
 import io.github.artcraftandroid.capcraft.application.preview.PreviewMotion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -121,6 +123,7 @@ private const val BEATS = "capcraftBeats"
 private const val SETTINGS = "capcraft-settings"
 private const val LINKAGE_KEY = "linkage"
 private const val PROXY_ENABLED_KEY = "playbackProxiesEnabled"
+private const val PREVIEW_QUALITY_KEY = "interactivePreviewQuality"
 
 /** Where the timeline keeps its linkage note (the bridge's `LINKAGE`). */
 private const val LINKAGE_EXTRA = "capcraftLinkage"
@@ -134,6 +137,23 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
     /** Playback proxies are enabled by default for large source media; the choice persists locally. */
     var proxyEnabled by mutableStateOf(appSettings.getBoolean(PROXY_ENABLED_KEY, true))
         private set
+
+    /** Interactive frame resolution is independent from export and persists on this device. */
+    var previewQuality by mutableStateOf(
+        PreviewQuality.fromStorage(appSettings.getString(PREVIEW_QUALITY_KEY, PreviewQuality.MAX.name)),
+    )
+        private set
+
+    /** Recoverable preview failure shown over the last valid frame. */
+    var previewError by mutableStateOf<String?>(null)
+        private set
+
+    /** Incremented to explicitly re-request the current playhead frame after a recoverable failure. */
+    var previewRetryToken by mutableLongStateOf(0L)
+        private set
+
+    private val previewRequestSequence = AtomicLong(0L)
+
     var proxyStatuses by mutableStateOf<List<MediaProxyStatusPresentation>>(emptyList())
         private set
 
@@ -194,13 +214,47 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         height: Int,
         motion: PreviewMotion,
         reusableBitmap: Bitmap? = null,
-    ): Bitmap? = previewCoordinator.renderFrame(
-        atMicroseconds = atMicroseconds,
-        width = width,
-        height = height,
-        motion = motion,
-        reusableBitmap = reusableBitmap,
-    )
+    ): Bitmap? {
+        val request = previewRequestSequence.incrementAndGet()
+        return try {
+            val bitmap = previewCoordinator.renderFrame(
+                atMicroseconds = atMicroseconds,
+                width = width,
+                height = height,
+                motion = motion,
+                reusableBitmap = reusableBitmap,
+            )
+            if (previewRequestSequence.get() == request) {
+                previewError = if (bitmap == null) "The preview frame could not be rendered. Try again or lower preview quality." else null
+            }
+            bitmap
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (previewRequestSequence.get() == request) {
+                previewError = failure.message?.takeIf(String::isNotBlank)
+                    ?: "The preview frame could not be rendered. Try again or lower preview quality."
+            }
+            null
+        }
+    }
+
+    fun updatePreviewQuality(quality: PreviewQuality) {
+        if (previewQuality == quality) return
+        previewQuality = quality
+        appSettings.edit().putString(PREVIEW_QUALITY_KEY, quality.name).apply()
+        previewError = null
+    }
+
+    fun retryPreview() {
+        previewError = null
+        previewRetryToken += 1L
+    }
+
+    /** Feeds playback drops into the same process-local diagnostics as frame timings. */
+    fun recordPreviewSkippedFrames(count: Long) {
+        previewCoordinator.recordSkippedFrames(count)
+    }
 
     suspend fun renderMediaPreviewFrame(
         atMicroseconds: Long,
