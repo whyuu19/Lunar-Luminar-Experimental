@@ -808,24 +808,26 @@ private fun VolumePanel(vm: EditorViewModel) {
     val chain = remember(filterLinks) { filterLinks.map { it.optString("id") } }
     val audioPackages = rememberPackages(vm, "audio").associateBy { it.id }
 
-    /** Puts the cleaning package [id] on the clip's sound, or takes it off. */
+    /** Adds a cleaner or changes its enabled flag without discarding its saved parameters. */
     fun toggle(id: String) {
         val j = vm.clipJson(clip.id) ?: return
         val old = j.optJSONArray("filters") ?: JSONArray()
         val next = JSONArray()
-        var had = false
+        var found = false
         for (i in 0 until old.length()) {
-            val link = old.getJSONObject(i)
-            if (link.optString("id") == id) had = true else next.put(link)
+            val original = old.getJSONObject(i)
+            val link = JSONObject(original.toString())
+            if (link.optString("id") == id) {
+                link.put("enabled", !link.optBoolean("enabled", true))
+                found = true
+            }
+            next.put(link)
         }
-        // cleaning runs before any voice effect, so the effect gets the clean sound
-        if (!had) {
-            val all = JSONArray().put(JSONObject().put("id", id).put("params", JSONObject()))
-            for (i in 0 until next.length()) all.put(next.getJSONObject(i))
-            vm.patch(clip.id, JSONObject().put("filters", all))
-        } else {
-            vm.patch(clip.id, JSONObject().put("filters", next))
+        if (!found) {
+            // cleaning runs before any voice effect, so the effect gets the clean sound
+            next.put(0, JSONObject().put("id", id).put("params", JSONObject()).put("enabled", true))
         }
+        vm.patch(clip.id, JSONObject().put("filters", next))
     }
 
     // a sound's volume has its title below and only the noise switch, as the reference's has
@@ -862,10 +864,11 @@ private fun VolumePanel(vm: EditorViewModel) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 CLEANERS.forEachIndexed { i, (id, label, about) ->
                     if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Color(0xFF333333)))
-                    SwitchRow(label, about, id in chain) { toggle(id) }
                     val packageInfo = audioPackages[id]
                     val activeLink = filterLinks.firstOrNull { it.optString("id") == id }
-                    if (id in chain && packageInfo != null && packageInfo.params.isNotEmpty()) {
+                    val cleanerEnabled = activeLink?.optBoolean("enabled", true) == true
+                    SwitchRow(label, about, cleanerEnabled) { toggle(id) }
+                    if (cleanerEnabled && packageInfo != null && packageInfo.params.isNotEmpty()) {
                         val params = activeLink?.optJSONObject("params") ?: JSONObject()
                         Column(
                             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
